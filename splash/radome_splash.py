@@ -100,7 +100,9 @@ TAIL = [(300, 212), (335, 210), (368, 226), (386, 242), (382, 262), (370, 274), 
         (318, 272), (300, 250), (296, 230)]
 HEAD = [(190, 121), (212, 118), (232, 126), (245, 140), (246, 153), (225, 172), (210, 165),
         (200, 150), (193, 135)]
-BEAK = [(191, 120), (182, 123), (179, 130), (185, 135), (194, 135)]
+BEAK = [(193, 121), (184, 122), (178, 128), (181, 133), (187, 131), (195, 136)]
+BROW = [(194, 124), (213, 121), (216, 125), (196, 128)]      # heavy brow ridge: the fierce look
+EYE = [(202, 127), (210, 127), (210, 133), (202, 133)]
 NEAR_TIPS = {(505, 76), (518, 100), (515, 113), (505, 126), (490, 138)}
 FAR_TIPS = {(48, 157), (34, 176), (38, 192), (58, 201), (82, 211)}
 SHOULDER = {-1: (238.0, 166.0), 1: (292.0, 150.0)}   # far wing, near wing
@@ -112,7 +114,9 @@ MINY, MAXY = min(p[1] for p in _ALL), max(p[1] for p in _ALL)
 CX, CY = (MINX + MAXX) / 2.0, (MINY + MAXY) / 2.0
 EAGLE_W, EAGLE_H = MAXX - MINX, MAXY - MINY
 
-FW, FW_COV, NW, NW_COV, BODY_L, TAIL_L, HEAD_L, BEAK_L = range(1, 9)
+FW, FW_COV, NW, NW_COV, BODY_L, TAIL_L, HEAD_L, BEAK_L, BROW_L, EYE_L = range(1, 11)
+SMALL = (BEAK_L, BROW_L, EYE_L)
+RAMP = " .,:;-=+*#%@"
 WINGS = (FW, FW_COV, NW, NW_COV)
 
 
@@ -152,7 +156,7 @@ def eagle_parts(p: Pose):
     parts = [
         (FW, wing(FAR_WING, -1, FAR_TIPS)), (FW_COV, wing(FAR_COVERT, -1, ())),
         (NW, wing(NEAR_WING, 1, NEAR_TIPS)), (NW_COV, wing(NEAR_COVERT, 1, ())),
-        (BODY_L, BODY), (TAIL_L, TAIL), (HEAD_L, HEAD), (BEAK_L, BEAK),
+        (BODY_L, BODY), (TAIL_L, TAIL), (HEAD_L, HEAD), (BROW_L, BROW), (EYE_L, EYE), (BEAK_L, BEAK),
     ]
     if p.bank:
         cb, sb = math.cos(p.bank), math.sin(p.bank)
@@ -316,12 +320,13 @@ class Scene:
             span_cols = min(span_cols, max(self.text_w * 1.75, 50))
         self.k = span_cols * Raster.SX / EAGLE_W          # sub-samples per reference pixel
         eagle_rows = EAGLE_H * self.k / Raster.SY
-        group = eagle_rows + text_block
+        overlap = 2 if self.show_text else 0               # tail and belly sit over the letters
+        group = eagle_rows + text_block - overlap
         top = max(1.0, (rows - group) / 2.0 - 1.0)
         self.final_cx = cols * Raster.SX / 2.0
         self.final_cy = top * Raster.SY + (CY - MINY) * self.k
         tail_row = int(math.ceil((self.final_cy + (MAXY - CY) * self.k) / Raster.SY))
-        self.text_top = min(rows - text_block + 1, tail_row)
+        self.text_top = min(rows - text_block + 1, tail_row - overlap)
         self.horizon = max(4, self.text_top - 1 if self.show_text else tail_row - 1)
         self.text_left = (cols - self.text_w) // 2
         self.dome_cx = cols / 2.0
@@ -487,27 +492,57 @@ class Scene:
         return cells
 
     # ------------------------------------------------------------------ eagle texture
-    def eagle_cell(self, label, c, r, edge, strokes):
-        """(char or None for edge glyph, colour). Dark silhouette, white hatched head/tail."""
-        if label == BEAK_L:
-            return "<", AMBER
-        if label == HEAD_L:
-            return (None if edge else ("\\" if c % 2 else ":")), phos(0.98)
-        if label == TAIL_L:
-            return (None if edge else ("\\" if (c + r) % 2 else "|")), phos(0.95)
-        if label in (FW, NW):
-            if edge:
-                return None, phos(0.72)
-            ch = strokes[0 if label == FW else 1]
-            if (r + c // 3) % 4 == 0:
-                ch = ":"                        # barring across the flight feathers
-            base = 0.42 if label == FW else 0.56       # far wing sits in shadow
-            return ch, phos(base + 0.06 * ((c + r) % 2))
-        if label in (FW_COV, NW_COV):
-            return (None if edge else ("=" if (r + c) % 3 else "~")), phos(0.62)
+    def _lab(self, c, r):
+        """Label at the centre of a cell (0 outside the eagle)."""
+        if 0 <= c < self.cols and 0 <= r < self.rows:
+            ras = self.ras
+            return ras.buf[(r * Raster.SY + 2) * ras.w + c * Raster.SX]
+        return 0
+
+    def _depth(self, c, r, dr, group):
+        """How many cells you can step (up or down) and stay inside `group` (max 4)."""
+        for k in range(1, 5):
+            if self._lab(c, r + dr * k) not in group:
+                return k
+        return 5
+
+    def eagle_cell(self, label, c, r):
+        """Tonal shading -> (luminance 0..1, colour). Dark bald-eagle wings with a lit leading
+        edge and faint feather striation; white head and tail with volume; amber beak and eye."""
+        noise = (h32(c * 3 + 1, r * 5 + 7) - 0.5) * 0.06
+        if label in WINGS:
+            up = self._depth(c, r, -1, WINGS)
+            down = self._depth(c, r, 1, WINGS)
+            far = label in (FW, FW_COV)
+            l = 0.3 if far else 0.4
+            if label in (FW_COV, NW_COV):
+                l += 0.07
+            l += (0.22, 0.14, 0.07, 0.03, 0.0)[min(up, 5) - 1]     # leading edge catches the light
+            if down == 1:
+                l -= 0.07                                          # trailing edge in shade
+            if label in (FW, NW):
+                a = self._feather[0 if far else 1]
+                l += 0.07 * math.sin((c * math.cos(a) + r * 2.0 * math.sin(a)) * 2.1)
+            l += noise
+            return l, phos(0.1 + l * 0.9)
         if label == BODY_L:
-            return (None if edge else ("V" if (r + c) % 2 else "v")), phos(0.56)
-        return "#", phos(0.7)
+            l = 0.34 + (0.12 if self._depth(c, r, -1, (BODY_L,)) == 1 else 0) + noise
+            return l, phos(0.1 + l * 0.9)
+        if label in (HEAD_L, TAIL_L):
+            group = (HEAD_L, TAIL_L, BROW_L, EYE_L, BEAK_L)
+            below = self._depth(c, r, 1, group)
+            l = 0.95 - (0.16 if below == 1 else 0.07 if below == 2 else 0.0) + noise
+            if label == TAIL_L:
+                l -= 0.06 * (0.5 + 0.5 * math.sin(c * 1.9))       # tail feather separations
+            return l, phos(0.2 + l * 0.8)
+        if label == BROW_L:
+            return 0.62, phos(0.55)
+        if label == EYE_L:
+            return 1.0, AMBER
+        if label == BEAK_L:
+            l = 0.75 + noise
+            return l, mix(DEEP, AMBER, 0.55 + 0.45 * l)
+        return 0.5, phos(0.5)
 
     # ------------------------------------------------------------------ title
     def text_layer(self, st):
@@ -606,14 +641,13 @@ class Scene:
             return self.render_boot(t)
         cols, rows, ras = self.cols, self.rows, self.ras
         ras.clear()
-        strokes = ("|", "\\")
         if st["eagle"]:
             pose = Pose(st["phase"], st["amp"], st["bias"], st["fold"], st["bank"], st["flutter"], t)
             ks = self.k * st["s"]
             for label, poly in eagle_parts(pose):
                 ras.fill_polygon([((x - CX) * ks + st["cx"], (y - CY) * ks + st["cy"]) for x, y in poly], label)
             fa, na = wing_angles(pose)
-            strokes = (stroke_for_angle(fa - math.pi / 2 - 0.35), stroke_for_angle(na + math.pi / 2 - 0.7))
+            self._feather = (fa - math.pi / 2 - 0.35, na + math.pi / 2 - 0.7)
         if not st["final"]:
             self.step_particles(st, dt)
         pcells = {} if st["final"] else self.particle_layer()
@@ -642,11 +676,17 @@ class Scene:
                         if v:
                             counts[v] = counts.get(v, 0) + 1
                     n = sum(counts.values())
-                    label = max(counts, key=lambda k: (k == BEAK_L and counts[k] >= 3, counts[k], k))
+                    label = max(counts, key=lambda k: ((k == EYE_L) or (k in SMALL and counts[k] >= 2), counts[k], k))
                     edge = n < 8
-                    ch, col = self.eagle_cell(label, c, r, edge, strokes)
-                    if ch is None or (edge and label != BEAK_L):
+                    l, col = self.eagle_cell(label, c, r)
+                    if label == EYE_L:
+                        ch = "o"
+                    elif label == BROW_L:
+                        ch = "="
+                    elif edge and label != BEAK_L:
                         ch = edge_glyph(sub)
+                    else:
+                        ch = RAMP[max(3, min(11, int(l * 11.99)))]
                     if st["trail"] and label in WINGS:
                         glow[idx], gchar[idx] = 1.0, ch
                     row.append((ch, col))
