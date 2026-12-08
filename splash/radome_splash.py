@@ -308,14 +308,21 @@ class Scene:
         self.text_w = len(self.text_rows[0])
         self.show_text = self.text_w <= cols - 2 and rows >= 22
         text_block = 9 if self.show_text else 0
-        eagle_rows = rows - text_block - 2.5
-        span_cols = min(cols * 0.8, eagle_rows * 2.0 * EAGLE_W / (EAGLE_H * 1.12))
+        # Eagle and title form one group: the eagle glides right above the word, its tail
+        # brushing the top of the letters, and the group sits centred on screen.
+        max_eagle_rows = rows - text_block - 2.5
+        span_cols = min(cols * 0.8, max_eagle_rows * 2.0 * EAGLE_W / (EAGLE_H * 1.12))
+        if self.show_text:
+            span_cols = min(span_cols, max(self.text_w * 1.75, 50))
         self.k = span_cols * Raster.SX / EAGLE_W          # sub-samples per reference pixel
+        eagle_rows = EAGLE_H * self.k / Raster.SY
+        group = eagle_rows + text_block
+        top = max(1.0, (rows - group) / 2.0 - 1.0)
         self.final_cx = cols * Raster.SX / 2.0
-        self.final_cy = 1.0 * Raster.SY + (CY - MINY) * self.k
+        self.final_cy = top * Raster.SY + (CY - MINY) * self.k
         tail_row = int(math.ceil((self.final_cy + (MAXY - CY) * self.k) / Raster.SY))
-        self.horizon = max(4, min(rows - text_block - 2, tail_row - 1))
-        self.text_top = min(rows - text_block + 1, tail_row + 2)
+        self.text_top = min(rows - text_block + 1, tail_row)
+        self.horizon = max(4, self.text_top - 1 if self.show_text else tail_row - 1)
         self.text_left = (cols - self.text_w) // 2
         self.dome_cx = cols / 2.0
         self.dome_rx = min(cols * 0.48, span_cols * 0.62)
