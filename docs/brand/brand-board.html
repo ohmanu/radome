@@ -6,9 +6,10 @@
 <title>RADOME · Brand board</title>
 <style>
   :root{
-    --void:#07080F;--night:#0E1124;--panel:#151A33;--grid:#2A2F5A;--text:#E6E9FF;--muted:#8A90B8;
-    --cyan:#00E5FF;--magenta:#FF2E97;--violet:#8B5CFF;--amber:#FFB020;--laser:#39FF88;--alert:#FF4D5E;
-    --brand:linear-gradient(90deg,var(--cyan),var(--violet),var(--magenta));
+    --void:#050A07;--night:#0A120D;--panel:#0F1A14;--grid:#1C3326;--text:#D6FFE2;--muted:#7FA392;
+    --phosphor:#33FF66;--mint:#00FFA3;--deep:#0E6A33;--amber:#FFB000;--alert:#FF5A4F;--info:#2DE2E6;
+    --cyan:var(--phosphor);--violet:var(--deep);--magenta:var(--mint);--laser:var(--phosphor);
+    --brand:linear-gradient(90deg,var(--deep),var(--phosphor),var(--text));
     --display:'Chakra Petch','Orbitron','Segoe UI',sans-serif;
     --ui:'Inter','Segoe UI',system-ui,sans-serif;
     --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
@@ -19,12 +20,12 @@
   body{margin:0;padding:48px clamp(16px,4vw,64px);
     background:
       repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
-      radial-gradient(1200px 500px at 50% -10%,rgba(139,92,255,.18),transparent 70%),var(--void)}
+      radial-gradient(1200px 500px at 50% -10%,rgba(51,255,102,.10),transparent 70%),var(--void)}
   h1,h2,h3{font-family:var(--display);letter-spacing:.06em;margin:0}
   h2{font-size:13px;text-transform:uppercase;color:var(--muted);letter-spacing:.24em;margin:56px 0 16px;display:flex;gap:12px;align-items:center}
   h2::after{content:"";flex:1;height:1px;background:var(--grid)}
   .hero{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:48px;align-items:center}
-  .hero img{width:100%;filter:drop-shadow(0 0 30px rgba(0,229,255,.15))}
+  .hero img{width:100%;filter:drop-shadow(0 0 30px rgba(51,255,102,.18))}
   .hero h1{font-size:clamp(40px,6vw,72px);letter-spacing:.3em;font-weight:700}
   .hero p{color:var(--muted);max-width:52ch}
   .tag{font-family:var(--mono);color:var(--cyan)}
@@ -44,8 +45,8 @@
   .ses{padding:10px 12px;border-left:2px solid transparent;font-size:13px;display:grid;grid-template-columns:1fr auto;gap:2px;color:var(--muted)}
   .ses span{font-family:var(--mono);font-size:11px;grid-column:1}
   .ses.on{border-color:var(--cyan);background:var(--panel);color:var(--text);box-shadow:inset 8px 0 16px -12px var(--cyan)}
-  .badge{grid-row:1/3;grid-column:2;align-self:center;font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:9px;background:rgba(0,229,255,.12);color:var(--cyan)}
-  .badge.warn{background:rgba(255,176,32,.14);color:var(--amber)}
+  .badge{grid-row:1/3;grid-column:2;align-self:center;font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:9px;background:rgba(51,255,102,.12);color:var(--cyan)}
+  .badge.warn{background:rgba(255,176,0,.14);color:var(--amber)}
   .main{display:grid;grid-template-rows:40px 1fr}
   .top{display:flex;align-items:stretch;border-bottom:1px solid var(--grid);background:#0B0D1C}
   .tab{padding:0 16px;display:flex;align-items:center;font-size:13px;color:var(--muted);border-right:1px solid var(--grid)}
@@ -83,7 +84,7 @@
     <div class="tag">// brand board v0.1 · 2026-12</div>
     <h1>RADOME</h1>
     <div class="bar"></div>
-    <p>La cúpula que protege el radar. Un workspace nativo para orquestar, observar y verificar agentes de IA de programación. Cyberpunk ochentero, modernizado: neón preciso sobre negro profundo.</p>
+    <p>La cúpula que protege el radar. Un workspace nativo para orquestar, observar y verificar agentes de IA de programación. Cyberpunk ochentero, modernizado: fósforo verde de monitor CRT sobre negro profundo, ámbar como único acento.</p>
     <p class="tag">Command the swarm. — Orquesta el enjambre.</p>
   </div>
 </section>
@@ -113,7 +114,7 @@
       <div class="hud">
         <span>CTX <b>42%</b><i class="ctx" style="--v:42%"></i></span>
         <span>◉ <b>3</b></span>
-        <span><i class="eng" style="color:#E8875B">claude·opus</i> <i class="eng" style="color:#19C3A0">codex</i> <i class="eng" style="color:#A371F7">copilot</i></span>
+        <span><i class="eng" style="color:#F0A35E">claude·opus</i> <i class="eng" style="color:#2DE2E6">codex</i> <i class="eng" style="color:#C9D4FF">copilot</i></span>
       </div>
     </div>
 <div class="term"><span class="p">❯</span> rad status
@@ -151,8 +152,8 @@
 <footer>RADOME brand board · tokens en docs/brand/04-identidad-marca.md · logo.svg</footer>
 
 <script>
-const C={void:'#07080F',night:'#0E1124',panel:'#151A33',grid:'#2A2F5A',text:'#E6E9FF',muted:'#8A90B8',cyan:'#00E5FF',magenta:'#FF2E97',violet:'#8B5CFF',amber:'#FFB020',laser:'#39FF88',alert:'#FF4D5E'};
-const use={void:'Fondo',night:'Superficies',panel:'Tarjetas',grid:'Bordes',text:'Texto',muted:'Secundario',cyan:'Primario',magenta:'Acento',violet:'Agentes',amber:'Aviso',laser:'PASS',alert:'FAIL'};
+const C={void:'#050A07',night:'#0A120D',panel:'#0F1A14',grid:'#1C3326',text:'#D6FFE2',muted:'#7FA392',phosphor:'#33FF66',mint:'#00FFA3',deep:'#0E6A33',amber:'#FFB000',alert:'#FF5A4F',info:'#2DE2E6'};
+const use={void:'Fondo',night:'Superficies',panel:'Tarjetas',grid:'Bordes',text:'Texto / brillo',muted:'Secundario',phosphor:'Primario · PASS',mint:'Acento',deep:'Sombra / pista',amber:'Aviso · aprobación',alert:'FAIL',info:'Info (escaso)'};
 document.getElementById('swatches').innerHTML=Object.entries(C).map(([k,v])=>`<div class="sw"><i style="background:${v}"></i><div><b>${k}</b>${v} · ${use[k]}</div></div>`).join('');
 
 // Sprite base 16x16 vista cenital (ligeramente oblicua). Claves: H pelo, S piel, B ropa, A accesorio/insignia, D detalle oscuro, . vacío
@@ -173,8 +174,8 @@ const SPRITE=[
 '....DDD..DDD....',
 '....DDD..DDD....',
 '................'];
-const ROLES={orchestrator:{B:'#2B2F55',H:'#1a1a1a'},analyst:{B:'#3E7CB1',H:'#6B4226'},architect:{B:'#5B4BB8',H:'#2d2d2d'},backend:{B:'#22263F',H:'#0f0f0f'},frontend:{B:'#C9D1F0',H:'#A0522D'},verifier:{B:'#F2F4FF',H:'#3b3b3b'},reviewer:{B:'#121527',H:'#5a5a5a'},'skill-maint.':{B:'#8A6A3B',H:'#2a1a0a'}};
-const ENG={claude:'#E8875B',chatgpt:'#19C3A0',copilot:'#A371F7'};
+const ROLES={orchestrator:{B:'#2B2F55',H:'#1a1a1a'},analyst:{B:'#3E7CB1',H:'#6B4226'},architect:{B:'#2F6B4F',H:'#2d2d2d'},backend:{B:'#22263F',H:'#0f0f0f'},frontend:{B:'#C9D1F0',H:'#A0522D'},verifier:{B:'#F2F4FF',H:'#3b3b3b'},reviewer:{B:'#121527',H:'#5a5a5a'},'skill-maint.':{B:'#8A6A3B',H:'#2a1a0a'}};
+const ENG={claude:'#F0A35E',chatgpt:'#2DE2E6',copilot:'#C9D4FF'};
 function draw(cv,role,eng){const x=cv.getContext('2d');x.clearRect(0,0,16,16);
   const pal={H:role.H,S:'#E9B894',B:role.B,A:ENG[eng],D:'#0B0D1C'};
   SPRITE.forEach((r,y)=>[...r].forEach((ch,i)=>{if(ch!=='.'){x.fillStyle=pal[ch];x.fillRect(i,y,1,1)}}));}
