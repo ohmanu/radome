@@ -1,0 +1,12 @@
+# Architecture Decision Records
+
+| ADR | Título | Estado |
+|---|---|---|
+| [0001](0001-arquitectura-cliente-daemon.md) | Arquitectura cliente–daemon con event sourcing | Propuesta |
+| [0002](0002-stack-typescript-tauri.md) | TypeScript + Node + Tauri 2 + React | Propuesta |
+| [0003](0003-motores-via-cli-oficiales.md) | Motores de IA mediante sus CLIs oficiales (suscripción) | Propuesta |
+| [0004](0004-memoria-hibrida-mcp.md) | Memoria: índice híbrido SQLite servido por MCP | Propuesta |
+| [0005](0005-fuente-canonica-kit.md) | Fuente canónica de instrucciones y perfiles de stack | Propuesta |
+| [0006](0006-gramatica-rad.md) | Gramática del comando `rad` | Propuesta |
+
+Formato: contexto · decisión · consecuencias · alternativas.

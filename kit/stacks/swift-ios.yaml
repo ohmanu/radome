@@ -1,0 +1,10 @@
+id: swift-ios
+label: Swift + SwiftUI (iOS)
+detect: ["*.xcodeproj", Package.swift]
+commands: { build: xcodebuild -scheme App build, test: xcodebuild -scheme App test, lint: swiftlint }
+architecture_rules:
+  - tool: swiftlint
+    rule: "Vistas sin lógica de red; dependencias por inyección."
+gates: [compile, lint, tests]
+skills: ["emil:write-swift", "emil:apple-design", "emil:gestures", "emil:mobile-native"]
+has_ui: true

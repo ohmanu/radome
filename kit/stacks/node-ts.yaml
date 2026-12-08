@@ -1,0 +1,10 @@
+id: node-ts
+label: Node.js + TypeScript
+detect: [package.json, tsconfig.json]
+commands: { install: pnpm install, build: pnpm build, lint: pnpm lint, typecheck: pnpm typecheck, test: pnpm test, run: pnpm dev }
+architecture_rules:
+  - tool: dependency-cruiser
+    rule: "Los paquetes de dominio no importan infraestructura."
+gates: [compile, lint, tests]
+skills: ["addy:test-driven-development", "addy:incremental-implementation"]
+has_ui: false

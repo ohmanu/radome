@@ -1,0 +1,2 @@
+# Protocolo A/B
+Congelar fixtures y presupuesto. Ejecutar baseline y candidate en entornos aislados, anonimizar labels, usar grader determinista y juez independiente cuando sea necesario. Repetir por modelo, conservar holdout y registrar coste/latencia. Rúbrica: funcionalidad 30, evidencia 25, arquitectura 20, seguridad 15, scope 10. Cero fallos críticos y >=90/100 como objetivo inicial; ajustar con datos. No hay resultados reales aún.

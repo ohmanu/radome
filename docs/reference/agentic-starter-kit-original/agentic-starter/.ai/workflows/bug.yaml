@@ -1,0 +1,9 @@
+name: bug
+steps:
+  - {agent: analyst, skill: intake}
+  - {agent: verifier, skill: reproduce-bug}
+  - {if: ALREADY_FIXED, action: report_evidence_and_stop}
+  - {if: NOT_REPRODUCED, action: report_and_escalate}
+  - {if: BLOCKED, action: stop}
+  - {if: REPRODUCED, action: create_regression_test_then_fix}
+  - {workflow: feature, resume: IMPLEMENTING}

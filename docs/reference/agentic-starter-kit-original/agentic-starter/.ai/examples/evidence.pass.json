@@ -1,0 +1,18 @@
+{
+  "task_id": "EXAMPLE-123",
+  "commit": "example-sha",
+  "environment": "isolated-test",
+  "criteria": [
+    {
+      "id": "AC1",
+      "status": "PASS",
+      "artifact": "synthetic-ui-trace.zip"
+    },
+    {
+      "id": "AC2",
+      "status": "PASS",
+      "artifact": "synthetic-api-test.xml"
+    }
+  ],
+  "overall": "PASS"
+}

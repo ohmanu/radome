@@ -1,0 +1,11 @@
+name: feature
+states: [NEW, PLANNED, IMPLEMENTING, VERIFYING, REVIEWING, READY_FOR_MR, BLOCKED, FAILED]
+transitions:
+  NEW: {next: PLANNED, agent: analyst, skill: intake}
+  PLANNED: {next: IMPLEMENTING, agent: orchestrator, condition: scope_approved}
+  IMPLEMENTING: {next: VERIFYING, condition: commit_available}
+  VERIFYING: {next: REVIEWING, agent: verifier, condition: mandatory_criteria_pass}
+  REVIEWING: {next: READY_FOR_MR, agent: reviewer, condition: no_blocking_findings_and_ci_pass_on_final_sha}
+  on_failure: {retry_state: IMPLEMENTING, max_retries: 2, otherwise: BLOCKED}
+  on_missing_precondition: BLOCKED
+merge: human_approval_required

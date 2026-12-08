@@ -1,0 +1,11 @@
+name: bug
+states: [NEW, REPRODUCING, IMPLEMENTING, VERIFYING, REVIEWING, READY_FOR_MR, NOT_REPRODUCED, ALREADY_FIXED, BLOCKED, FAILED]
+transitions:
+  NEW:          { next: REPRODUCING,  agent: analyst,  skill: intake }
+  REPRODUCING:  { next: IMPLEMENTING, agent: verifier, skill: reproduce-bug, gates: [reproduced_on_affected_version, regression_test_fails],
+                  alternatives: { not_reproduced: NOT_REPRODUCED, fixed_on_base: ALREADY_FIXED } }
+  IMPLEMENTING: { next: VERIFYING,    agent: "${manifest.workers}", gates: [regression_test_passes, tests] }
+  VERIFYING:    { next: REVIEWING,    agent: verifier, skill: verify-feature, gates: [mandatory_criteria_pass] }
+  REVIEWING:    { next: READY_FOR_MR, agent: reviewer, skill: review-change, gates: [no_blocking_findings, ci_pass_on_final_sha] }
+on_failure: { retry_state: IMPLEMENTING, max_retries: 2, otherwise: BLOCKED }
+merge: human_approval_required

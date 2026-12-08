@@ -1,0 +1,2 @@
+# Evidence report
+JSON: task_id, commit, environment, criteria[] (id, status, artifact si PASS, reason si FAIL/BLOCKED), overall. `overall=PASS` solo si todos los criterios aportados pasan y se incluyen todos los obligatorios. Los artifacts reales deben ser generados por un runner independiente; CI debe fijar SHA y criterios desde una fuente protegida. El check de ejemplo no certifica el contenido de archivos.

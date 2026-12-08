@@ -1,0 +1,11 @@
+# Validación de MR paso a paso (rad mr validate). Cada paso es un gate con explicación y acción sugerida.
+name: mr-validate
+steps:
+  - { id: conflicts,  check: no_merge_conflicts,        on_fail: "rad branch sync" }
+  - { id: ci,         check: ci_pass_on_head_sha,       on_fail: "rad mr status --ci" }
+  - { id: evidence,   check: evidence_valid_for_head,   on_fail: "rad run verify <tarea>" }
+  - { id: review,     check: independent_review_no_blockers, on_fail: "rad mr review" }
+  - { id: scope,      check: diff_within_manifest_scope, on_fail: "revisar ficheros fuera de scope" }
+  - { id: secrets,    check: no_secrets_in_diff,        on_fail: "eliminar secreto y rotarlo" }
+  - { id: approvals,  check: required_approvals,        on_fail: "solicitar aprobación" }
+result: READY_TO_MERGE_BY_HUMAN

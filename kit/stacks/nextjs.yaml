@@ -1,0 +1,10 @@
+id: nextjs
+label: Next.js (App Router)
+detect: [next.config.js, next.config.ts, next.config.mjs]
+commands: { install: pnpm install, build: pnpm build, lint: pnpm lint, test: pnpm test, e2e: pnpm playwright test, run: pnpm dev }
+architecture_rules:
+  - tool: eslint-plugin-boundaries
+    rule: "UI sin acceso directo a BBDD ni secretos; server-only para código de servidor."
+gates: [compile, lint, tests, runtime]
+skills: ["addy:frontend-ui-engineering", "addy:accessibility-engineering", "addy:performance-optimization"]
+has_ui: true

@@ -1,0 +1,14 @@
+# Packs de skills externos. Fijar `ref` a un commit concreto antes de usar (rad skills pin).
+packs:
+  addy:
+    source: github:addyosmani/agent-skills
+    path: skills
+    ref: PIN_ME
+    license_check: required
+  emil:
+    source: github:emilkowalski/skills
+    path: skills
+    ref: PIN_ME
+    license_check: required
+  radome:
+    source: local:kit/skills

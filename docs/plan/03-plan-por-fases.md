@@ -1,0 +1,171 @@
+# RADOME · Plan de desarrollo por fases
+
+| Campo | Valor |
+|---|---|
+| Fecha | 2026-12-08 |
+| Base | [Análisis funcional](../analysis/01-analisis-funcional.md) · [Análisis técnico](../analysis/02-analisis-tecnico.md) |
+| Método | Spec-driven + TDD; cada fase termina en una versión utilizable y una demo |
+
+Estimaciones en semanas de una persona apoyada por agentes; son orientativas y se recalibran al cerrar cada fase.
+
+```mermaid
+gantt
+  title RADOME · Roadmap
+  dateFormat YYYY-MM-DD
+  axisFormat %d %b
+  section Fundaciones
+  F0 Fundaciones y spikes        :f0, 2026-12-14, 2w
+  section Núcleo
+  F1 Daemon + rad + sesiones     :f1, after f0, 3w
+  F2 Proveedores + agentes (TUI) :f2, after f1, 3w
+  section Producto
+  F3 Shell de escritorio + HUD   :f3, after f2, 3w
+  F4 Memoria compartida          :f4, after f2, 3w
+  F5 Git, tareas y MR            :f5, after f3, 3w
+  F6 Orquestación completa       :f6, after f5, 3w
+  section Visual
+  F7 Visor gráfico + docs        :f7, after f6, 2w
+  F8 Oficina 16 bits             :f8, after f7, 3w
+  section Cierre
+  F9 Endurecimiento y 1.0        :f9, after f8, 2w
+```
+
+---
+
+## F0 · Fundaciones y spikes (2 sem)
+
+**Objetivo**: eliminar incertidumbre técnica y dejar el monorepo listo.
+
+| Entregable | Detalle |
+|---|---|
+| Monorepo | pnpm + Turborepo, TS estricto, ESLint/Prettier, Vitest, dependency-cruiser, Changesets. |
+| CI | GitHub Actions en Windows/macOS/Linux: lint, typecheck, test, arquitectura. |
+| Spike proveedores | Ejecutar Claude Code, Codex CLI y Copilot CLI en modo programático; capturar eventos y uso de tokens; confirmar login por suscripción y revisar términos de uso. Resultado: actualización de ADR-0003. |
+| Spike PTY | `node-pty` en Windows + xterm.js en Tauri; empaquetado del daemon como sidecar. |
+| Spike memoria | FTS5 + sqlite-vec + embeddings ONNX en Windows; medir latencia e indexado. |
+| Splash | `splash/radome_splash.py` (hecho en esta fase de diseño). |
+| Kit | `kit/` validado con esquema Zod; tests del validador de evidencia en CI. |
+
+**Criterio de salida**: los tres spikes con informe y decisión; CI verde; `pnpm dev` arranca una ventana vacía con terminal funcional.
+
+## F1 · Núcleo: daemon, `rad` y sesiones (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `packages/protocol` | Contratos Zod de RPC, eventos y artefactos; JSON Schema exportado. |
+| `packages/core` | Sesión, tarea, máquina de estados genérica, políticas (puro, ≥ 90 % cobertura). |
+| `packages/daemon` | JSON-RPC sobre WebSocket loopback con token; event store SQLite; ciclo de vida (arranque bajo demanda desde `rad`). |
+| `apps/cli` | `rad init`, `rad doctor`, `rad session *`, `rad status`, `rad config *`, `rad splash`, `rad completion`; `--json` y códigos de salida. |
+| `packages/config` | Carga y validación de `.radome/radome.yaml`, composición de perfiles de stack. |
+
+**Criterio de salida**: `rad init --stack node-ts` genera `.radome/` válido; las sesiones persisten entre reinicios; `rad doctor` detecta dependencias.
+
+## F2 · Proveedores y agentes en terminal (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `packages/providers` | Adaptadores Claude, Codex, Copilot con interfaz común + *fake engine* para tests. |
+| Comandos | `rad engine list|login|status|use`, `rad ask [@rol]`, `rad agent pause|resume|stop|reassign`. |
+| Telemetría | Eventos `agent.*` normalizados; contexto por agente (real o estimado "~"). |
+| `rad agents` | TUI (Ink) en vivo: tabla de agentes, barras de contexto, log de eventos. |
+| Asignación por rol | Motor y modelo por rol desde configuración. |
+
+**Criterio de salida**: lanzar un agente de cada motor sobre un repo de prueba y verlo en `rad agents` con su contexto.
+
+## F3 · Shell de escritorio y HUD (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `apps/desktop` | Tauri 2: sesiones (vertical), vistas (horizontal), terminal xterm.js conectada al PTY del daemon. |
+| HUD | % de contexto, agentes activos y motor/modelo, colores por umbral. |
+| Design system | `packages/ui` con tokens de marca, componentes base, tema "radome-neon", alto contraste. |
+| Splash | Ejecución al arranque en la primera terminal; fallback estático. |
+| Paleta | `Ctrl+K`, atajos, notificaciones de `BLOCKED`/aprobación. |
+| `rad open` | Abrir vistas/apps en pestañas de la sesión. |
+
+**Criterio de salida**: uso diario posible: varias sesiones con terminales, HUD en vivo, `rad agents` en una pestaña.
+
+## F4 · Memoria compartida (3 sem, en paralelo con F3)
+
+| Entregable | Detalle |
+|---|---|
+| `packages/knowledge` | Troceado por secciones, FTS5 + sqlite-vec + RRF, watcher incremental, mapa de símbolos (tree-sitter). |
+| `INDEX.md` | Generación automática del mapa de conocimiento (≤ 2 k tokens). |
+| `packages/mcp-memory` | Servidor MCP: `search`, `read_section`, `related`, `remember`, `recall`; presupuesto por respuesta. |
+| Integración | Inyección del servidor MCP en cada agente; eventos `memory.query`. |
+| CLI | `rad memory search|show|remember|forget|reindex|stats`. |
+| Métricas | Tokens servidos vs. corpus; consultas sin resultado. |
+
+**Criterio de salida**: en una tarea de prueba, el contexto inicial del agente ≤ 6 k tokens y p95 de búsqueda < 150 ms.
+
+## F5 · Git, tareas y MR (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `packages/git` | git, worktrees, gh/glab; normalización GitHub/GitLab. |
+| Vista Git | Grafo de ramas (canvas, carriles), ahead/behind, worktrees, MR asociados. |
+| Selector de tareas | Issues filtrables + tareas locales; `rad task list|pick|show|new`. |
+| Rama y análisis | `rad branch new <tarea>` (rama + worktree + sesión); `rad analyze <tarea>` (Analyst/Architect). |
+| MR | `rad mr create` con plantilla y evidencia; `rad mr validate` paso a paso (workflow `mr-validate`); `rad mr review`. |
+
+**Criterio de salida**: de issue a MR en borrador en el propio repo de RADOME sin salir de la aplicación.
+
+## F6 · Orquestación completa (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| Motor de workflows | `feature`, `bug`, `spike`, `refactor` desde `kit/workflows`; gates y aprobaciones. |
+| Scheduler | Workers paralelos, presupuesto, reintentos, `BLOCKED`/`FAILED`, cola de aprobaciones. |
+| Evidencia | Validador TS (portado de `check_evidence.py`), runner de verificación por perfil de stack. |
+| Skills | `rad skills list|add|sync|pin|remove`; packs Addy Osmani y Emil Kowalski fijados por commit; adaptadores generados (`CLAUDE.md`, `AGENTS.md`, `copilot-instructions.md`). |
+| Política | Enforcer en el daemon; tests de cada prohibición. |
+| `rad compact`, `rad reflect` | Compactación de contexto y bucle de mejora. |
+
+**Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente.
+
+## F7 · Visor gráfico y documentación (2 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `rad agents --graphic` | React Flow + ELK: roles, artefactos, handoffs animados, memoria y docs consultados. |
+| `rad docs` | Visor Markdown con Mermaid, Shiki, callouts, índice; tablero y timeline de tareas; diagramas autogenerados. |
+| Vista de memoria | Explorar hechos, secciones y relaciones. |
+
+## F8 · Oficina 16 bits (3 sem)
+
+| Entregable | Detalle |
+|---|---|
+| `packages/viz-office` | PixiJS, tilemap de oficina, cámara cenital, pathfinding, animaciones de estado (pensando, escribiendo, consultando, bloqueado). |
+| Skins | Sprite base + palette swap por rol × motor; insignias genéricas. |
+| Mobiliario semántico | Archivador = memoria, estantería = docs, pizarra = plan, sala de pruebas = verificación. |
+| `rad agents --skins` | Galería completa con leyenda. |
+| Accesibilidad | Pausa de animaciones, leyenda textual, `prefers-reduced-motion`. |
+
+## F9 · Endurecimiento y 1.0 (2 sem)
+
+- Rendimiento (RNF-01/02), pruebas E2E en los tres SO, instaladores firmados y auto-update.
+- Evals de skills con casos de `kit/evals` y umbrales.
+- Documentación de usuario, i18n ES/EN, export de diagnóstico.
+- Auditoría de seguridad (política, secretos, prompt injection).
+
+---
+
+## Definición de "hecho" (todas las fases)
+
+- Requisitos de la fase con tests; CI verde en los tres SO.
+- Sin infracciones de arquitectura nuevas; cobertura de `core` ≥ 90 %.
+- ADR para cada decisión transversal.
+- Demo grabada y notas de versión (Changesets).
+- Documentación actualizada e indexada en la memoria de RADOME.
+
+## Dogfooding
+
+Desde F5, RADOME se desarrolla con RADOME: cada tarea nueva entra por `rad task pick` y sale por `rad mr validate`. Los errores recurrentes alimentan `rad reflect` y el kit.
+
+## Riesgos de planificación
+
+| Riesgo | Mitigación |
+|---|---|
+| Cambios en los CLIs de IA | Spike en F0, tests de contrato por versión, adaptadores aislados. |
+| Sobrecarga visual antes de tener núcleo | Visores gráfico y cute al final; el modo terminal llega en F2. |
+| Alcance creciente | MoSCoW por fase; los "Could" no bloquean la salida de fase. |

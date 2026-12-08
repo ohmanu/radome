@@ -1,0 +1,12 @@
+name: feature
+states: [NEW, PLANNED, IMPLEMENTING, VERIFYING, REVIEWING, READY_FOR_MR, BLOCKED, FAILED]
+transitions:
+  NEW:          { next: PLANNED,      agent: analyst,      skill: intake, artifacts: [brief] }
+  PLANNED:      { next: IMPLEMENTING, agent: orchestrator, gates: [scope_approved], artifacts: [task-manifest] }
+  IMPLEMENTING: { next: VERIFYING,    agent: "${manifest.workers}", gates: [commit_available, compile, lint, tests] }
+  VERIFYING:    { next: REVIEWING,    agent: verifier,     skill: verify-feature, gates: [mandatory_criteria_pass] }
+  REVIEWING:    { next: READY_FOR_MR, agent: reviewer,     skill: review-change,  gates: [no_blocking_findings, ci_pass_on_final_sha] }
+on_failure: { retry_state: IMPLEMENTING, max_retries: 2, otherwise: BLOCKED }
+on_missing_precondition: BLOCKED
+on_cross_cutting_impact: { insert_before: IMPLEMENTING, agent: architect, skill: architecture-impact }
+merge: human_approval_required

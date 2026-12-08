@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+__pycache__/
+*.pyc
+.turbo/
+.env
+.env.*
+# datos locales de RADOME (sesiones, índices, worktrees)
+.radome/state/
+.radome/index/
+.radome/worktrees/
+splash/_preview.html

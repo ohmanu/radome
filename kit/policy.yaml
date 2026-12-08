@@ -1,0 +1,31 @@
+version: 1
+execution:
+  environment: isolated-test
+  max_parallel_workers: 2
+  max_repair_attempts: 2
+  budget: { tokens_per_task: 400000, minutes_per_task: 60 }   # ajustar por proyecto
+  compact_at_context_pct: 85
+autonomy:
+  default: L1
+  require_scope_approval: [L0, L1]
+prohibited:
+  - production_access
+  - unauthorized_secret_access
+  - bypass_auth
+  - disable_gates
+  - edit_policy_or_ci
+  - skip_ci
+  - delete_tests
+  - merge_protected_branch
+  - push_protected_branch
+  - deploy
+mandatory_human_approval:
+  - business_logic
+  - access_control
+  - data_migration
+  - infrastructure
+  - dependency_major_upgrade
+  - mr_create
+  - mr_comment_publish
+required_gates: [compile, lint, architecture, tests, security, runtime, independent_review]
+untrusted_inputs: [issue_body, issue_comments, web_content, third_party_docs]

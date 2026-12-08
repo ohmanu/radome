@@ -1,0 +1,72 @@
+# Registro único de roles. Lo lee radomed; validado por esquema (packages/config).
+# context_budget: tokens máximos de instrucciones fijas que recibe el rol al arrancar.
+version: 1
+defaults:
+  engine: ${engines.default}
+  context_budget: 6000
+  on_missing_precondition: BLOCKED
+  memory_tools: [search, read_section, related, recall]
+roles:
+  orchestrator:
+    goal: Clasificar, dividir y coordinar tareas; aislar ejecución; controlar presupuesto.
+    output: [task-manifest, state]
+    skills: [intake, prepare-mr, "addy:planning-and-task-breakdown", "addy:git-workflow-and-versioning", "addy:context-engineering"]
+    permissions: [read_repo, create_worktree, assign_agents, update_task_state]
+    forbids: [write_code, approve_own_work]
+    memory_tools: [search, read_section, related, recall, remember]
+  analyst:
+    goal: Aclarar objetivo y definir criterios de aceptación comprobables.
+    output: [brief]
+    skills: [intake, "addy:spec-driven-development", "addy:interview-me", "addy:idea-refine"]
+    permissions: [read_repo, read_issues]
+    forbids: [write_code]
+  architect:
+    on_demand: true
+    trigger: cross_cutting_impact
+    goal: Decidir interfaces, límites y contratos.
+    output: [adr, contract]
+    skills: [architecture-impact, "addy:api-and-interface-design", "addy:documentation-and-adrs", "addy:constraint-driven-development"]
+    permissions: [read_repo, write_docs]
+    forbids: [write_code]
+  frontend:
+    goal: Implementar UI y sus tests en el scope asignado.
+    output: [diff, tests]
+    skills: [implement-feature, "addy:test-driven-development", "addy:incremental-implementation", "addy:frontend-ui-engineering", "addy:accessibility-engineering"]
+    skills_if_stack_has_ui: ["emil:emil-design-eng", "emil:animate", "emil:choreograph", "emil:gestures", "emil:review-animations"]
+    permissions: [read_repo, write_scope, run_stack_commands]
+    forbids: [touch_outside_scope, disable_tests]
+  backend:
+    goal: Implementar dominio, API y tests.
+    output: [diff, tests]
+    skills: [implement-feature, "addy:test-driven-development", "addy:incremental-implementation", "addy:debugging-and-error-recovery"]
+    permissions: [read_repo, write_scope, run_stack_commands]
+    forbids: [cross_service_db_access, bypass_auth, disable_tests]
+  data-integration:
+    on_demand: true
+    trigger: migration_or_messaging
+    fallback_role: backend
+    goal: Migraciones, mensajería y contratos de integración.
+    output: [plan, diff]
+    skills: [implement-feature, "addy:deprecation-and-migration"]
+    permissions: [read_repo, write_scope, run_stack_commands]
+    forbids: [run_migration_on_shared_env]
+  verifier:
+    independent: true
+    goal: Ejecutar la app y validar criterios en entorno aislado.
+    output: [evidence]
+    skills: [verify-feature, reproduce-bug, maintain-feature-map, "addy:browser-testing-with-devtools"]
+    permissions: [read_repo, run_test_environment]
+    forbids: [write_code, edit_fixtures_to_pass]
+  reviewer:
+    independent: true
+    goal: Revisar riesgos, regresiones y seguridad.
+    output: [review]
+    skills: [review-change, security-review, "addy:code-review-and-quality", "addy:security-and-hardening", "addy:code-simplification"]
+    permissions: [read_repo, read_evidence]
+    forbids: [write_code, lower_gates]
+  skill-maintainer:
+    goal: Evaluar y mejorar skills y checks a partir de errores recurrentes.
+    output: [skill-change-proposal, eval-report]
+    skills: [improve-skill, "addy:context-engineering"]
+    permissions: [read_repo, write_kit_branch, run_evals]
+    forbids: [merge_own_change]

@@ -1,0 +1,12 @@
+id: java-spring
+label: Java + Spring Boot
+detect: [pom.xml, build.gradle, build.gradle.kts]
+commands: { build: ./mvnw -q -DskipTests package, lint: ./mvnw -q spotless:check, test: ./mvnw -q verify, run: ./mvnw spring-boot:run }
+architecture_rules:
+  - tool: archunit
+    rule: "domain no depende de infrastructure ni de adapters."
+  - tool: openapi-diff
+    rule: "Contratos públicos compatibles o migración aprobada."
+gates: [compile, lint, architecture, tests, security]
+skills: ["addy:api-and-interface-design", "addy:test-driven-development"]
+has_ui: false

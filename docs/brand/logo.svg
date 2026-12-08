@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150" role="img" aria-labelledby="t">
+  <title id="t">RADOME</title>
+  <defs>
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="200" y2="0">
+      <stop offset="0" stop-color="#00E5FF"/>
+      <stop offset=".36" stop-color="#8B5CFF"/><stop offset=".5" stop-color="#FF2E97"/><stop offset=".64" stop-color="#8B5CFF"/>
+      <stop offset="1" stop-color="#00E5FF"/>
+    </linearGradient>
+    <linearGradient id="dome" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#00E5FF" stop-opacity=".0"/>
+      <stop offset="1" stop-color="#00E5FF" stop-opacity=".9"/>
+    </linearGradient>
+    <radialGradient id="sweep" cx="100" cy="104" r="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF2E97" stop-opacity=".0"/>
+      <stop offset="1" stop-color="#FF2E97" stop-opacity=".35"/>
+    </radialGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6E9FF"/><stop offset="1" stop-color="#5B4BB8"/></linearGradient>
+  </defs>
+  <rect width="200" height="150" rx="10" fill="#07080F"/>
+  <!-- cúpula (radome) -->
+  <path d="M14 104 A86 86 0 0 1 186 104" fill="none" stroke="url(#dome)" stroke-width="2.2" filter="url(#glow)"/>
+  <path d="M34 104 A66 66 0 0 1 166 104" fill="none" stroke="#2A2F5A" stroke-width="1" stroke-dasharray="2 4"/>
+  <path d="M100 104 L100 18 A86 86 0 0 1 160.8 43.2 Z" fill="url(#sweep)"/>
+  <line x1="10" y1="104" x2="190" y2="104" stroke="#00E5FF" stroke-width="1.4" filter="url(#glow)"/>
+  <!-- águila -->
+  <g filter="url(#glow)">
+    <path fill="url(#wing)" d="M92 50 L70 38 L46 28 L20 20 L4 18 L14 26 L8 30 L22 30 L16 36 L30 37 L26 43 L40 44 L38 50 L54 51 L54 57 L70 58 L90 68 Z"/>
+    <path fill="url(#wing)" d="M108 50 L130 38 L154 28 L180 20 L196 18 L186 26 L192 30 L178 30 L184 36 L170 37 L174 43 L160 44 L162 50 L146 51 L146 57 L130 58 L110 68 Z"/>
+    <path fill="url(#body)" d="M91 46 L100 41 L109 46 L111 70 L100 84 L89 70 Z"/>
+    <path fill="#8B5CFF" d="M92 80 L86 98 L95 95 L100 102 L105 95 L114 98 L108 80 L100 86 Z"/>
+    <path fill="#FFFFFF" d="M94 43 L95 32 L100 27 L105 32 L106 43 L100 46 Z"/>
+    <path fill="#FFB020" d="M97.5 37 L102.5 37 L100 44 Z"/>
+    <rect x="96" y="33" width="2" height="1.6" fill="#FF2E97"/>
+    <rect x="102" y="33" width="2" height="1.6" fill="#FF2E97"/>
+  </g>
+  <!-- wordmark -->
+  <text x="100" y="134" text-anchor="middle" font-family="'Chakra Petch','Orbitron','Segoe UI',sans-serif" font-weight="700" font-size="24" letter-spacing="8" fill="#E6E9FF" filter="url(#glow)">RADOME</text>
+  <rect x="44" y="140" width="112" height="1.4" fill="url(#wing)"/>
+</svg>

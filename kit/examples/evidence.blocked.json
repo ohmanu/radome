@@ -1,0 +1,18 @@
+{
+  "task_id": "EXAMPLE-123",
+  "commit": "example-sha",
+  "environment": "isolated-test",
+  "criteria": [
+    {
+      "id": "AC1",
+      "status": "PASS",
+      "artifact": "synthetic-ui-trace.zip"
+    },
+    {
+      "id": "AC2",
+      "status": "BLOCKED",
+      "reason": "No test account"
+    }
+  ],
+  "overall": "BLOCKED"
+}

@@ -1,0 +1,10 @@
+id: python-fastapi
+label: Python + FastAPI
+detect: [pyproject.toml]
+commands: { install: uv sync, lint: uv run ruff check ., typecheck: uv run mypy ., test: uv run pytest -q, run: uv run fastapi dev }
+architecture_rules:
+  - tool: import-linter
+    rule: "domain no importa adapters."
+gates: [lint, tests, security]
+skills: ["addy:api-and-interface-design", "addy:test-driven-development"]
+has_ui: false

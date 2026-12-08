@@ -1,0 +1,10 @@
+id: expo-rn
+label: Expo + React Native
+detect: [app.json, app.config.ts]
+commands: { install: pnpm install, lint: pnpm lint, test: pnpm test, run: pnpm expo start }
+architecture_rules:
+  - tool: eslint-plugin-boundaries
+    rule: "Colocación por feature."
+gates: [compile, lint, tests]
+skills: ["emil:animate-expo", "emil:gestures", "emil:mobile-native"]
+has_ui: true

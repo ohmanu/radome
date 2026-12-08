@@ -1,0 +1,13 @@
+# EJEMPLO PARCIAL: integrar con el pipeline existente, configurar stages e imágenes aprobadas.
+# Los jobs compile, lint, architecture, tests y security deben añadirse/adaptarse al repo.
+# El productor independiente de evidence.json y los criterios protegidos NO están incluidos.
+agent-evidence-gate:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 -m unittest discover -s .ai/tests -v
+    - python3 .ai/scripts/check_evidence.py evidence.json --sha "$CI_COMMIT_SHA" --require AC1 --require AC2
+  allow_failure: false
+# AC1/AC2 son solo el piloto: obtener IDs obligatorios del manifiesto aprobado.
+# Configurar artifacts/needs desde el job verificador independiente.
+# Proteger el pipeline y reglas de aprobación fuera del alcance del worker.

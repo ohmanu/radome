@@ -1,0 +1,9 @@
+version: 1
+execution:
+  environment: isolated-test
+  max_parallel_workers: 2
+  max_repair_attempts: 2
+  budget: configure_before_execution
+prohibited: [production_access, unauthorized_secret_access, bypass_auth, disable_gates, merge_protected_branch, deploy]
+mandatory_human_approval: [business_logic, access_control, data_migration, infrastructure, production_release]
+required_gates: [compile, lint, architecture, tests, security, runtime, independent_review]
