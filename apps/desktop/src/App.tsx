@@ -65,7 +65,7 @@ export function App() {
     <div className="shell">
       <aside className="rail">
         <div className="rail-head">
-          <img src="/radome-ink.png" alt="" />
+          <img src="/radome-logo-ink.png" alt="" />
           <b>RADOME</b>
         </div>
         <ul className="sessions" aria-label="Sesiones">

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logos/radome-app-alpha.png" width="360" alt="RADOME"></p>
+<p align="center"><img src="docs/logos/radome-logo.png" width="360" alt="RADOME"></p>
 
 # RADOME
 
@@ -10,7 +10,7 @@ Ecosistema, stack de desarrollo y configurador de código para organizar y poten
 - Kit de orquestación (fuente canónica): [kit/](kit/README.md)
 - Arranque en terminal: `py splash/radome_splash.py` (`--static`, `--fast`, `--braille`, `--no-color`, `--ascii`, `--size`)
 - Propuesta de interfaz y marca: [docs/design/radome-propuesta.html](docs/design/radome-propuesta.html)
-- Logotipos: [docs/logos/](docs/logos/) (app y terminal); `py splash/make_transparent_logos.py` genera las versiones sin fondo y `py splash/make_terminal_logo.py` el mapa del splash
+- Logotipo: [docs/logos/radome-logo.png](docs/logos/radome-logo.png); `py splash/make_logos.py` genera la versión de tinta y `py splash/make_terminal_logo.py` el mapa del splash
 
 ## Desarrollo
 

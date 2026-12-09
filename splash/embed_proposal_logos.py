@@ -7,37 +7,15 @@ premultiplied alpha) to keep the page light.
 """
 import base64
 import re
-import struct
 import sys
-import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "splash"))
-from make_transparent_logos import write_png_rgba  # noqa: E402
+from make_logos import read_png_rgba, write_png_rgba  # noqa: E402
 
 HTML = ROOT / "docs/design/radome-propuesta.html"
-LOGOS = {"app": "radome-app-alpha.png", "ink": "radome-ink-alpha.png"}
-
-
-def read_rgba(path):
-    data = path.read_bytes()
-    pos, idat = 8, []
-    while pos < len(data):
-        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        body = data[pos + 8:pos + 8 + n]
-        if kind == b"IHDR":
-            w, h = struct.unpack(">II", body[:8])
-        elif kind == b"IDAT":
-            idat.append(body)
-        pos += 12 + n
-    raw = zlib.decompress(b"".join(idat))
-    stride = w * 4
-    out = bytearray()
-    for y in range(h):
-        assert raw[y * (stride + 1)] == 0, "expected unfiltered rows (written by make_transparent_logos)"
-        out += raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)]
-    return w, h, out
+LOGOS = {"app": "radome-logo.png", "ink": "radome-logo-ink.png"}
 
 
 def halve(w, h, px):
@@ -65,7 +43,7 @@ def main():
     uris = {}
     tmp = ROOT / "splash" / ".logo-embed.png"
     for key, name in LOGOS.items():
-        w, h, px = halve(*read_rgba(ROOT / "docs/logos" / name))
+        w, h, px = halve(*read_png_rgba(ROOT / "docs/logos" / name))
         write_png_rgba(tmp, w, h, px)
         uris[key] = "data:image/png;base64," + base64.b64encode(tmp.read_bytes()).decode()
         print(f"{key}: {w}x{h}, {tmp.stat().st_size // 1024} KB")

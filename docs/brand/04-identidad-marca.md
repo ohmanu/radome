@@ -1,6 +1,6 @@
 # RADOME · Diseño e identidad de marca
 
-![Logotipo RADOME](../logos/radome-app-alpha.png)
+![Logotipo RADOME](../logos/radome-logo.png)
 
 Propuesta interactiva (interfaz completa y marca): [radome-propuesta.html](../design/radome-propuesta.html) · Arranque en terminal: [`splash/radome_splash.py`](../../splash/radome_splash.py) · Logotipos fuente: [`docs/logos/`](../logos/)
 
@@ -22,16 +22,17 @@ El **águila** es el mando: alas abiertas en alto, cabeza girada hacia su objeti
 
 ## 2. Logotipo
 
-Dos piezas, de autor propio:
+Un único original de autor propio, [`radome-logo.png`](../logos/radome-logo.png) (grabado a color sobre fondo transparente), del que salen todas las versiones:
 
 | Archivo | Uso | Descripción |
 |---|---|---|
-| [`radome-app.png`](../logos/radome-app.png) → [`radome-app-alpha.png`](../logos/radome-app-alpha.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una slab serif pesada. |
-| [`radome-terminal.png`](../logos/radome-terminal.png) → [`radome-ink-alpha.png`](../logos/radome-ink-alpha.png) | Terminal, iconos pequeños, rail | La misma composición en tinta negra plana sobre papel, alto contraste: es la que mejor aguanta la reducción a celdas de terminal. |
+| [`radome-logo.png`](../logos/radome-logo.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una palo seco técnica de rotulación militar (estilo DIN). |
+| [`radome-logo-ink.png`](../logos/radome-logo-ink.png) | Iconos pequeños, rail, favicon | Derivada del original: tinta pura con alfa según la oscuridad, así que la cabeza y la cola toman el color de la superficie. |
+| `splash/radome_logo.bin` | Terminal | Derivada del original: mapa de grises compacto para el splash. |
 
-- **Sin fondo**: los originales traen papel blanco; `py splash/make_transparent_logos.py` genera las versiones `-alpha` que se usan en la app. La de color conserva sus blancos (cabeza, cola) y solo pierde el papel, también dentro de las letras; la de tinta queda como tinta pura con alfa, así que la cabeza toma el color de la superficie.
-- **Formato**: hoy son PNG de 1254×1254. Para la app conviene una versión vectorial (SVG) trazada a partir de estos originales; la de terminal se convierte a un mapa de grises compacto con `py splash/make_terminal_logo.py`.
-- **Tipografía del logotipo**: `RADOME` forma parte del dibujo (slab serif de inspiración militar). La interfaz sigue en IBM Plex Mono.
+- **Generación**: `py splash/make_logos.py` recorta el original y genera la versión de tinta; `py splash/make_terminal_logo.py`, el mapa de la terminal; `py splash/embed_proposal_logos.py` los incrusta en la propuesta.
+- **Formato**: PNG de 1254×1148. Para la app conviene una versión vectorial (SVG) trazada a partir del original.
+- **Tipografía del logotipo**: `RADOME` forma parte del dibujo (palo seco técnica de inspiración militar). La interfaz sigue en IBM Plex Mono.
 - **Área de respeto**: la altura de la "R" alrededor de todo el conjunto. Tamaño mínimo: 96 px de ancho con la versión a color; por debajo, la versión de tinta, y por debajo de 32 px solo la palabra `RADOME`.
 - **Fondo**: papel (`paper`, `paper-2`). Sobre fondo oscuro, la versión de tinta invertida.
 - **Pendiente**: versión SVG de ambos logotipos.
@@ -118,7 +119,7 @@ Principios: nada se desliza ni se funde; lo nuevo se "imprime" en su sitio. Resp
 
 Programa: [`splash/radome_splash.py`](../../splash/radome_splash.py) (Python 3.9+, solo librería estándar). Dura unos 3 s y cualquier tecla la salta.
 
-El logotipo de terminal ([`radome-terminal.png`](../logos/radome-terminal.png)) se convierte una vez a `splash/radome_logo.bin` (grises 640×552, 119 KB, `py splash/make_terminal_logo.py`). Al arrancar se reescala al tamaño de la terminal con promedio de área y realce de bordes, y se imprime con la mayor resolución disponible:
+El logotipo ([`radome-logo.png`](../logos/radome-logo.png)) se compone sobre papel y se convierte una vez a `splash/radome_logo.bin` (grises 640×584, 165 KB, `py splash/make_terminal_logo.py`). Al arrancar se reescala al tamaño de la terminal con promedio de área y realce de bordes, y se imprime con la mayor resolución disponible:
 
 - **Medios bloques** (por defecto con color): `▀` con dos grises truecolor por celda, un píxel cuadrado por media celda. Conserva el tono; a partir de unas 60 filas se distinguen las plumas y el ojo.
 - **Braille** (`--braille`, y siempre sin color): 2×4 puntos por celda con tramado ordenado; el trazo más fino.

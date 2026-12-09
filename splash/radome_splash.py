@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RADOME splash: an e-ink panel wakes up and prints the RADOME logo.
 
-The logo is docs/logos/radome-terminal.png, pre-converted to a compact greyscale map
+The logo is docs/logos/radome-logo.png, pre-converted to a compact greyscale map
 (splash/radome_logo.bin, regenerate with `py splash/make_terminal_logo.py`). It is
 resampled to the terminal size with area averaging and a light unsharp mask, then
 printed at the terminal's highest useful resolution:
