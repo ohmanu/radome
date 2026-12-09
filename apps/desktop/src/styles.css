@@ -607,22 +607,21 @@ code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
 }
 .splash-logo {
   position: relative;
-  height: min(70vh, 560px);
-  aspect-ratio: 1248 / 1140;
+  height: min(80vh, 640px);
+  aspect-ratio: 1248 / 1266;
 }
 .splash-logo img {
   width: 100%;
   height: 100%;
 }
-/* The glow in the eye: (789, 631) of the 1248 x 1140 picture, as in radome_splash.py. */
+/* The glow in the eye: (789, 631) of the 1248 x 1266 picture, as in radome_splash.py. */
 .splash-eye {
   position: absolute;
   left: 63.22%;
-  top: 55.35%;
+  top: 49.84%;
   width: 6%;
   aspect-ratio: 1;
   translate: -50% -50%;
@@ -651,18 +650,6 @@ code {
     animation: none;
   }
 }
-.splash-motto {
-  margin: 0;
-  letter-spacing: 0.4em;
-  color: var(--graphite);
-}
-.splash-checks {
-  margin: 0;
-  display: flex;
-  gap: 24px;
-  font-size: 12px;
-}
-
 /* Status bar (§6). */
 .status {
   border-top: var(--stroke) solid var(--ink);

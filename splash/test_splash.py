@@ -18,16 +18,18 @@ def png_size(data):
 
 
 class SplashTest(unittest.TestCase):
-    def test_logo_fits_with_motto_and_checks(self):
+    def test_splash_fits(self):
+        iw, ih = png_size(S.LOGO.read_bytes())
         for cols, rows, ratio in [(131, 33, 2.69), (80, 23, 2.08), (200, 60, 2.2), (40, 12, 2.0)]:
-            lay = S.Layout(cols, rows, ratio, 1248, 1140)
+            lay = S.Layout(cols, rows, ratio, iw, ih)
             self.assertLessEqual(lay.left + lay.w, cols)
-            self.assertLessEqual(lay.checks_r, rows - 1)
-            # The image keeps the logo's shape once drawn with those cells.
-            self.assertAlmostEqual(lay.w / (lay.h * ratio), 1248 / 1140, delta=0.12)
+            self.assertLessEqual(lay.top + lay.h, rows)
+            self.assertLess(lay.park[1], cols)
+            # The image keeps its shape once drawn with those cells.
+            self.assertAlmostEqual(lay.w / (lay.h * ratio), iw / ih, delta=0.12)
 
     def test_eye_tile_glows_and_settles(self):
-        lay = S.Layout(131, 33, 2.69, 1248, 1140)
+        lay = S.Layout(131, 33, 2.69, *png_size(S.LOGO.read_bytes()))
         eye = S.Eye(lay)
         self.assertTrue(eye.ok)
         self.assertGreaterEqual(eye.col, lay.left)

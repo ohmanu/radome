@@ -4,12 +4,18 @@
 
 The splash starts instantly with the standard library only, so the PNG is decoded once here:
 
-  * splash/radome_logo_term.png: the logo at the master's full resolution, laid on the
-    splash paper in the 16 tones of an e-ink panel (ink to paper, Floyd-Steinberg
-    dithering). RADOME's terminals show it as an inline image (OSC 1337).
+  * splash/radome_logo_term.png: the whole splash in one picture: the logo at the master's
+    full resolution, laid on the splash paper in the 16 tones of an e-ink panel (ink to
+    paper, Floyd-Steinberg dithering), with the motto and the checks below it
+    (splash/radome_text.png). RADOME's terminals show it as an inline image (OSC 1337);
+    being one image, the terminal can drop it whole when it is resized.
   * splash/radome_eye.bin: the pixels around the eagle's eye, for the glow animation, as
     b"RDE1", region x, y, width, height, eye x, eye y (u16 each), zlib(RGB bytes).
-  * apps/desktop/public/radome-splash.png: a copy of the logo for the GUI's static splash.
+  * apps/desktop/public/radome-splash.png: a copy for the GUI's static splash.
+
+splash/radome_text.png is the motto and the checks in IBM Plex Mono (the terminal's font),
+grey on paper, 1248 x 126: a blank line, the motto in graphite, the checks in ink, each line
+42 px high. It was drawn once in a browser canvas, since Python has no font rasteriser here.
 """
 import shutil
 import struct
@@ -23,6 +29,7 @@ from make_logos import crop, on_paper, read_png_rgba, write_png_rgba  # noqa: E4
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "docs" / "logos" / "radome-logo-ink.png"
 HERE = Path(__file__).resolve().parent
+TEXT = HERE / "radome_text.png"
 IMG = HERE / "radome_logo_term.png"
 EYE = HERE / "radome_eye.bin"
 WEB = ROOT / "apps" / "desktop" / "public" / "radome-splash.png"
@@ -56,12 +63,25 @@ def eink(w, h, rgb):
     return out
 
 
+def text_strip():
+    """radome_text.png (grey) in the splash's tones: the grey of paper is the paper, of ink the ink."""
+    w, h, px = read_png_rgba(TEXT)
+    lo, hi = sum(INK) / 3, sum(PAPER) / 3
+    out = bytearray(w * h * 3)
+    for i in range(w * h):
+        q = round(min(1.0, max(0.0, (px[i * 4] - lo) / (hi - lo))) * (LEVELS - 1)) / (LEVELS - 1)
+        out[i * 3:i * 3 + 3] = bytes(round(a + (b - a) * q) for a, b in zip(INK, PAPER))
+    return w, h, out
+
+
 def main():
     w, h, px = read_png_rgba(SRC)
     cw, ch, art = crop(w, h, px, pad=12)
     rgb = eink(cw, ch, on_paper(cw, ch, art, PAPER))
-    write_png_rgba(IMG, cw, ch, rgb, channels=3)
-    print(f"{IMG.name}: {cw}x{ch}, {LEVELS} tones, {IMG.stat().st_size // 1024} KB")
+    tw, th, text = text_strip()
+    assert tw == cw, f"{TEXT.name} is {tw} px wide, the logo {cw}"
+    write_png_rgba(IMG, cw, ch + th, rgb + text, channels=3)
+    print(f"{IMG.name}: {cw}x{ch + th}, {LEVELS} tones, {IMG.stat().st_size // 1024} KB")
     ex, ey = EYE_XY
     x0, y0 = max(0, ex - EYE_REGION // 2), max(0, ey - EYE_REGION // 2)
     rw, rh = min(EYE_REGION, cw - x0), min(EYE_REGION, ch - y0)

@@ -3,8 +3,11 @@
 pulses in the eagle's eye.
 
 RADOME's terminals (xterm.js with the image addon, which radomed marks with RADOME=1) show
-the logo as an inline image (iTerm2 protocol, OSC 1337) at the screen's resolution. The
-glow redraws only a small tile around the eye. Other terminals get the motto in one line.
+the splash as one inline image (iTerm2 protocol, OSC 1337) at the screen's resolution: the
+logo with the motto and the checks drawn in. The glow redraws only a small tile around the
+eye. Being images only, the window can drop the splash whole when the terminal is resized
+(Terminal.tsx); while it plays, the splash redraws itself at the new size. Other terminals
+get the motto in one line.
 
 Images: splash/radome_logo_term.png and splash/radome_eye.bin, built by
 `py splash/make_terminal_logo.py`. Standard library only. Any key skips the animation.
@@ -29,11 +32,8 @@ LOGO = HERE / "radome_logo_term.png"
 EYE = HERE / "radome_eye.bin"
 
 PAPER = (244, 239, 227)
-INK = (27, 27, 24)
-GRAPHITE = (118, 116, 109)
 GLOW = (255, 252, 240)               # the light of the glow, a little warmer than white
 MOTTO = "COMMAND THE SWARM"
-CHECKS = ["COMMS", "AGENT MESH", "MEMORY", "KIT"]
 
 # Height / width of the terminal's cells: radomed passes the one RADOME's window measured;
 # else IBM Plex Mono (0.6 em wide) with line height 1.25, as RADOME's terminal uses.
@@ -47,10 +47,6 @@ PULSES = [(0.0, 0.9, 1.0), (0.9, 1.7, 0.55)]   # (start, end, peak)
 CORE, HALO = 15.0, 42.0                        # gaussian radii: bright core, soft halo
 REACH = 64                                     # pixels around the eye the tile covers
 FPS = 15
-
-
-def sgr(fg=INK, bg=PAPER, bold=False):
-    return f"\x1b[{'1' if bold else '22'};38;2;{fg[0]};{fg[1]};{fg[2]};48;2;{bg[0]};{bg[1]};{bg[2]}m"
 
 
 def png(w, h, rgb):
@@ -78,21 +74,22 @@ def intensity(t):
 
 
 class Layout:
-    """Where everything goes: the logo as large as fits, the motto and checks below it."""
+    """Where the splash goes: as large as fits, centred, with a row of margin around it."""
 
     def __init__(self, cols, rows, ratio, iw, ih):
         self.cols, self.rows = cols, rows
         aspect = iw / ih
-        h = max(4, rows - 6)                               # 1 margin, logo, gap, motto, checks, margin
+        h = max(4, rows - 2)
         w = round(h * ratio * aspect)
         if w > cols - 4:
             w = cols - 4
             h = max(4, round(w / (ratio * aspect)))
         self.w, self.h = w, h
-        self.top = max(0, (rows - (h + 3)) // 2)
+        self.top = max(0, (rows - h) // 2)
         self.left = (cols - w) // 2
-        self.motto_r, self.checks_r = self.top + h + 1, self.top + h + 2
         self.sx, self.sy = iw / w, ih / h                  # source pixels per cell
+        # Where the cursor waits between images: on the paper right of the splash's last row.
+        self.park = (self.top + h - 1, min(cols - 1, self.left + w + 1))
 
 
 class Eye:
@@ -190,6 +187,24 @@ def place(out, row, col, seq, park):
     out.flush()
 
 
+def size():
+    ts = shutil.get_terminal_size((100, 32))
+    return min(ts.columns, 400), ts.lines - 1
+
+
+def draw(out, data, ratio):
+    """Paper, then the splash at the current size. Returns its layout and the eye's tile."""
+    cols, rows = size()
+    lay = Layout(cols, rows, ratio, *struct.unpack(">II", data[16:24]))
+    # The cursor painted as paper, a thin bar, visible until the end (see place()).
+    out.write("\x1b[?25l\x1b[48;2;{};{};{}m\x1b[2J\x1b[H\x1b[0m".format(*PAPER))
+    out.write("\x1b]12;#{:02x}{:02x}{:02x}\x07\x1b[6 q\x1b[?25h".format(*PAPER))
+    out.flush()
+    time.sleep(0.12)
+    place(out, lay.top, lay.left, image(data, lay.w, lay.h), lay.park)
+    return lay, Eye(lay)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="RADOME splash")
     ap.add_argument("--static", action="store_true", help="no glow animation")
@@ -199,29 +214,15 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    ts = shutil.get_terminal_size((100, 32))
-    cols, rows = min(ts.columns, 400), ts.lines - 1
+    cols, rows = size()
     if os.environ.get("RADOME") != "1" or not sys.stdout.isatty() or not LOGO.exists() or cols < 30 or rows < 12:
         print(f"RADOME // {MOTTO}")
         return 0
 
     out, keys = sys.stdout, Keys()
     data = LOGO.read_bytes()
-    lay = Layout(cols, rows, a.cell_ratio, *struct.unpack(">II", data[16:24]))
-    motto = " ".join(MOTTO)
-    checks = "   ".join(f"{c} ■ OK" for c in CHECKS)
-    park = (lay.checks_r, min(cols - 1, (cols + len(checks)) // 2 + 1))
-
-    # Paper, motto and checks; the cursor painted as paper, a thin bar, until the end.
-    out.write("\x1b[?25l" + sgr() + "\x1b[2J\x1b[H")
-    out.write(f"\x1b[{lay.motto_r + 1};{(cols - len(motto)) // 2 + 1}H" + sgr(GRAPHITE) + motto)
-    out.write(f"\x1b[{lay.checks_r + 1};{(cols - len(checks)) // 2 + 1}H" + sgr() + checks + "\x1b[0m")
-    out.write("\x1b]12;#{:02x}{:02x}{:02x}\x07\x1b[6 q\x1b[?25h".format(*PAPER))
-    out.flush()
-    time.sleep(0.12)
     try:
-        place(out, lay.top, lay.left, image(data, lay.w, lay.h), park)
-        eye = Eye(lay)
+        lay, eye = draw(out, data, a.cell_ratio)
         if eye.ok and not a.static:
             time.sleep(0.15)
             start, skipped = time.perf_counter(), False
@@ -230,16 +231,23 @@ def main(argv=None):
                 t = time.perf_counter() - start
                 if t >= end:
                     break
-                place(out, eye.row, eye.col, image(eye.frame(intensity(t)), eye.cols, eye.rows), park)
+                if size() != (lay.cols, lay.rows):         # the window resized: start over at the new size
+                    lay, eye = draw(out, data, a.cell_ratio)
+                    if not eye.ok:
+                        break
+                place(out, eye.row, eye.col, image(eye.frame(intensity(t)), eye.cols, eye.rows), lay.park)
                 skipped = wait(max(0.0, 1 / FPS - (time.perf_counter() - start - t)), keys)
-            place(out, eye.row, eye.col, image(eye.frame(0), eye.cols, eye.rows), park)
+            if eye.ok:
+                place(out, eye.row, eye.col, image(eye.frame(0), eye.cols, eye.rows), lay.park)
             if not skipped:
                 wait(0.6, keys)
+        if size() != (lay.cols, lay.rows):
+            draw(out, data, a.cell_ratio)
     except KeyboardInterrupt:
         pass
     finally:
         # The user's cursor back, below everything.
-        out.write(f"\x1b]112\x07\x1b[0 q\x1b[{rows};1H\x1b[0m\n")
+        out.write(f"\x1b]112\x07\x1b[0 q\x1b[{size()[1]};1H\x1b[0m\n")
         out.flush()
     return 0
 

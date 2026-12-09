@@ -73,7 +73,8 @@ export function Terminal({
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
     // Inline images (sixel and iTerm2's OSC 1337): the splash shows the logo itself with it.
-    term.loadAddon(new ImageAddon({ sixelSupport: true, iipSupport: true, storageLimit: 32 }));
+    const images = new ImageAddon({ sixelSupport: true, iipSupport: true, storageLimit: 32 });
+    term.loadAddon(images);
     term.open(el);
 
     let ptyId: string | undefined;
@@ -87,6 +88,9 @@ export function Terminal({
       if (!el.clientWidth || !el.clientHeight) return;
       const [c, r] = [term.cols, term.rows];
       fitAddon.fit();
+      // Images do not survive a resize: xterm reflows their cells and ConPTY repaints over
+      // them, leaving pieces. Drop them whole (the splash redraws itself while it plays).
+      if ((c !== term.cols || r !== term.rows) && images.storageUsage > 0) images.reset();
       if (ptyId && (c !== term.cols || r !== term.rows)) {
         void client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows });
         report();
