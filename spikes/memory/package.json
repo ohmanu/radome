@@ -1,0 +1,14 @@
+{
+  "name": "@radome/spike-memory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike F0: FTS5 + sqlite-vec + embeddings ONNX en Windows. Desechable; el código real irá a packages/knowledge (F4).",
+  "scripts": {
+    "bench": "node src/bench.ts"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "sqlite-vec": "^0.1.9"
+  }
+}

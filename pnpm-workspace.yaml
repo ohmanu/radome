@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - spikes/*
 minimumReleaseAgeExclude:
   - dependency-cruiser@18.9.1
   - vite@8.4.2
@@ -8,3 +9,6 @@ minimumReleaseAgeExclude:
 allowBuilds:
   node-pty: true
   esbuild: true
+  # spikes/memory: onnxruntime-node ships the win32 binaries; its script only fetches optional GPU builds.
+  onnxruntime-node: true
+  protobufjs: false
