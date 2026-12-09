@@ -48,7 +48,7 @@ gantt
 
 **Criterio de salida**: los tres spikes con informe y decisión; CI verde; `pnpm dev` arranca una ventana vacía con terminal funcional.
 
-**Estado (2026-12-09)**
+**Estado (2026-12-09)**: **F0 cerrada.** Spikes con informe y decisión, CI verde en Windows y `pnpm dev` con terminal.
 
 | Entregable | Estado |
 |---|---|
@@ -57,8 +57,8 @@ gantt
 | Kit validado con Zod (`pnpm kit:check`) y validador de evidencia en TS con paridad con el de Python | Hecho |
 | Spike PTY | Hecho · [informe](../spikes/F0-pty.md). Pasan a F1 el sidecar empaquetado y el reenganche de terminales |
 | Ventana con terminal funcional (`pnpm dev`) | Hecho |
-| Spike proveedores | Pendiente |
-| Spike memoria | Pendiente |
+| Spike proveedores | Hecho · [informe](../spikes/F0-proveedores.md). Claude y Copilot viables con condiciones (ADR-0003); Codex pendiente de instalar (F2) |
+| Spike memoria | Hecho · [informe](../spikes/F0-memoria.md). Híbrida p95 4,3 ms; embeddings fuera del daemon (ADR-0004) |
 
 ## F1 · Núcleo: daemon, `rad` y sesiones (3 sem)
 
