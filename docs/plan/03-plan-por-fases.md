@@ -78,7 +78,7 @@ gantt
 |---|---|
 | `apps/desktop` | Tauri 2: sesiones (vertical), vistas (horizontal), terminal xterm.js conectada al PTY del daemon. |
 | HUD | % de contexto, agentes activos y motor/modelo, colores por umbral. |
-| Design system | `packages/ui` con tokens de marca, componentes base, tema "radome-neon", alto contraste. |
+| Design system | `packages/ui` con tokens de marca, componentes base, tema "radome-eink" (tinta sobre papel, IBM Plex Mono), alto contraste. |
 | Splash | Ejecución al arranque en la primera terminal; fallback estático. |
 | Paleta | `Ctrl+K`, atajos, notificaciones de `BLOCKED`/aprobación. |
 | `rad open` | Abrir vistas/apps en pestañas de la sesión. |
