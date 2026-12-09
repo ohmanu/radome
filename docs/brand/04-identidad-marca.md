@@ -49,6 +49,7 @@ Grises como los niveles de una pantalla e-ink, más dos tintas de color con uso 
 | `graphite` | `#7A776E` | Texto secundario, metadatos |
 | `ink` | `#1B1B18` | Texto, trazos, bordes principales, PASS |
 | `olive` | `#4E5531` | OK, elemento activo (escaso) |
+| `navy` | `#1F2E4A` | Información propia: enlaces, foco, selección, operador humano (el azul de fuerzas propias en simbología OTAN APP-6) |
 | `signal` | `#A3271C` | FAIL, error, alerta crítica (solo eso) |
 
 **Grises intermedios**: cuando la pantalla o la terminal no tenga el tono, se usa **tramado** (dither 50 %) o **rayado** a 45°, como en e-ink.

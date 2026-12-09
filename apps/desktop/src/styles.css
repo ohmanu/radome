@@ -7,6 +7,7 @@
   --graphite: #7a776e;
   --ink: #1b1b18;
   --olive: #4e5531;
+  --navy: #1f2e4a;
   --signal: #a3271c;
   --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
   --hatch: repeating-linear-gradient(45deg, var(--ink) 0 1.4px, transparent 1.4px 5px);
@@ -40,7 +41,7 @@ button:disabled {
   cursor: not-allowed;
 }
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--navy);
   outline-offset: 2px;
 }
 code {
