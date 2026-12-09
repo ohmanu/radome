@@ -37,7 +37,7 @@ export class SqliteEventStore implements EventStore {
     const event = RadEvent.parse(e);
     const ts = this.now().toISOString();
     const { seq: _s, ts: _t, ...payload } = event;
-    const sessionId = 'sessionId' in payload ? payload.sessionId : null;
+    const sessionId = ('sessionId' in payload ? payload.sessionId : null) ?? null;
     const r = this.db
       .prepare('insert into events(ts, type, session_id, payload) values (?, ?, ?, ?)')
       .run(ts, payload.type, sessionId, JSON.stringify(payload));

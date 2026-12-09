@@ -54,6 +54,15 @@ AGENTES Y MOTORES
   rad engine [list|status [motor]|login <motor>]
   rad engine use <motor> [--role rol] [--model modelo]
 
+MEMORIA DEL PROYECTO
+  rad memory search "<consulta>" [--limit n] [--scope ruta/] [--kind doc|symbol|file]
+  rad memory show <ref>           lee una sección (ruta#ancla)
+  rad memory map                  el mapa que recibe cada agente (INDEX.md)
+  rad memory remember "<hecho>" [--evidence fuente] [--scope project|session]
+  rad memory recall [tema]        hechos recordados
+  rad memory promote|forget <hecho>
+  rad memory reindex [--force]    rad memory stats: índice, consultas y huecos
+
 DAEMON
   rad daemon [status|start|stop|restart]
 

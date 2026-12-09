@@ -1,0 +1,13 @@
+# RADOME · configuración del proyecto. Referencia: docs/analysis/02-analisis-tecnico.md (M8).
+version: 1
+project: 'radome'
+# Perfiles de kit/stacks que se componen para este repositorio.
+stack: [node-ts]
+engines:
+  default: claude
+# Autonomía: L0 solo lectura · L1 propone · L2 edita con aprobación · L3 edita y verifica · L4 autónomo.
+autonomy: L1
+ui:
+  splash: true
+  theme: radome-eink
+  locale: es

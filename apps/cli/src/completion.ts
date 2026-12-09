@@ -11,6 +11,7 @@ const RESOURCES = [
   'agents',
   'agent',
   'engine',
+  'memory',
   'daemon',
   'splash',
   'completion',
@@ -24,6 +25,7 @@ const FLAGS: Record<string, string[]> = {
   agent: ['--engine', '--model', '--all'],
   engine: ['--role', '--model'],
   agents: ['--graphic', '--cute', '--skins'],
+  memory: ['--limit', '--scope', '--kind', '--evidence', '--force'],
   splash: ['--static', '--fast', '--braille', '--ascii', '--no-color', '--size'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

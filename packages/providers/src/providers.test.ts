@@ -194,6 +194,54 @@ describe('contract: Codex CLI 0.175.0', () => {
   });
 });
 
+describe('radome-memory (MCP)', () => {
+  const mcp = {
+    name: 'radome-memory',
+    command: 'C:\\Program Files\\nodejs\\node.exe',
+    args: ['C:\\radome\\mcp\\main.ts', '--agent', 'a-1'],
+    tools: ['search', 'read_section'],
+  };
+
+  it('Claude gets only that server and only the role tools', () => {
+    const a = ADAPTERS.claude.args(req({ mcp }));
+    const cfg = JSON.parse(a[a.indexOf('--mcp-config') + 1]!);
+    expect(cfg).toEqual({
+      mcpServers: { 'radome-memory': { type: 'stdio', command: mcp.command, args: mcp.args } },
+    });
+    expect(a[a.indexOf('--allowedTools') + 1]).toBe(
+      'mcp__radome-memory__search,mcp__radome-memory__read_section',
+    );
+    // A variadic option must be followed by another option, not by the prompt.
+    expect(a[a.indexOf('--allowedTools') + 2]).toBe('--strict-mcp-config');
+  });
+
+  it('Copilot adds it to its built-in-free config and allows it', () => {
+    const a = ADAPTERS.copilot.args(req({ mcp }));
+    const cfg = JSON.parse(a[a.indexOf('--additional-mcp-config') + 1]!);
+    expect(cfg.mcpServers['radome-memory']).toEqual({
+      type: 'local',
+      command: mcp.command,
+      args: mcp.args,
+      tools: mcp.tools,
+    });
+    expect(a.join(' ')).toContain('--allow-tool radome-memory');
+  });
+
+  it('Codex gets it as config overrides, before resume', () => {
+    const a = ADAPTERS.codex.args(req({ mcp, resume: 't-1' }));
+    // A JSON string is a valid TOML basic string: backslashes escaped.
+    expect(a).toContain('mcp_servers.radome-memory.command="C:\\\\Program Files\\\\nodejs\\\\node.exe"');
+    expect(a).toContain('mcp_servers.radome-memory.enabled_tools=["search","read_section"]');
+    expect(a).toContain('mcp_servers.radome-memory.default_tools_approval_mode="approve"');
+    expect(a.indexOf('-c')).toBeLessThan(a.indexOf('resume'));
+  });
+
+  it('nothing changes without it', () => {
+    expect(ADAPTERS.claude.args(req())).not.toContain('--mcp-config');
+    expect(ADAPTERS.codex.args(req())).not.toContain('-c');
+  });
+});
+
 describe('detection and launch', () => {
   const fs = (files: Record<string, string>): FsLike => ({
     exists: (p) => p in files,

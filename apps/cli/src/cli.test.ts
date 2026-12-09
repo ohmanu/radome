@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Daemon, SqliteEventStore } from '@radome/daemon';
@@ -87,7 +87,9 @@ function fakeClient(daemon: Daemon): RadClient {
 }
 
 const dirs: string[] = [];
+const daemons: Daemon[] = [];
 afterEach(() => {
+  for (const d of daemons.splice(0)) d.memory.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -108,7 +110,9 @@ function setup() {
       { id: 'node', label: 'Node.js', status: 'ok', detail: 'v26', required: true },
       { id: 'codex', label: 'Codex', status: 'warn', detail: 'no', required: false },
     ],
+    memory: { embedder: null, watch: false, git: () => undefined },
   });
+  daemons.push(daemon);
   const env: Env = { cwd, env: {}, style: { color: false }, connect: async () => fakeClient(daemon) };
   const rad = (...argv: string[]) => run(parseArgs(argv), env);
   return { cwd, daemon, env, rad };
@@ -242,5 +246,57 @@ describe('rad open (RF-M1-03)', () => {
       if (p.action) expect(ACTIONS[p.resource!]).toContain(p.action);
       expect(HELP).toContain(`rad ${p.resource}`);
     }
+  });
+});
+
+describe('rad memory (M6)', () => {
+  it('searches, shows, maps and reports on the project of the current folder', async () => {
+    const { rad, cwd } = setup();
+    await expect(rad('memory', 'search', 'x')).rejects.toMatchObject({
+      message: expect.stringContaining('rad init'),
+    });
+    await rad('init', '--stack', 'node-ts');
+    mkdirSync(join(cwd, 'docs'));
+    writeFileSync(
+      join(cwd, 'docs', 'auth.md'),
+      '# Autenticación\n\nEl cliente envía el token en daemon.hello.\n',
+    );
+    const r = await rad('memory', 'reindex');
+    expect(r.lines[0]).toMatch(/^■ \d+ ficheros reindexados en/);
+    const s = await rad('memory', 'search', 'token', 'daemon', '--kind', 'doc');
+    expect(s.lines[0]).toMatch(/^■ 1 secciones · ~\d+ t · búsqueda léxica/);
+    expect(s.lines[1]).toContain('docs/auth.md#autenticación');
+    expect((await rad('memory', 'search', 'kubernetes')).lines[0]).toContain('hueco de documentación');
+    await expect(rad('memory', 'search', 'x', '--kind', 'otro')).rejects.toThrow('--kind');
+    await expect(rad('memory', 'search')).rejects.toThrow(UsageError);
+    expect((await rad('memory', 'show', 'docs/auth.md#autenticación')).lines.join('\n')).toContain(
+      'daemon.hello',
+    );
+    expect((await rad('memory', 'map')).lines.join('\n')).toContain('auth.md — Autenticación');
+    const st = (await rad('memory', 'stats')).lines.join('\n');
+    expect(st).toContain('huecos      «kubernetes»');
+    expect(st).toContain('desactivados (memory.embeddings: off)');
+  });
+
+  it('remembers into the project by default, recalls, promotes and forgets', async () => {
+    const { rad } = setup();
+    await rad('init', '--stack', 'node-ts');
+    expect((await rad('memory', 'remember', 'Usamos', 'pnpm', '--evidence', 'package.json')).lines[0]).toBe(
+      '■ recordado f-1 en la memoria del proyecto',
+    );
+    expect((await rad('memory', 'remember', 'Algo temporal', '--scope', 'session')).lines[0]).toMatch(
+      /de la sesión hasta el \d{4}-/,
+    );
+    await expect(rad('memory', 'remember', 'x', '--scope', 'todo')).rejects.toThrow('--scope');
+    expect((await rad('memory', 'recall', 'pnpm')).lines[0]).toMatch(
+      /^ {2}f-1 {3}Usamos pnpm {2}\(evidencia: package\.json\) {2}— PROYECTO · \d{4}/,
+    );
+    expect((await rad('memory', 'promote', 'f-2')).lines[0]).toBe(
+      '■ aprobado para el proyecto: f-2 Algo temporal',
+    );
+    expect((await rad('memory', 'forget', 'f-1')).lines[0]).toBe('■ olvidado: f-1 Usamos pnpm');
+    await expect(rad('memory', 'forget')).rejects.toThrow(UsageError);
+    expect((await rad('memory', 'recall', '--limit', '5')).lines).toHaveLength(1);
+    await expect(rad('memory', 'recall', '--limit', '0')).rejects.toThrow('--limit');
   });
 });

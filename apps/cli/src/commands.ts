@@ -29,6 +29,7 @@ import {
   type AgentEnv,
 } from './agent-commands.ts';
 import { completionScript } from './completion.ts';
+import { memoryCmd } from './memory-commands.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
 /**
@@ -147,6 +148,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await agentCmd(client, p, agentEnv(env));
       case 'open':
         return await open(client, p, env);
+      case 'memory':
+        return await memoryCmd(client, p, env);
       case 'agents':
         if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
           return {

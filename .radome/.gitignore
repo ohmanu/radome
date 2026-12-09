@@ -1,0 +1,4 @@
+# Datos locales de RADOME: no se versionan.
+worktrees/
+memory/*.db*
+local/

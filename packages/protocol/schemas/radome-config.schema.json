@@ -114,14 +114,24 @@
       "type": "object",
       "properties": {
         "embeddings": {
+          "default": "local",
           "type": "string",
           "enum": ["local", "off"]
         },
         "model": {
           "type": "string"
+        },
+        "budget": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "fact_ttl_days": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         }
       },
-      "required": ["embeddings"],
       "additionalProperties": false
     },
     "ui": {

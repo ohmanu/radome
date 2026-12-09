@@ -45,6 +45,17 @@ export const claude: EngineAdapter = {
       'stream-json',
       '--verbose',
       // No MCP servers but RADOME's own (F4): predictable context and permissions.
+      ...(r.mcp
+        ? [
+            '--mcp-config',
+            JSON.stringify({
+              mcpServers: { [r.mcp.name]: { type: 'stdio', command: r.mcp.command, args: r.mcp.args } },
+            }),
+            // In -p mode a tool that is not allowed is denied: these are the role's memory tools.
+            '--allowedTools',
+            r.mcp.tools.map((t) => `mcp__${r.mcp!.name}__${t}`).join(','),
+          ]
+        : []),
       '--strict-mcp-config',
       // In -p mode anything that needs approval is denied: read-only unless edits are allowed.
       '--permission-mode',

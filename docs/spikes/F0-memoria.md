@@ -65,6 +65,6 @@ Se confirma [ADR-0004](../adr/0004-memoria-hibrida-mcp.md) sin cambios de tecnol
 
 ## Pendiente (F4)
 
-- Troceado de código por símbolo (tree-sitter) en vez de ventanas de líneas.
+- ~~Troceado de código por símbolo (tree-sitter) en vez de ventanas de líneas.~~ Hecho en F4 (`@vscode/tree-sitter-wasm`: TypeScript, TSX, JavaScript, Python y Rust).
 - Un conjunto de evaluación mayor, con consultas reales de agentes, para ajustar los pesos de BM25 y RRF.
 - Medir en un repositorio grande (≥ 5 000 ficheros) y en un equipo modesto.

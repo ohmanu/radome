@@ -3,6 +3,7 @@ import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, Role } from './common.ts';
 import { RadEvent } from './events.ts';
 import { RadomeConfig } from './kit.ts';
+import { MemoryFact, MemoryHit, MemorySection, MemoryStats, MemoryTool } from './memory.ts';
 import { DoctorCheck, PtyInfo, Session } from './session.ts';
 import { SessionView, ViewKind } from './view.ts';
 
@@ -51,6 +52,14 @@ export const RpcErrorCode = {
   Conflict: -32009,
   FailedPrecondition: -32012,
 } as const;
+
+const MemoryScope = z.object({
+  dir: z.string().optional(),
+  sessionId: z.string().optional(),
+  agentRunId: z.string().optional(),
+  /** MCP tools the caller's role may use (the radome-memory server sends them). */
+  tools: z.array(MemoryTool).optional(),
+});
 
 const Cols = z.number().int().min(2).max(1000);
 const Rows = z.number().int().min(2).max(500);
@@ -233,6 +242,67 @@ export const Methods = {
   'agent.reassign': {
     params: z.object({ id: z.string(), engine: Engine, model: z.string().optional() }),
     result: AgentRun,
+  },
+
+  /**
+   * Memory of a project (M6). The project is `dir`, or the folder of `sessionId` (or of the
+   * focused session); it must have `.radome/`. `agentRunId` charges the agent's budget.
+   */
+  'memory.search': {
+    params: MemoryScope.extend({
+      query: z.string().min(1),
+      k: z.number().int().min(1).max(50).optional(),
+      /** Only paths under this prefix (e.g. `docs/`). */
+      scope: z.string().optional(),
+      kind: z.enum(['doc', 'symbol', 'file']).optional(),
+    }),
+    result: z.object({
+      hits: z.array(MemoryHit),
+      mode: z.enum(['hybrid', 'lexical']),
+      tokens: z.number().int().nonnegative(),
+      /** Hits left out to stay within the budget. */
+      cut: z.number().int().nonnegative(),
+      budgetLeft: z.number().int().optional(),
+      ms: z.number().nonnegative(),
+    }),
+  },
+  'memory.read': {
+    params: MemoryScope.extend({ ref: z.string().min(1), maxTokens: z.number().int().positive().optional() }),
+    result: z.object({ section: MemorySection, budgetLeft: z.number().int().optional() }),
+  },
+  'memory.related': {
+    params: MemoryScope.extend({ ref: z.string().min(1) }),
+    result: z.object({ hits: z.array(MemoryHit), tokens: z.number().int().nonnegative() }),
+  },
+  'memory.remember': {
+    params: MemoryScope.extend({
+      fact: z.string().min(1).max(2000),
+      evidence: z.string().max(500).optional(),
+      /** People may remember straight into the project; agents only into the session. */
+      scope: z.enum(['session', 'project']).optional(),
+      ttlDays: z.number().int().min(1).max(365).optional(),
+    }),
+    result: MemoryFact,
+  },
+  'memory.recall': {
+    params: MemoryScope.extend({
+      topic: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }),
+    result: z.object({ facts: z.array(MemoryFact), tokens: z.number().int().nonnegative() }),
+  },
+  'memory.forget': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
+  /** A person approves a session fact as project memory (RF-M6-05). */
+  'memory.promote': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
+  'memory.reindex': {
+    params: MemoryScope.extend({ full: z.boolean().optional() }),
+    result: z.object({ stats: MemoryStats, changed: z.number().int().nonnegative(), ms: z.number() }),
+  },
+  'memory.stats': { params: MemoryScope.optional(), result: MemoryStats },
+  /** The knowledge map (`.radome/memory/INDEX.md`) agents get when they start. */
+  'memory.map': {
+    params: MemoryScope.optional(),
+    result: z.object({ path: z.string(), text: z.string(), tokens: z.number().int().nonnegative() }),
   },
 
   'doctor.run': {

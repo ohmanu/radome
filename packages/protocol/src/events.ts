@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MemoryFact } from './memory.ts';
 import { AgentState, TokenUsage } from './agent.ts';
 import { ArtifactKind, Engine, GateStatus, Role } from './common.ts';
 import { ViewKind } from './view.ts';
@@ -46,6 +47,8 @@ export const RadEvent = z.discriminatedUnion('type', [
     prompt: z.string(),
     cwd: z.string(),
     write: z.boolean().optional(),
+    /** Estimated tokens RADOME gave the agent to start: role, knowledge map and task. */
+    briefTokens: z.number().int().nonnegative().optional(),
   }),
   z.object({
     ...base,
@@ -96,10 +99,33 @@ export const RadEvent = z.discriminatedUnion('type', [
   z.object({
     ...base,
     type: z.literal('memory.query'),
-    agentRunId: z.string(),
+    /** Project root. */
+    root: z.string(),
+    tool: z.enum(['search', 'read_section', 'related', 'recall']),
     query: z.string(),
     hits: z.array(SectionRef),
     tokensServed: z.number().int().nonnegative(),
+    ms: z.number().nonnegative(),
+    agentRunId: z.string().optional(),
+    sessionId: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('memory.indexed'),
+    root: z.string(),
+    files: z.number().int().nonnegative(),
+    sections: z.number().int().nonnegative(),
+    changed: z.number().int().nonnegative(),
+    corpusTokens: z.number().int().nonnegative(),
+    mapTokens: z.number().int().nonnegative(),
+    ms: z.number().nonnegative(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('memory.fact'),
+    root: z.string(),
+    action: z.enum(['remembered', 'forgotten', 'promoted']),
+    fact: MemoryFact,
   }),
   z.object({
     ...base,

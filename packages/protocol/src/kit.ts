@@ -180,7 +180,16 @@ export const RadomeConfig = z.strictObject({
     })
     .optional(),
   policy: z.string().optional(),
-  memory: z.strictObject({ embeddings: z.enum(['local', 'off']), model: z.string().optional() }).optional(),
+  memory: z
+    .strictObject({
+      embeddings: z.enum(['local', 'off']).default('local'),
+      model: z.string().optional(),
+      /** Tokens of memory one agent may be served (search + read_section + related + recall). */
+      budget: z.number().int().positive().optional(),
+      /** Days a session fact lives unless a person promotes it. */
+      fact_ttl_days: z.number().int().positive().optional(),
+    })
+    .optional(),
   ui: z
     .strictObject({
       splash: z.boolean().default(true),

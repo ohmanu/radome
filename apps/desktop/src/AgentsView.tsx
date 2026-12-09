@@ -72,6 +72,9 @@ export function AgentsView({
                 <th>ESTADO</th>
                 <th>CONTEXTO</th>
                 <th>ACCIÓN</th>
+                <th className="num" title="Tokens servidos por la memoria compartida">
+                  MEM
+                </th>
                 <th className="num">TOKENS</th>
               </tr>
             </thead>
@@ -108,6 +111,7 @@ export function AgentsView({
                       )}
                     </td>
                     <td className="av-tool">{a.lastTool && isWorking(a.state) ? a.lastTool : ''}</td>
+                    <td className="num">{a.memoryTokens ? `~${fmtTokens(a.memoryTokens)}` : '—'}</td>
                     <td className="num">
                       {u ? fmtTokens(u.input + u.output + u.cacheRead + u.cacheWrite) : '—'}
                     </td>
@@ -121,7 +125,9 @@ export function AgentsView({
               <div className="av-actions">
                 <b>{current.id}</b>
                 <span className="mut">
-                  {current.role} · {current.write ? 'escritura' : 'solo lectura'} · {current.cwd}
+                  {current.role} · {current.write ? 'escritura' : 'solo lectura'}
+                  {current.briefTokens ? ` · arranque ~${fmtTokens(current.briefTokens)} t` : ''} ·{' '}
+                  {current.cwd}
                 </span>
                 <span className="grow" />
                 {isWorking(current.state) ? (

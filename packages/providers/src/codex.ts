@@ -35,6 +35,21 @@ export const codex: EngineAdapter = {
       '--sandbox',
       r.write ? 'workspace-write' : 'read-only',
       ...(r.model ? ['-m', r.model] : []),
+      // Values are TOML; a JSON string or array of strings is valid TOML.
+      ...(r.mcp
+        ? [
+            '-c',
+            `mcp_servers.${r.mcp.name}.command=${JSON.stringify(r.mcp.command)}`,
+            '-c',
+            `mcp_servers.${r.mcp.name}.args=${JSON.stringify(r.mcp.args)}`,
+            '-c',
+            `mcp_servers.${r.mcp.name}.enabled_tools=${JSON.stringify(r.mcp.tools)}`,
+            // exec cannot ask, so a tool that needs approval is cancelled. The role already
+            // limits which tools the server offers, and radomed checks every call.
+            '-c',
+            `mcp_servers.${r.mcp.name}.default_tools_approval_mode="approve"`,
+          ]
+        : []),
       ...(r.resume ? ['resume', r.resume] : []),
       r.prompt,
     ];

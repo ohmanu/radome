@@ -34,6 +34,14 @@ module.exports = {
       },
     },
     {
+      name: 'mcp-memory-is-a-client',
+      comment:
+        'radome-memory runs inside each engine and only speaks protocol to radomed: no index, no services, no daemon.',
+      severity: 'error',
+      from: { path: pkg('mcp-memory'), pathNot: '\.test\.ts$' },
+      to: { path: '^packages/(?!(protocol|mcp-memory)/)' },
+    },
+    {
       name: 'clients-only-talk-protocol',
       comment:
         'desktop and cli never import the daemon or services: they speak protocol over RPC (and use ui). Tests may run an in-process daemon.',

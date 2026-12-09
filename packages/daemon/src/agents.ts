@@ -2,7 +2,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   AgentError,
+  composeBrief,
   continuationPrompt,
+  estimateTokens,
   findAgent,
   isRunning,
   nextAgentId,
@@ -23,7 +25,7 @@ import type {
   StoredEvent,
   TokenUsage,
 } from '@radome/protocol';
-import type { AgentProcess, Launcher, Signal } from '@radome/providers';
+import type { AgentProcess, Launcher, McpServer, Signal } from '@radome/providers';
 
 export interface AgentHost {
   emit(e: RadEvent): StoredEvent;
@@ -34,6 +36,13 @@ export interface AgentHost {
   engines(): Promise<EngineInfo[]>;
   /** Goal of a role, from the kit's roles.yaml. */
   roleGoal(role: Role): string | undefined;
+  /** Shared memory for an agent: the radome-memory server and the knowledge map (F4). None without a project. */
+  memory?(a: Pick<AgentRun, 'id' | 'sessionId' | 'role' | 'cwd'>): Promise<AgentMemory | undefined>;
+}
+
+export interface AgentMemory {
+  mcp: McpServer;
+  map: string;
 }
 
 export class EngineUnavailable extends Error {}
@@ -93,6 +102,8 @@ export class AgentManager {
     const { engine, model } = resolveAssignment(i.config, i.role, { engine: i.engine, model: i.model });
     const path = await this.enginePath(engine);
     const id = nextAgentId(this.host.agents(), i.role);
+    const memory = await this.memoryFor({ id, sessionId: i.sessionId, role: i.role, cwd: i.cwd });
+    const brief = this.brief(i.role, i.prompt, memory);
     this.host.emit({
       type: 'agent.started',
       agentRunId: id,
@@ -103,8 +114,9 @@ export class AgentManager {
       prompt: i.prompt,
       cwd: i.cwd,
       write: i.write,
+      briefTokens: estimateTokens(brief),
     });
-    this.launch(this.get(id), path, i.prompt);
+    this.launch(this.get(id), path, brief, undefined, memory?.mcp);
     return this.get(id);
   }
 
@@ -120,8 +132,9 @@ export class AgentManager {
     const a = findAgent(this.host.agents(), ref);
     planResume(a);
     const path = await this.enginePath(a.engine);
+    const memory = await this.memoryFor(a);
     this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'starting' });
-    this.launch(this.get(a.id), path, continuationPrompt(a, prompt), a.engineSessionId);
+    this.launch(this.get(a.id), path, continuationPrompt(a, prompt), a.engineSessionId, memory?.mcp);
     return this.get(a.id);
   }
 
@@ -141,7 +154,15 @@ export class AgentManager {
     this.host.emit({ type: 'agent.reassigned', agentRunId: a.id, engine, model: model ?? '' });
     this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'starting' });
     const moved = this.get(a.id);
-    this.launch(moved, path, continuationPrompt(moved));
+    const memory = await this.memoryFor(moved);
+    // A new engine starts from nothing: it gets the brief again.
+    this.launch(
+      moved,
+      path,
+      this.brief(moved.role, continuationPrompt(moved), memory),
+      undefined,
+      memory?.mcp,
+    );
     return this.get(a.id);
   }
 
@@ -172,12 +193,28 @@ export class AgentManager {
     return info.path;
   }
 
-  private launch(a: AgentRun, path: string, prompt: string, resume?: string) {
-    const goal = this.host.roleGoal(a.role);
-    const text =
-      resume || !goal
-        ? prompt
-        : `Actúas con el rol «${a.role}» de RADOME. Objetivo del rol: ${goal}\n\n${prompt}`;
+  private async memoryFor(
+    a: Pick<AgentRun, 'id' | 'sessionId' | 'role' | 'cwd'>,
+  ): Promise<AgentMemory | undefined> {
+    try {
+      return await this.host.memory?.(a);
+    } catch {
+      return undefined; // no project or no index: the agent works without memory
+    }
+  }
+
+  /** Role, knowledge map and task: what the agent starts with. */
+  private brief(role: Role, task: string, memory: AgentMemory | undefined): string {
+    return composeBrief({
+      role,
+      goal: this.host.roleGoal(role),
+      map: memory?.map,
+      tools: memory?.mcp.tools,
+      task,
+    });
+  }
+
+  private launch(a: AgentRun, path: string, text: string, resume?: string, mcp?: McpServer) {
     const dir = join(this.host.home, 'agents');
     mkdirSync(dir, { recursive: true });
     this.usageBase.set(a.id, a.usage);
@@ -192,6 +229,7 @@ export class AgentManager {
         resume,
         write: a.write,
         usageFile: join(dir, `${a.id}.usage.json`),
+        mcp,
       },
       onSignal: (s) => {
         if (this.procs.get(a.id) === proc) this.signal(a.id, s);

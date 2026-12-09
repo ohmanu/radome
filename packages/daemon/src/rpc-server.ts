@@ -52,7 +52,10 @@ import {
   type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
+import { estimateTokens } from '@radome/core';
+import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@radome/knowledge';
 import { AgentManager, EngineUnavailable } from './agents.ts';
+import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
 import { PtyHub, PtyNotFound, type HubOptions, type PtyFactory, type PtySubscriber } from './pty-hub.ts';
@@ -89,6 +92,8 @@ export interface DaemonOptions {
   binDir?: string;
   /** Python and script for the splash (tests); by default found on PATH and in the checkout. */
   splash?: () => { python: string | undefined; script: string | undefined };
+  /** Shared memory (tests: a fake embedder or `null`, no watcher, no git). */
+  memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
 }
 
 class RpcFailure extends Error {
@@ -127,6 +132,12 @@ function toFailure(e: unknown): RpcFailure {
       { kind: e.kind },
     );
   if (e instanceof EngineUnavailable) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
+  if (e instanceof NoProject) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
+  if (e instanceof MemoryError)
+    return new RpcFailure(
+      e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.InvalidParams,
+      e.message,
+    );
   return new RpcFailure(RpcErrorCode.Internal, (e as Error).message);
 }
 
@@ -139,6 +150,7 @@ export class Daemon {
   readonly hub: PtyHub;
   readonly connections = new Set<ConnectionHandler>();
   readonly agentManager: AgentManager;
+  readonly memory: MemoryHub;
   private state: SessionsState;
   private agentsState: AgentsState;
   private readonly started: number;
@@ -152,6 +164,15 @@ export class Daemon {
     this.state = replay(events);
     this.agentsState = replayAgents(events);
     this.started = this.now();
+    this.memory = new MemoryHub({
+      home: opts.home,
+      emit: (e) => this.emit(e),
+      config: (root) => this.projectConfig(root),
+      embedder: opts.memory?.embedder,
+      watch: opts.memory?.watch,
+      git: opts.memory?.git,
+      now: () => this.now(),
+    });
     this.agentManager = new AgentManager({
       emit: (e) => this.emit(e),
       agents: () => this.agentsState,
@@ -165,6 +186,38 @@ export class Daemon {
         } catch {
           return undefined;
         }
+      },
+      memory: async (a) => {
+        const root = this.memory.rootFor(a.cwd);
+        const k = await this.memory.get(root);
+        let roles;
+        try {
+          roles = this.kit().roles;
+        } catch {
+          roles = undefined;
+        }
+        const tools = roleTools(roles, a.role);
+        return {
+          map: k.map().text,
+          mcp: {
+            name: 'radome-memory',
+            command: process.execPath,
+            args: [
+              mcpEntry(),
+              '--home',
+              opts.home,
+              '--agent',
+              a.id,
+              '--session',
+              a.sessionId,
+              '--dir',
+              root,
+              '--tools',
+              tools.join(','),
+            ],
+            tools,
+          },
+        };
       },
     });
     this.agentManager.recover();
@@ -282,6 +335,15 @@ export class Daemon {
     };
   }
 
+  /** The project's configuration, if it has a valid `.radome/radome.yaml`. */
+  projectConfig(root: string): RadomeConfig | undefined {
+    try {
+      return loadProject(root, this.kit()).config;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** A RADOME Desktop window is connected. */
   get gui(): boolean {
     return [...this.connections].some((c) => c.isDesktop);
@@ -289,6 +351,7 @@ export class Daemon {
 
   shutdown(): void {
     this.agentManager.shutdown();
+    this.memory.close();
     this.hub.killAll();
     for (const c of this.connections) c.close(1001, 'daemon shutting down');
     this.opts.store.close();
@@ -624,11 +687,166 @@ export class ConnectionHandler implements PtySubscriber {
         case 'agent.reassign':
           return d.agentManager.reassign(str('id'), p['engine'] as Engine, p['model'] as string | undefined);
 
+        case 'memory.search': {
+          const m = await this.memoryScope(p);
+          const query = str('query');
+          const left = m.left;
+          if (left !== undefined && left <= 0) {
+            m.record({ tool: 'search', query, hits: [], tokens: 0, ms: 0 });
+            return { hits: [], mode: 'lexical', tokens: 0, cut: 0, budgetLeft: 0, ms: 0 };
+          }
+          const r = await m.k.search(query, {
+            k: p['k'] as number | undefined,
+            scope: p['scope'] as string | undefined,
+            kind: p['kind'] as 'doc' | 'symbol' | 'file' | undefined,
+            budget: left === undefined ? undefined : Math.min(ANSWER_BUDGET.search, left),
+          });
+          m.record({
+            tool: 'search',
+            query,
+            hits: r.hits.map((h) => ({ path: h.path, anchor: h.anchor, tokens: h.tokens })),
+            tokens: r.tokens,
+            ms: r.ms,
+          });
+          return { ...r, ...(left === undefined ? {} : { budgetLeft: left - r.tokens }) };
+        }
+        case 'memory.read': {
+          const m = await this.memoryScope(p);
+          if (m.left !== undefined && m.left <= 0)
+            throw new RpcFailure(
+              RpcErrorCode.FailedPrecondition,
+              'presupuesto de memoria agotado: trabaja con lo que ya tienes o pide que se amplíe memory.budget',
+            );
+          const asked = p['maxTokens'] as number | undefined;
+          const max =
+            m.left === undefined ? asked : Math.min(asked ?? ANSWER_BUDGET.read, ANSWER_BUDGET.read, m.left);
+          const t = performance.now();
+          const section = m.k.read(str('ref'), max);
+          const tokens = estimateTokens(section.body);
+          m.record({
+            tool: 'read_section',
+            query: section.ref,
+            hits: [{ path: section.path, anchor: section.anchor, tokens }],
+            tokens,
+            ms: performance.now() - t,
+          });
+          return { section, ...(m.left === undefined ? {} : { budgetLeft: m.left - tokens }) };
+        }
+        case 'memory.related': {
+          const m = await this.memoryScope(p);
+          const t = performance.now();
+          const hits = m.k.related(str('ref'));
+          const tokens = hits.reduce((n, h) => n + hitCost(h), 0);
+          m.record({
+            tool: 'related',
+            query: str('ref'),
+            hits: hits.map((h) => ({ path: h.path, anchor: h.anchor, tokens: h.tokens })),
+            tokens,
+            ms: performance.now() - t,
+          });
+          return { hits, tokens };
+        }
+        case 'memory.remember': {
+          const m = await this.memoryScope(p);
+          const tools = p['tools'] as string[] | undefined;
+          if (tools && !tools.includes('remember'))
+            throw new RpcFailure(
+              RpcErrorCode.FailedPrecondition,
+              'este rol no puede guardar hechos en la memoria',
+            );
+          const fact = m.k.remember({
+            text: str('fact'),
+            evidence: p['evidence'] as string | undefined,
+            sessionId: m.sessionId,
+            agentRunId: m.agent?.id,
+            // Agents remember into the session; only a person writes straight into the project.
+            scope: m.agent ? 'session' : (p['scope'] as 'session' | 'project' | undefined),
+            ttlDays: (p['ttlDays'] as number | undefined) ?? d.projectConfig(m.k.root)?.memory?.fact_ttl_days,
+          });
+          d.emit({ type: 'memory.fact', root: m.k.root, action: 'remembered', fact });
+          return fact;
+        }
+        case 'memory.recall': {
+          const m = await this.memoryScope(p);
+          const t = performance.now();
+          const facts = m.k.recall({
+            topic: p['topic'] as string | undefined,
+            sessionId: m.sessionId,
+            limit: p['limit'] as number | undefined,
+          });
+          const tokens = facts.reduce(
+            (n, f) => n + estimateTokens(`${f.id} ${f.text} ${f.evidence ?? ''}`) + 8,
+            0,
+          );
+          m.record({
+            tool: 'recall',
+            query: (p['topic'] as string | undefined) ?? '',
+            hits: [],
+            tokens,
+            ms: performance.now() - t,
+          });
+          return { facts, tokens };
+        }
+        case 'memory.forget':
+        case 'memory.promote': {
+          const m = await this.memoryScope(p);
+          if (m.agent)
+            throw new RpcFailure(
+              RpcErrorCode.FailedPrecondition,
+              'solo una persona puede olvidar o aprobar hechos',
+            );
+          const forget = name === 'memory.forget';
+          const fact = forget ? m.k.forget(str('id')) : m.k.promote(str('id'));
+          d.emit({ type: 'memory.fact', root: m.k.root, action: forget ? 'forgotten' : 'promoted', fact });
+          return fact;
+        }
+        case 'memory.reindex': {
+          const r = await d.memory.reindexRoot(d.memory.rootFor(this.memoryDir(p)), p['full'] === true);
+          return { stats: r.k.stats(), changed: r.changed, ms: Math.round(r.ms) };
+        }
+        case 'memory.stats':
+          return (await this.memoryScope(p)).k.stats();
+        case 'memory.map':
+          return (await this.memoryScope(p)).k.map();
+
         case 'doctor.run':
           return { checks: await d.doctor(p['dir'] as string | undefined) };
       }
     })();
     return result as MethodResult<M>;
+  }
+
+  /** The folder a memory call is about: `dir`, the agent's, the session's or the focused session's. */
+  private memoryDir(p: Record<string, unknown>): string {
+    const d = this.daemon;
+    if (p['dir']) return p['dir'] as string;
+    const agent = p['agentRunId'] ? d.agents.agents.get(p['agentRunId'] as string) : undefined;
+    if (agent) return agent.cwd;
+    const sessionId = p['sessionId'] as string | undefined;
+    const s = sessionId
+      ? findSession(d.sessions, sessionId)
+      : listSessions(d.sessions).find((x) => x.id === d.sessions.focused);
+    return s?.cwd ?? d.opts.cwd();
+  }
+
+  /**
+   * Which project a memory call is about (`dir`, the session's folder, or the focused one's)
+   * and, for agents, how much of their budget is left.
+   */
+  private async memoryScope(p: Record<string, unknown>) {
+    const d = this.daemon;
+    const agent = p['agentRunId'] ? d.agents.agents.get(p['agentRunId'] as string) : undefined;
+    const sessionId = (p['sessionId'] as string | undefined) ?? agent?.sessionId;
+    const k: Knowledge = await d.memory.get(d.memory.rootFor(this.memoryDir(p)));
+    const left = agent ? d.memory.budgetLeft(k.root, agent.memoryTokens) : undefined;
+    return {
+      k,
+      agent,
+      sessionId,
+      left,
+      record: (q: Omit<Parameters<MemoryHub['record']>[1], 'agentRunId' | 'sessionId'>) =>
+        d.memory.record(k, { ...q, agentRunId: agent?.id, sessionId }),
+    };
   }
 
   /** Where `rad ask` runs: the given session, the one for that folder, the focused one, or a new one. */

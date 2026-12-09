@@ -5,6 +5,7 @@ import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
 import { AgentsView } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
 import { Hud } from './Hud.tsx';
+import { MemoryView } from './MemoryView.tsx';
 import { useAgents, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
 import { Splash } from './Splash.tsx';
@@ -568,6 +569,7 @@ function ViewHost({
           onLimits={onLimits}
         />
       )}
+      {activeView?.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
     </>
   );
 }

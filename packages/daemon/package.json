@@ -21,6 +21,8 @@
   "dependencies": {
     "@radome/config": "workspace:*",
     "@radome/core": "workspace:*",
+    "@radome/knowledge": "workspace:*",
+    "@radome/mcp-memory": "workspace:*",
     "@radome/protocol": "workspace:*",
     "@radome/providers": "workspace:*",
     "node-pty": "^1.1.0",

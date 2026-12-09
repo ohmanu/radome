@@ -42,6 +42,8 @@ export default tseslint.config(
         { type: 'ui', pattern: 'packages/ui/*' },
         { type: 'service', pattern: 'packages/(config|providers|git|knowledge)/*', capture: ['name'] },
         { type: 'daemon', pattern: 'packages/daemon/*' },
+        // radome-memory runs inside each engine's process and reaches radomed over RPC.
+        { type: 'mcp', pattern: 'packages/mcp-memory/*' },
         { type: 'client', pattern: 'apps/*/*', capture: ['app'] },
       ],
       'import/resolver': { node: { extensions: ['.ts', '.tsx'] } },
@@ -58,6 +60,7 @@ export default tseslint.config(
             ['daemon', ['protocol', 'core', 'service', 'daemon']],
             ['ui', ['protocol', 'ui']],
             ['client', ['protocol', 'ui', 'client']],
+            ['mcp', ['protocol', 'mcp']],
           ].map(([from, to]) => ({
             from: { element: { type: from } },
             allow: to.map((t) => ({ to: { element: { type: t } } })),

@@ -55,6 +55,10 @@ export const AgentRun = z.object({
   text: z.string(),
   usage: TokenUsage.optional(),
   error: z.string().optional(),
+  /** Estimated tokens RADOME gave it to start (role, knowledge map and task). */
+  briefTokens: z.number().int().nonnegative().optional(),
+  /** Tokens served by the shared memory (radome-memory). */
+  memoryTokens: z.number().int().nonnegative().optional(),
   /** Engines this run went through before the current one (`rad agent reassign`). */
   previousEngines: z.array(Engine),
 });

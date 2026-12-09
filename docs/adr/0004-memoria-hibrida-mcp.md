@@ -1,6 +1,6 @@
 # ADR-0004 · Memoria: índice híbrido SQLite servido por MCP
 
-**Estado:** Propuesta · 2026-12-08
+**Estado:** Aceptada · 2026-12-09 (implementada en F4; ver el estado de F4 en el [plan](../plan/03-plan-por-fases.md))
 
 ## Contexto
 Los agentes deben empezar con contexto limpio y consultar solo lo necesario.

@@ -12,6 +12,14 @@ export type Signal =
   | { kind: 'done' }
   | { kind: 'error'; message: string };
 
+/** A local MCP server given to the agent (radome-memory, F4) and the tools it may call. */
+export interface McpServer {
+  name: string;
+  command: string;
+  args: string[];
+  tools: string[];
+}
+
 export interface RunRequest {
   prompt: string;
   cwd: string;
@@ -22,6 +30,8 @@ export interface RunRequest {
   write: boolean;
   /** Where the engine may write a usage report (Copilot). */
   usageFile: string;
+  /** RADOME's MCP server, the only one the agent gets. */
+  mcp?: McpServer | undefined;
 }
 
 /** Turns one run's JSONL into signals. Stateful: one per run. */

@@ -146,6 +146,18 @@ gantt
 
 **Criterio de salida**: en una tarea de prueba, el contexto inicial del agente ≤ 6 k tokens y p95 de búsqueda < 150 ms.
 
+**Estado (2026-12-09)**: **criterio de salida cumplido** sobre el propio repositorio de RADOME (213 ficheros, 1 119 secciones, ~167 k tokens). Se indexa en 0,5 s y los vectores tardan ~40 s, en segundo plano. Se lanzaron agentes reales con `rad ask --role analyst` en Claude, Copilot y Codex. Los tres usaron `radome-memory` (`search` y `read_section`) y citaron la sección exacta. El arranque del agente (rol, objetivo, mapa e instrucción) ocupa **~1,6 k tokens**, frente a un límite de 6 k. La memoria les sirvió entre 290 y 700 tokens por pregunta. Con 20 búsquedas desde un daemon recién arrancado, la búsqueda híbrida dio **p50 6,6 ms y p95 8,4 ms**, frente a un límite de 150 ms. Mientras el modelo de embeddings carga, la búsqueda responde solo con BM25 y no espera al modelo. `pnpm check` pasa y `knowledge` tiene un 95 % de cobertura de líneas.
+
+| Entregable | Estado |
+|---|---|
+| `packages/knowledge` | Hecho. Troceado de Markdown por encabezados (niveles 1-4, con ruta de títulos y anclas al estilo GitHub). Troceado de código por símbolo con tree-sitter (`@vscode/tree-sitter-wasm`: declaraciones de primer nivel y métodos como `Clase.método`, con su comentario de documentación). FTS5 (BM25 con pesos y sin acentos) más sqlite-vec, fusionados con RRF. Los embeddings `multilingual-e5-small` se calculan en un proceso hijo, que se descarga tras 10 min sin uso. El reindexado es incremental por hash de sección y las secciones sin cambios conservan su vector. El watcher de ficheros (`fs.watch` recursivo, 500 ms) solo reindexa los ficheros que tocas. El índice vive en `.radome/memory/` y no se versiona |
+| `INDEX.md` | Hecho. Mapa por áreas (docs, ADR, paquetes) que va perdiendo detalle hasta caber en 2 k tokens (~1,5 k en este repo). Se inyecta en el arranque del agente |
+| `packages/mcp-memory` | Hecho. Servidor MCP por stdio (`search`, `read_section`, `related`, `remember`, `recall`). No abre el índice: habla con radomed por RPC, como un cliente más (regla de arquitectura nueva). Cada respuesta tiene un presupuesto: 1,5 k tokens para `search` y 4 k para `read_section`. Cada agente tiene además un total de 20 k (`memory.budget`) |
+| Integración | Hecho. Claude (`--mcp-config` y `--allowedTools`), Copilot (`--additional-mcp-config` y `--allow-tool`) y Codex (`-c mcp_servers…`, con aprobación automática porque `exec` no puede preguntar). Las herramientas de cada rol salen de su definición. Los agentes solo recuerdan en la memoria de la sesión; aprobar para el proyecto u olvidar es cosa de la persona. Hay eventos `memory.query`, `memory.indexed` y `memory.fact`; `agent.started` lleva los tokens del arranque |
+| CLI | Hecho. `rad memory search|show|map|remember|recall|forget|promote|reindex|stats`, más la vista MEMORIA del escritorio: búsqueda, lectura con secciones relacionadas, hechos con Aprobar y Olvidar, y huecos de documentación. El HUD y la vista AGENTES muestran los tokens servidos por la memoria (`MEM`) y los del arranque |
+| Métricas | Hecho. `rad memory stats`: corpus frente a tokens servidos, p50 y p95, consultas sin resultado (huecos), secciones más leídas y hechos |
+| Pendiente | Un conjunto de evaluación con consultas reales de agentes para ajustar los pesos; medir en un repositorio de ≥ 5 000 ficheros; más gramáticas de tree-sitter (Go, Java, C#) |
+
 ## F5 · Git, tareas y MR (3 sem)
 
 | Entregable | Detalle |

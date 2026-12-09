@@ -23,6 +23,18 @@ export const copilot: EngineAdapter = {
       'on',
       '--no-color',
       '--disable-builtin-mcps',
+      ...(r.mcp
+        ? [
+            '--additional-mcp-config',
+            JSON.stringify({
+              mcpServers: {
+                [r.mcp.name]: { type: 'local', command: r.mcp.command, args: r.mcp.args, tools: r.mcp.tools },
+              },
+            }),
+            '--allow-tool',
+            r.mcp.name,
+          ]
+        : []),
       '--usage-output-file',
       r.usageFile,
       '--allow-tool',

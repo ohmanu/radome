@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AgentError,
   applyAgentEvent,
+  composeBrief,
+  estimateTokens,
   continuationPrompt,
   emptyAgents,
   findAgent,
@@ -148,5 +150,37 @@ describe('agents projection', () => {
     expect(continuationPrompt({ ...a, text: 'mitad' })).toContain('Su última respuesta fue:\nmitad');
     expect(continuationPrompt({ ...a, engineSessionId: 'x' })).toBe('Continúa la tarea donde la dejaste.');
     expect(continuationPrompt(a, 'otra cosa')).toBe('otra cosa');
+  });
+
+  it('adds up the memory each agent is served and keeps the brief size', () => {
+    let st = replayAgents([{ ...started('a-1'), briefTokens: 900 } as StoredEvent]);
+    const q = (agentRunId: string | undefined, tokensServed: number) =>
+      ev({
+        type: 'memory.query',
+        root: 'C:/p',
+        tool: 'search',
+        query: 'x',
+        hits: [],
+        tokensServed,
+        ms: 1,
+        ...(agentRunId ? { agentRunId } : {}),
+      });
+    st = applyAgentEvent(st, q('a-1', 120));
+    st = applyAgentEvent(st, q('a-1', 30));
+    st = applyAgentEvent(st, q(undefined, 500));
+    st = applyAgentEvent(st, q('nobody', 500));
+    expect(findAgent(st, 'a-1')).toMatchObject({ briefTokens: 900, memoryTokens: 150 });
+  });
+
+  it('composes the brief: role, knowledge map with the memory tools, then the task', () => {
+    expect(composeBrief({ role: 'analyst', task: 'Haz X' })).toBe('Haz X');
+    expect(composeBrief({ role: 'analyst', goal: 'Aclarar', task: 'Haz X' })).toBe(
+      'Actúas con el rol «analyst» de RADOME. Objetivo del rol: Aclarar\n\nTarea:\nHaz X',
+    );
+    const b = composeBrief({ role: 'analyst', map: '# Mapa\n', tools: ['search', 'recall'], task: 'Haz X' });
+    expect(b).toContain('«radome-memory» con las herramientas search, recall');
+    expect(b).toContain('mapa del proyecto:\n\n# Mapa\n\nTarea:\nHaz X');
+    expect(composeBrief({ role: 'analyst', map: '# Mapa', tools: [], task: 'Haz X' })).toBe('Haz X');
+    expect(estimateTokens('a'.repeat(9))).toBe(3);
   });
 });

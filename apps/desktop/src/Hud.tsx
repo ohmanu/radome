@@ -5,6 +5,7 @@ import {
   Mark,
   agentMark,
   contextPct,
+  fmtTokens,
   sessionContext,
   STATE_LABEL,
 } from '@radome/ui';
@@ -16,6 +17,8 @@ import {
 export function Hud({ agents }: { agents: readonly AgentRun[] }) {
   const c = sessionContext(agents);
   const engines = [...new Set(c.working.map((a) => a.engine))] as Engine[];
+  // Memory served to the session's agents (radome-memory): what they read instead of whole files.
+  const mem = agents.reduce((n, a) => n + (a.memoryTokens ?? 0), 0);
   return (
     <div className="hud" tabIndex={0} aria-label="Contexto y agentes de la sesión">
       <span className={`hud-ctx ${c.level}`}>
@@ -26,6 +29,11 @@ export function Hud({ agents }: { agents: readonly AgentRun[] }) {
         AGT {c.working.length}
         {c.attention.length ? <b className="hud-att"> ▲{c.attention.length}</b> : null}
       </span>
+      {mem ? (
+        <span title="Tokens que la memoria compartida ha servido a los agentes de la sesión">
+          MEM ~{fmtTokens(mem)}
+        </span>
+      ) : null}
       {engines.map((e) => (
         <EngineBadge key={e} engine={e} />
       ))}
@@ -50,6 +58,7 @@ export function Hud({ agents }: { agents: readonly AgentRun[] }) {
                     <td className="num">
                       {pct === undefined ? '—' : `${a.context?.estimated ? '~' : ''}${pct}%`}
                     </td>
+                    <td className="num">{a.memoryTokens ? `MEM ~${fmtTokens(a.memoryTokens)}` : ''}</td>
                   </tr>
                 );
               })}

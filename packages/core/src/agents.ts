@@ -69,6 +69,7 @@ export function applyAgentEvent(state: AgentsState, e: StoredEvent): AgentsState
         updatedAt: e.ts,
         text: '',
         previousEngines: [],
+        ...(e.briefTokens !== undefined ? { briefTokens: e.briefTokens } : {}),
       });
       return { ...state, agents };
     }
@@ -97,6 +98,12 @@ export function applyAgentEvent(state: AgentsState, e: StoredEvent): AgentsState
       return update(state, e.agentRunId, e.ts, () => ({ text: e.text.slice(0, TEXT_LIMIT) }));
     case 'agent.usage':
       return update(state, e.agentRunId, e.ts, () => ({ usage: e.usage }));
+    case 'memory.query':
+      return e.agentRunId
+        ? update(state, e.agentRunId, e.ts, (a) => ({
+            memoryTokens: (a.memoryTokens ?? 0) + e.tokensServed,
+          }))
+        : state;
     case 'agent.reassigned':
       return update(state, e.agentRunId, e.ts, (a) => ({
         previousEngines: [...a.previousEngines, a.engine],
@@ -192,4 +199,37 @@ export function continuationPrompt(a: AgentRun, extra?: string): string {
   if (a.engineSessionId) return 'Continúa la tarea donde la dejaste.';
   const before = a.text ? `\n\nOtro agente empezó esta tarea. Su última respuesta fue:\n${a.text}` : '';
   return `${a.prompt}${before}`;
+}
+
+/**
+ * Estimated tokens: ~4 characters per token for this mix of Spanish prose and code (what the
+ * F0 spike measured). Shown with «~» wherever it appears.
+ */
+export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+
+export interface BriefInput {
+  role: string;
+  goal?: string | undefined;
+  /** The project's knowledge map (INDEX.md), when the project has memory. */
+  map?: string | undefined;
+  tools?: readonly string[] | undefined;
+  task: string;
+}
+
+/**
+ * What an agent receives when it starts (contexto limpio): its role, the knowledge map and the
+ * task. Everything else it asks the memory for, so this stays within the role's budget.
+ */
+export function composeBrief(b: BriefInput): string {
+  const parts: string[] = [];
+  if (b.goal) parts.push(`Actúas con el rol «${b.role}» de RADOME. Objetivo del rol: ${b.goal}`);
+  if (b.map && b.tools?.length)
+    parts.push(
+      `Memoria del proyecto: tienes el servidor MCP «radome-memory» con las herramientas ${b.tools.join(', ')}. ` +
+        'Consúltala antes de abrir ficheros enteros: busca, lee solo la sección que necesites y cita sus refs. ' +
+        `Este es el mapa del proyecto:\n\n${b.map.trim()}`,
+    );
+  if (!parts.length) return b.task;
+  parts.push(`Tarea:\n${b.task}`);
+  return parts.join('\n\n');
 }

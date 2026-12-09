@@ -229,6 +229,11 @@
         },
         "write": {
           "type": "boolean"
+        },
+        "briefTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": ["type", "sessionId", "agentRunId", "role", "engine", "model", "prompt", "cwd"]
@@ -509,8 +514,12 @@
           "type": "string",
           "const": "memory.query"
         },
-        "agentRunId": {
+        "root": {
           "type": "string"
+        },
+        "tool": {
+          "type": "string",
+          "enum": ["search", "read_section", "related", "recall"]
         },
         "query": {
           "type": "string"
@@ -539,9 +548,128 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "agentRunId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
         }
       },
-      "required": ["type", "agentRunId", "query", "hits", "tokensServed"]
+      "required": ["type", "root", "tool", "query", "hits", "tokensServed", "ms"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "memory.indexed"
+        },
+        "root": {
+          "type": "string"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sections": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "corpusTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mapTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["type", "root", "files", "sections", "changed", "corpusTokens", "mapTokens", "ms"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "memory.fact"
+        },
+        "root": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["remembered", "forgotten", "promoted"]
+        },
+        "fact": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string",
+              "enum": ["session", "project"]
+            },
+            "text": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "agentRunId": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "scope", "text", "createdAt"]
+        }
+      },
+      "required": ["type", "root", "action", "fact"]
     },
     {
       "type": "object",

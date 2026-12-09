@@ -40,6 +40,30 @@ export const RAD_COMMANDS: readonly RadCommand[] = [
   { usage: 'rad engine list', insert: 'rad engine list', summary: 'Motores instalados y sus límites' },
   { usage: 'rad engine use <motor>', insert: 'rad engine use ', summary: 'Motor por defecto o por rol' },
   { usage: 'rad engine login <motor>', insert: 'rad engine login ', summary: 'Inicia sesión en un motor' },
+  {
+    usage: 'rad memory search "<consulta>"',
+    insert: 'rad memory search ',
+    summary: 'Busca en la memoria del proyecto',
+  },
+  { usage: 'rad memory show <ref>', insert: 'rad memory show ', summary: 'Lee una sección de la memoria' },
+  {
+    usage: 'rad memory remember "<hecho>"',
+    insert: 'rad memory remember ',
+    summary: 'Guarda un hecho en la memoria',
+  },
+  { usage: 'rad memory recall [tema]', insert: 'rad memory recall', summary: 'Hechos recordados' },
+  {
+    usage: 'rad memory promote <hecho>',
+    insert: 'rad memory promote ',
+    summary: 'Pasa un hecho a la memoria del proyecto',
+  },
+  { usage: 'rad memory forget <hecho>', insert: 'rad memory forget ', summary: 'Olvida un hecho' },
+  { usage: 'rad memory reindex', insert: 'rad memory reindex', summary: 'Reindexa el proyecto' },
+  {
+    usage: 'rad memory stats',
+    insert: 'rad memory stats',
+    summary: 'Índice, consultas y huecos de documentación',
+  },
   { usage: 'rad daemon status', insert: 'rad daemon status', summary: 'Estado de radomed' },
   { usage: 'rad splash', insert: 'rad splash', summary: 'Reproduce la animación de arranque' },
 ];

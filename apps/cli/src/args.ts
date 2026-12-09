@@ -32,6 +32,10 @@ const VALUED = new Set([
   'model',
   'session',
   'title',
+  'limit',
+  'scope',
+  'kind',
+  'evidence',
 ]);
 
 /** Resources whose second word is an action, not an argument. */
@@ -41,6 +45,7 @@ export const ACTIONS: Record<string, string[]> = {
   daemon: ['start', 'stop', 'status', 'restart'],
   engine: ['list', 'status', 'use', 'login'],
   agent: ['list', 'pause', 'resume', 'stop', 'reassign'],
+  memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 
 export class UsageError extends Error {}

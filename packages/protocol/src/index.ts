@@ -4,6 +4,7 @@ export * from './common.ts';
 export * from './evidence.ts';
 export * from './events.ts';
 export * from './kit.ts';
+export * from './memory.ts';
 export * from './rpc.ts';
 export * from './session.ts';
 export * from './view.ts';
