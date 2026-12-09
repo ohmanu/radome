@@ -125,7 +125,9 @@ export function App() {
           : {}),
       });
       if (osAlerts && al.kind !== 'done')
-        void osNotify(`RADOME · ${text.title}`, text.detail).catch(() => undefined);
+        void osNotify(`RADOME · ${text.title}`, text.detail).catch((e: Error) =>
+          toast({ mark: 'fail', title: 'NOTIFICACIÓN DEL SISTEMA', detail: e.message }),
+        );
     }
     seen.current = snapshot(agents);
     // Only agent changes are news; sessions are read for names.
@@ -245,6 +247,22 @@ export function App() {
         hint: 'agentes bloqueados, a la espera o con fallos',
         terms: 'avisos',
         run: () => setOsAlerts(!osAlerts),
+      },
+      {
+        id: 'a:os-test',
+        group: 'ACCIONES',
+        label: 'Probar la notificación del sistema',
+        terms: 'avisos windows',
+        run: () =>
+          void osNotify('RADOME · prueba', 'Las notificaciones del sistema funcionan.', true)
+            .then((r) =>
+              toast({
+                mark: r === 'sent' ? 'pass' : 'fail',
+                title: `NOTIFICACIÓN: ${r.toUpperCase()}`,
+                detail: `foco de la ventana: ${document.hasFocus() ? 'sí' : 'no'}`,
+              }),
+            )
+            .catch((e: Error) => toast({ mark: 'fail', title: 'NOTIFICACIÓN: ERROR', detail: e.message })),
       },
       {
         id: 'a:splash',

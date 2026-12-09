@@ -48,17 +48,25 @@ export function alertText(al: AgentAlert, sessionName: string): { title: string;
   }
 }
 
-/** System notification, only when the window is not in front. Tauri plugin, or the web API in a browser. */
-export async function osNotify(title: string, body: string): Promise<void> {
-  if (document.hasFocus()) return;
+export type OsNotifyResult = 'sent' | 'focused' | 'denied' | 'unsupported';
+
+/**
+ * System notification. Skipped while the window is in front, unless `force` (the palette's
+ * test). Tauri plugin in the app, the web API in a browser. Says what happened.
+ */
+export async function osNotify(title: string, body: string, force = false): Promise<OsNotifyResult> {
+  if (!force && document.hasFocus()) return 'focused';
   if ('__TAURI_INTERNALS__' in window) {
     const n = await import('@tauri-apps/plugin-notification');
     let granted = await n.isPermissionGranted();
     if (!granted) granted = (await n.requestPermission()) === 'granted';
-    if (granted) n.sendNotification({ title, body });
-    return;
+    if (!granted) return 'denied';
+    n.sendNotification({ title, body });
+    return 'sent';
   }
-  if (!('Notification' in window)) return;
+  if (!('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'default') await Notification.requestPermission();
-  if (Notification.permission === 'granted') new Notification(title, { body });
+  if (Notification.permission !== 'granted') return 'denied';
+  new Notification(title, { body });
+  return 'sent';
 }

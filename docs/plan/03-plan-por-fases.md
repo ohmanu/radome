@@ -121,7 +121,7 @@ gantt
 
 **Criterio de salida**: uso diario posible: varias sesiones con terminales, HUD en vivo, `rad agents` en una pestaña.
 
-**Estado (2026-12-09)**: **criterio de salida cumplido en la vista web de la app** (Vite + radomed reales). Se probó con dos sesiones, cada una con sus terminales. Desde la terminal se lanzaron agentes con `rad ask` y el HUD y el rail los siguieron en vivo. La vista AGENTES se abrió desde la paleta y `rad open git log` abrió una pestaña. También se probaron el splash animado y el estático, el alto contraste y los avisos de agente terminado. La ventana nativa de Tauri compila (`cargo check`) pero no se ha abierto en esta fase. `pnpm check` pasa.
+**Estado (2026-12-09)**: **criterio de salida cumplido en la vista web de la app** (Vite + radomed reales). Se probó con dos sesiones, cada una con sus terminales. Desde la terminal se lanzaron agentes con `rad ask` y el HUD y el rail los siguieron en vivo. La vista AGENTES se abrió desde la paleta y `rad open git log` abrió una pestaña. También se probaron el splash animado y el estático, el alto contraste y los avisos de agente terminado. También se abrió la ventana nativa (`pnpm tauri dev`): terminal, paleta y avisos funcionan igual. Las notificaciones del sistema llegan al centro de notificaciones de Windows; en desarrollo aparecen como «Windows PowerShell», porque el ejecutable sin instalar no tiene identidad propia, y el banner depende de la configuración de Windows (por ejemplo, «No molestar»). La paleta tiene «Probar la notificación del sistema». `pnpm check` pasa.
 
 | Entregable | Estado |
 |---|---|
@@ -131,7 +131,7 @@ gantt
 | Splash | Hecho. La primera terminal de la ventana ejecuta `splash/radome_splash.py` antes del prompt; si no hay Python, o la shell ya estaba en marcha, sale la versión estática. `ui.splash: false` lo desactiva |
 | Paleta | Hecho. `Ctrl+K` con acciones, sesiones, vistas y los comandos `rad` (los escribe en la terminal). Atajos `Ctrl+1…9`, `Alt+1…9`, `Ctrl+Shift+N/T/W`. Avisos de agente bloqueado, a la espera, fallido o terminado, con marca en el rail y notificación del sistema opcional (plugin de Tauri). Los atajos aún no son configurables |
 | `rad open` | Hecho. `rad open agents`, `rad open` (terminal nueva) y `rad open <app> [args]` (la app en una pestaña nueva). Sin ventana de RADOME abierta, la app se ejecuta en la terminal actual |
-| Pendiente | La rama git en el rail (F5, con `packages/git`); vistas desacoplables y paneles divididos (RF-M0-09, opcional); comprobar la ventana nativa y las notificaciones del sistema |
+| Pendiente | La rama git en el rail (F5, con `packages/git`); vistas desacoplables y paneles divididos (RF-M0-09, opcional); ver las notificaciones con el nombre de RADOME, con la app instalada (F9, instaladores) |
 
 ## F4 · Memoria compartida (3 sem, en paralelo con F3)
 
