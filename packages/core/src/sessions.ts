@@ -23,6 +23,7 @@ export class SessionError extends Error {
 
 /** Fold one stored event into the state. Unknown or irrelevant events leave it unchanged. */
 export function applyEvent(state: SessionsState, e: StoredEvent): SessionsState {
+  if (!e.type.startsWith('session.')) return state;
   const sessions = new Map(state.sessions);
   switch (e.type) {
     case 'session.created':

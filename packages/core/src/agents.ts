@@ -1,0 +1,195 @@
+import {
+  FINISHED_STATES,
+  type AgentRun,
+  type AgentState,
+  type Engine,
+  type EngineLimit,
+  type RadomeConfig,
+  type Role,
+  type StoredEvent,
+} from '@radome/protocol';
+
+/**
+ * Agents are event-sourced like sessions: `agent.*` events are the record, this is the view.
+ * Pure: the daemon owns the processes and turns what the engines say into events.
+ */
+export interface AgentsState {
+  readonly agents: ReadonlyMap<string, AgentRun>;
+  /** Latest subscription usage per `engine/window` (Claude's 5 h and 7 day windows). */
+  readonly limits: ReadonlyMap<string, EngineLimit>;
+}
+
+export const emptyAgents = (): AgentsState => ({ agents: new Map(), limits: new Map() });
+
+export type AgentErrorKind = 'not_found' | 'invalid_state';
+
+export class AgentError extends Error {
+  readonly kind: AgentErrorKind;
+  constructor(kind: AgentErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** Longest answer kept in the view; the full text lives in the event log. */
+export const TEXT_LIMIT = 4000;
+
+export const isFinished = (s: AgentState): boolean => FINISHED_STATES.includes(s);
+/** States with an engine process behind them. */
+export const isRunning = (s: AgentState): boolean => !isFinished(s) && s !== 'paused';
+
+function update(
+  state: AgentsState,
+  id: string,
+  ts: string,
+  f: (a: AgentRun) => Partial<AgentRun>,
+): AgentsState {
+  const a = state.agents.get(id);
+  if (!a) return state;
+  const agents = new Map(state.agents);
+  agents.set(id, { ...a, ...f(a), updatedAt: ts });
+  return { ...state, agents };
+}
+
+export function applyAgentEvent(state: AgentsState, e: StoredEvent): AgentsState {
+  switch (e.type) {
+    case 'agent.started': {
+      const agents = new Map(state.agents);
+      agents.set(e.agentRunId, {
+        id: e.agentRunId,
+        sessionId: e.sessionId,
+        role: e.role,
+        engine: e.engine,
+        model: e.model,
+        prompt: e.prompt,
+        cwd: e.cwd,
+        write: e.write ?? false,
+        state: 'starting',
+        startedAt: e.ts,
+        updatedAt: e.ts,
+        text: '',
+        previousEngines: [],
+      });
+      return { ...state, agents };
+    }
+    case 'agent.state':
+      return update(state, e.agentRunId, e.ts, (a) => ({
+        state: e.state,
+        ...(e.error ? { error: e.error } : {}),
+        ...(e.state === 'thinking' ? { lastTool: undefined } : {}),
+        ...(e.state === 'starting' && isFinished(a.state) ? { error: undefined } : {}),
+      }));
+    case 'agent.session':
+      return update(state, e.agentRunId, e.ts, (a) => ({
+        engineSessionId: e.engineSessionId,
+        model: e.model ?? a.model,
+      }));
+    case 'agent.tool':
+      return update(state, e.agentRunId, e.ts, () => ({
+        state: 'tool',
+        lastTool: e.target ? `${e.tool} ${e.target}` : e.tool,
+      }));
+    case 'agent.context':
+      return update(state, e.agentRunId, e.ts, () => ({
+        context: { usedTokens: e.usedTokens, windowTokens: e.windowTokens, estimated: e.estimated ?? false },
+      }));
+    case 'agent.message':
+      return update(state, e.agentRunId, e.ts, () => ({ text: e.text.slice(0, TEXT_LIMIT) }));
+    case 'agent.usage':
+      return update(state, e.agentRunId, e.ts, () => ({ usage: e.usage }));
+    case 'agent.reassigned':
+      return update(state, e.agentRunId, e.ts, (a) => ({
+        previousEngines: [...a.previousEngines, a.engine],
+        engine: e.engine,
+        model: e.model,
+        engineSessionId: undefined,
+        context: undefined,
+      }));
+    case 'engine.limits': {
+      const limits = new Map(state.limits);
+      limits.set(`${e.engine}/${e.window}`, {
+        engine: e.engine,
+        window: e.window,
+        utilization: e.utilization,
+        ...(e.resetsAt ? { resetsAt: e.resetsAt } : {}),
+      });
+      return { ...state, limits };
+    }
+    default:
+      return state;
+  }
+}
+
+export const replayAgents = (events: Iterable<StoredEvent>): AgentsState => {
+  let s = emptyAgents();
+  for (const e of events) s = applyAgentEvent(s, e);
+  return s;
+};
+
+/** `backend-1`, `backend-2`…: short, typeable, never reused. */
+export function nextAgentId(state: AgentsState, role: Role): string {
+  let n = 0;
+  for (const id of state.agents.keys()) {
+    const m = new RegExp(`^${role}-(\\d+)$`).exec(id);
+    if (m) n = Math.max(n, Number(m[1]));
+  }
+  return `${role}-${n + 1}`;
+}
+
+/** By id, or by a unique prefix (`rad agent stop back`). */
+export function findAgent(state: AgentsState, ref: string): AgentRun {
+  const exact = state.agents.get(ref);
+  if (exact) return exact;
+  const matches = [...state.agents.values()].filter((a) => a.id.startsWith(ref));
+  if (matches.length === 1) return matches[0]!;
+  throw new AgentError(
+    'not_found',
+    matches.length
+      ? `«${ref}» es ambiguo: ${matches.map((a) => a.id).join(', ')}`
+      : `no existe el agente «${ref}»`,
+  );
+}
+
+export function listAgents(state: AgentsState, o: { sessionId?: string; all?: boolean } = {}): AgentRun[] {
+  return [...state.agents.values()]
+    .filter((a) => (o.all || !isFinished(a.state)) && (!o.sessionId || a.sessionId === o.sessionId))
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
+}
+
+const need = (a: AgentRun, ok: boolean, what: string) => {
+  if (!ok) throw new AgentError('invalid_state', `no se puede ${what} ${a.id}: está ${a.state}`);
+};
+
+export function planPause(a: AgentRun): void {
+  need(a, isRunning(a.state), 'pausar');
+}
+export function planResume(a: AgentRun): void {
+  need(a, a.state === 'paused' || a.state === 'failed' || a.state === 'stopped', 'reanudar');
+}
+export function planStop(a: AgentRun): void {
+  need(a, !isFinished(a.state), 'detener');
+}
+export function planReassign(a: AgentRun, engine: Engine): void {
+  need(a, a.state !== 'done', 'reasignar');
+  if (a.engine === engine) throw new AgentError('invalid_state', `${a.id} ya usa ${engine}`);
+}
+
+/** Engine and model for a role: explicit choice, then the role in radome.yaml, then the default. */
+export function resolveAssignment(
+  config: Pick<RadomeConfig, 'engines'> | undefined,
+  role: Role,
+  override: { engine?: Engine | undefined; model?: string | undefined } = {},
+): { engine: Engine; model: string } {
+  const byRole = config?.engines?.roles?.[role];
+  const engine = override.engine ?? byRole?.engine ?? config?.engines?.default ?? 'claude';
+  const model = override.model ?? (byRole && byRole.engine === engine ? byRole.model : undefined) ?? '';
+  return { engine, model };
+}
+
+/** Resuming after a pause or a reassignment: what the next engine is told. */
+export function continuationPrompt(a: AgentRun, extra?: string): string {
+  if (extra) return extra;
+  if (a.engineSessionId) return 'Continúa la tarea donde la dejaste.';
+  const before = a.text ? `\n\nOtro agente empezó esta tarea. Su última respuesta fue:\n${a.text}` : '';
+  return `${a.prompt}${before}`;
+}

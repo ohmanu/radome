@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { Engine } from './common.ts';
+import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
+import { Engine, Role } from './common.ts';
 import { RadEvent } from './events.ts';
 import { RadomeConfig } from './kit.ts';
 import { DoctorCheck, PtyInfo, Session } from './session.ts';
@@ -79,6 +80,7 @@ export const Methods = {
       home: z.string(),
       sessions: z.number().int(),
       ptys: z.number().int(),
+      agents: z.number().int(),
       clients: z.number().int(),
     }),
   },
@@ -157,6 +159,53 @@ export const Methods = {
     params: z.object({ dir: z.string().min(1), key: z.string().min(1), value: z.string() }),
     result: z.object({ path: z.string(), config: RadomeConfig }),
   },
+  'engine.list': {
+    params: z.object({ dir: z.string().optional() }).optional(),
+    result: z.object({
+      engines: z.array(EngineInfo),
+      limits: z.array(EngineLimit),
+      /** Engine per role from the project's radome.yaml (default `claude` without a project). */
+      default: Engine,
+      roles: z.partialRecord(Role, z.object({ engine: Engine, model: z.string().optional() })),
+    }),
+  },
+  'engine.use': {
+    params: z.object({
+      dir: z.string().min(1),
+      engine: Engine,
+      role: Role.optional(),
+      model: z.string().optional(),
+    }),
+    result: z.object({ path: z.string(), config: RadomeConfig }),
+  },
+
+  'agent.ask': {
+    params: z.object({
+      prompt: z.string().min(1),
+      role: Role.optional(),
+      engine: Engine.optional(),
+      model: z.string().optional(),
+      /** Without it: the focused session, or a new one for `cwd`. */
+      sessionId: z.string().optional(),
+      cwd: z.string().optional(),
+      /** Let the agent edit files (read-only by default until autonomy policies land in F3). */
+      write: z.boolean().optional(),
+    }),
+    result: AgentRun,
+  },
+  'agent.list': {
+    params: z.object({ sessionId: z.string().optional(), all: z.boolean().optional() }).optional(),
+    result: z.object({ agents: z.array(AgentRun) }),
+  },
+  'agent.get': { params: z.object({ id: z.string() }), result: AgentRun },
+  'agent.pause': { params: z.object({ id: z.string() }), result: AgentRun },
+  'agent.resume': { params: z.object({ id: z.string(), prompt: z.string().optional() }), result: AgentRun },
+  'agent.stop': { params: z.object({ id: z.string() }), result: AgentRun },
+  'agent.reassign': {
+    params: z.object({ id: z.string(), engine: Engine, model: z.string().optional() }),
+    result: AgentRun,
+  },
+
   'doctor.run': {
     params: z.object({ dir: z.string().optional() }).optional(),
     result: z.object({ checks: z.array(DoctorCheck) }),

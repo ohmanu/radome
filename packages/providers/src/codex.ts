@@ -1,0 +1,120 @@
+import { num, obj, shortTarget, str, type EngineAdapter, type Signal } from './types.ts';
+
+/** Codex CLI does not report the window either. */
+export const CODEX_WINDOW = 272_000;
+
+/**
+ * Codex CLI: `codex exec --json` (documented at developers.openai.com/codex/noninteractive).
+ * Not yet verified on this machine: Codex is not installed (see docs/spikes/F0-proveedores.md).
+ */
+export const codex: EngineAdapter = {
+  id: 'codex',
+  label: 'Codex CLI',
+  command: 'codex',
+  alt: () => [],
+  install: 'npm install -g @openai/codex',
+  login: ['login'],
+  auth: {
+    args: ['login', 'status'],
+    parse: (out, code) =>
+      code === 0
+        ? { auth: 'ok', authDetail: out.trim().split(/\r?\n/)[0] ?? 'sesión iniciada' }
+        : { auth: 'none', authDetail: 'sin sesión' },
+  },
+  args(r) {
+    return [
+      'exec',
+      '--json',
+      '--skip-git-repo-check',
+      '--sandbox',
+      r.write ? 'workspace-write' : 'read-only',
+      ...(r.model ? ['-m', r.model] : []),
+      ...(r.resume ? ['resume', r.resume] : []),
+      r.prompt,
+    ];
+  },
+  parser(r) {
+    let finished = false;
+    const item = (e: Record<string, unknown>) => obj(e['item']);
+    return {
+      line(raw): Signal[] {
+        const e = obj(raw);
+        switch (e['type']) {
+          case 'thread.started':
+            return [
+              { kind: 'session', id: str(e['thread_id']) ?? '', ...(r.model ? { model: r.model } : {}) },
+            ];
+          case 'turn.started':
+            return [{ kind: 'thinking' }];
+          case 'item.started': {
+            const it = item(e);
+            switch (it['type']) {
+              case 'command_execution':
+                return [{ kind: 'tool', tool: 'shell', target: shortTarget(str(it['command']), r.cwd) }];
+              case 'file_change': {
+                const changes = Array.isArray(it['changes']) ? it['changes'].map(obj) : [];
+                return [
+                  { kind: 'tool', tool: 'edit', target: shortTarget(str(changes[0]?.['path']), r.cwd) },
+                ];
+              }
+              case 'mcp_tool_call':
+                return [{ kind: 'tool', tool: `${str(it['server']) ?? 'mcp'}.${str(it['tool']) ?? '?'}` }];
+              case 'web_search':
+                return [{ kind: 'tool', tool: 'web_search', target: shortTarget(str(it['query']), r.cwd) }];
+              default:
+                return [];
+            }
+          }
+          case 'item.completed': {
+            const it = item(e);
+            if (it['type'] === 'agent_message') return [{ kind: 'text', text: str(it['text']) ?? '' }];
+            if (it['type'] === 'command_execution' || it['type'] === 'file_change')
+              return [{ kind: 'thinking' }];
+            return [];
+          }
+          case 'turn.completed': {
+            const u = obj(e['usage']);
+            const input = num(u['input_tokens']);
+            const cached = num(u['cached_input_tokens']);
+            return [
+              {
+                kind: 'usage',
+                usage: {
+                  input: Math.max(0, input - cached),
+                  output: num(u['output_tokens']),
+                  cacheRead: cached,
+                  cacheWrite: 0,
+                },
+              },
+              {
+                kind: 'context',
+                used: input + num(u['output_tokens']),
+                window: CODEX_WINDOW,
+                estimated: true,
+              },
+            ];
+          }
+          case 'turn.failed':
+            finished = true;
+            return [{ kind: 'error', message: str(obj(e['error'])['message']) ?? 'turno fallido' }];
+          case 'error':
+            finished = true;
+            return [{ kind: 'error', message: str(e['message']) ?? 'error del motor' }];
+          default:
+            return [];
+        }
+      },
+      end(code, stderr) {
+        if (finished) return [];
+        return code === 0
+          ? [{ kind: 'done' }]
+          : [
+              {
+                kind: 'error',
+                message: stderr.trim().split(/\r?\n/).slice(-3).join(' ') || `código ${code}`,
+              },
+            ];
+      },
+    };
+  },
+};

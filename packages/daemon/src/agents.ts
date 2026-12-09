@@ -1,0 +1,265 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  AgentError,
+  continuationPrompt,
+  findAgent,
+  isRunning,
+  nextAgentId,
+  planPause,
+  planReassign,
+  planResume,
+  planStop,
+  resolveAssignment,
+  type AgentsState,
+} from '@radome/core';
+import type {
+  AgentRun,
+  Engine,
+  EngineInfo,
+  RadEvent,
+  RadomeConfig,
+  Role,
+  StoredEvent,
+  TokenUsage,
+} from '@radome/protocol';
+import type { AgentProcess, Launcher, Signal } from '@radome/providers';
+
+export interface AgentHost {
+  emit(e: RadEvent): StoredEvent;
+  agents(): AgentsState;
+  home: string;
+  env(): Record<string, string>;
+  launcher: Launcher;
+  engines(): Promise<EngineInfo[]>;
+  /** Goal of a role, from the kit's roles.yaml. */
+  roleGoal(role: Role): string | undefined;
+}
+
+export class EngineUnavailable extends Error {}
+
+export interface AskInput {
+  prompt: string;
+  role: Role;
+  sessionId: string;
+  cwd: string;
+  config: Pick<RadomeConfig, 'engines'> | undefined;
+  engine?: Engine | undefined;
+  model?: string | undefined;
+  write: boolean;
+}
+
+const addUsage = (a: TokenUsage | undefined, b: TokenUsage): TokenUsage => ({
+  input: (a?.input ?? 0) + b.input,
+  output: (a?.output ?? 0) + b.output,
+  cacheRead: (a?.cacheRead ?? 0) + b.cacheRead,
+  cacheWrite: (a?.cacheWrite ?? 0) + b.cacheWrite,
+  ...(a?.premiumRequests !== undefined || b.premiumRequests !== undefined
+    ? { premiumRequests: (a?.premiumRequests ?? 0) + (b.premiumRequests ?? 0) }
+    : {}),
+});
+
+/**
+ * Runs agents on the engines' official CLIs and records what they do as `agent.*` events.
+ * Pause and reassign stop the process; resume relaunches it on the same engine session.
+ */
+export class AgentManager {
+  private readonly host: AgentHost;
+  private readonly procs = new Map<string, AgentProcess>();
+  /** Usage already counted before the current process (resumes and reassignments add up). */
+  private readonly usageBase = new Map<string, TokenUsage | undefined>();
+
+  constructor(host: AgentHost) {
+    this.host = host;
+  }
+
+  get running(): number {
+    return this.procs.size;
+  }
+
+  /** Agents that were running when radomed stopped have no process any more. */
+  recover(): void {
+    for (const a of this.host.agents().agents.values())
+      if (isRunning(a.state))
+        this.host.emit({
+          type: 'agent.state',
+          agentRunId: a.id,
+          state: 'failed',
+          error: 'radomed se detuvo mientras trabajaba: rad agent resume para seguir',
+        });
+  }
+
+  async ask(i: AskInput): Promise<AgentRun> {
+    const { engine, model } = resolveAssignment(i.config, i.role, { engine: i.engine, model: i.model });
+    const path = await this.enginePath(engine);
+    const id = nextAgentId(this.host.agents(), i.role);
+    this.host.emit({
+      type: 'agent.started',
+      agentRunId: id,
+      sessionId: i.sessionId,
+      role: i.role,
+      engine,
+      model,
+      prompt: i.prompt,
+      cwd: i.cwd,
+      write: i.write,
+    });
+    this.launch(this.get(id), path, i.prompt);
+    return this.get(id);
+  }
+
+  pause(ref: string): AgentRun {
+    const a = findAgent(this.host.agents(), ref);
+    planPause(a);
+    this.kill(a.id);
+    this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'paused' });
+    return this.get(a.id);
+  }
+
+  async resume(ref: string, prompt?: string): Promise<AgentRun> {
+    const a = findAgent(this.host.agents(), ref);
+    planResume(a);
+    const path = await this.enginePath(a.engine);
+    this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'starting' });
+    this.launch(this.get(a.id), path, continuationPrompt(a, prompt), a.engineSessionId);
+    return this.get(a.id);
+  }
+
+  stop(ref: string): AgentRun {
+    const a = findAgent(this.host.agents(), ref);
+    planStop(a);
+    this.kill(a.id);
+    this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'stopped' });
+    return this.get(a.id);
+  }
+
+  async reassign(ref: string, engine: Engine, model?: string): Promise<AgentRun> {
+    const a = findAgent(this.host.agents(), ref);
+    planReassign(a, engine);
+    const path = await this.enginePath(engine);
+    this.kill(a.id);
+    this.host.emit({ type: 'agent.reassigned', agentRunId: a.id, engine, model: model ?? '' });
+    this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'starting' });
+    const moved = this.get(a.id);
+    this.launch(moved, path, continuationPrompt(moved));
+    return this.get(a.id);
+  }
+
+  /** radomed is stopping: running agents are paused so they can be resumed later. */
+  shutdown(): void {
+    for (const id of [...this.procs.keys()]) {
+      this.kill(id);
+      this.host.emit({ type: 'agent.state', agentRunId: id, state: 'paused' });
+    }
+  }
+
+  private get(id: string): AgentRun {
+    return findAgent(this.host.agents(), id);
+  }
+
+  private kill(id: string) {
+    const p = this.procs.get(id);
+    this.procs.delete(id);
+    p?.stop();
+  }
+
+  private async enginePath(engine: Engine): Promise<string> {
+    const info = (await this.host.engines()).find((e) => e.id === engine);
+    if (!info?.installed || !info.path)
+      throw new EngineUnavailable(
+        `${info?.label ?? engine} no está instalado en este equipo (${info?.install ?? 'consulta rad engine list'})`,
+      );
+    return info.path;
+  }
+
+  private launch(a: AgentRun, path: string, prompt: string, resume?: string) {
+    const goal = this.host.roleGoal(a.role);
+    const text =
+      resume || !goal
+        ? prompt
+        : `Actúas con el rol «${a.role}» de RADOME. Objetivo del rol: ${goal}\n\n${prompt}`;
+    const dir = join(this.host.home, 'agents');
+    mkdirSync(dir, { recursive: true });
+    this.usageBase.set(a.id, a.usage);
+    const proc = this.host.launcher({
+      engine: a.engine,
+      path,
+      env: { ...this.host.env(), RADOME: '1', RADOME_SESSION: a.sessionId, RADOME_AGENT: a.id },
+      request: {
+        prompt: text,
+        cwd: a.cwd,
+        model: a.model || undefined,
+        resume,
+        write: a.write,
+        usageFile: join(dir, `${a.id}.usage.json`),
+      },
+      onSignal: (s) => {
+        if (this.procs.get(a.id) === proc) this.signal(a.id, s);
+      },
+    });
+    this.procs.set(a.id, proc);
+    void proc.finished.then(() => {
+      if (this.procs.get(a.id) === proc) this.procs.delete(a.id);
+    });
+  }
+
+  private signal(id: string, s: Signal) {
+    const emit = (e: RadEvent) => this.host.emit(e);
+    const current = this.host.agents().agents.get(id);
+    switch (s.kind) {
+      case 'session':
+        if (s.id)
+          emit({
+            type: 'agent.session',
+            agentRunId: id,
+            engineSessionId: s.id,
+            ...(s.model ? { model: s.model } : {}),
+          });
+        return;
+      case 'thinking':
+        if (current?.state !== 'thinking') emit({ type: 'agent.state', agentRunId: id, state: 'thinking' });
+        return;
+      case 'tool':
+        emit({ type: 'agent.tool', agentRunId: id, tool: s.tool, ...(s.target ? { target: s.target } : {}) });
+        return;
+      case 'text':
+        if (s.text) emit({ type: 'agent.message', agentRunId: id, text: s.text });
+        return;
+      case 'context':
+        emit({
+          type: 'agent.context',
+          agentRunId: id,
+          usedTokens: s.used,
+          windowTokens: s.window,
+          estimated: s.estimated,
+        });
+        return;
+      case 'usage':
+        emit({ type: 'agent.usage', agentRunId: id, usage: addUsage(this.usageBase.get(id), s.usage) });
+        return;
+      case 'limit': {
+        const engine = current?.engine;
+        const prev = engine ? this.host.agents().limits.get(`${engine}/${s.window}`) : undefined;
+        if (engine && prev?.utilization !== s.utilization)
+          emit({
+            type: 'engine.limits',
+            engine,
+            window: s.window,
+            utilization: s.utilization,
+            ...(s.resetsAt ? { resetsAt: s.resetsAt } : {}),
+          });
+        return;
+      }
+      case 'done':
+        this.procs.delete(id);
+        emit({ type: 'agent.state', agentRunId: id, state: 'done' });
+        return;
+      case 'error':
+        this.procs.delete(id);
+        emit({ type: 'agent.state', agentRunId: id, state: 'failed', error: s.message });
+        return;
+    }
+  }
+}
+
+export { AgentError };

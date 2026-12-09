@@ -11,6 +11,7 @@ import {
   TaskManifest,
   WorkflowFile,
 } from './kit.ts';
+import { AgentRun } from './agent.ts';
 import { Session } from './session.ts';
 
 /** Published contracts, exported as JSON Schema for tools outside TypeScript. */
@@ -27,6 +28,7 @@ export function jsonSchemas(): Record<string, unknown> {
     'kit-skill': SkillFrontmatter,
     'task-manifest': TaskManifest,
     session: Session,
+    'agent-run': AgentRun,
   };
   return Object.fromEntries(Object.entries(all).map(([k, s]) => [k, z.toJSONSchema(s, { io: 'input' })]));
 }

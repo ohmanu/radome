@@ -43,6 +43,14 @@ SESIONES
   rad session rename [<sesión>] <nombre>
   rad status                      daemon, sesión, proyecto y tarea
 
+AGENTES Y MOTORES
+  rad ask [@rol] "<instrucción>" [--engine motor] [--model modelo] [--write] [--detach]
+  rad agents                      visor en vivo (q para salir)
+  rad agent [list|pause|resume|stop] <agente>
+  rad agent reassign <agente> --engine motor [--model modelo]
+  rad engine [list|status [motor]|login <motor>]
+  rad engine use <motor> [--role rol] [--model modelo]
+
 DAEMON
   rad daemon [status|start|stop|restart]
 
@@ -55,4 +63,5 @@ OPCIONES GLOBALES
 
 CÓDIGOS DE SALIDA
   0 OK · 1 uso incorrecto · 2 daemon no disponible · 3 validación o diagnóstico fallidos
-  4 no encontrado · 5 conflicto o estado no válido · 10 error interno`;
+  4 no encontrado · 5 conflicto o estado no válido · 6 el agente falló o se detuvo
+  10 error interno`;

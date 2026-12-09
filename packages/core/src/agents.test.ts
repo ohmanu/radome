@@ -1,0 +1,152 @@
+import type { RadEvent, Role, StoredEvent } from '@radome/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  AgentError,
+  applyAgentEvent,
+  continuationPrompt,
+  emptyAgents,
+  findAgent,
+  isRunning,
+  listAgents,
+  nextAgentId,
+  planPause,
+  planReassign,
+  planResume,
+  planStop,
+  replayAgents,
+  resolveAssignment,
+} from './agents.ts';
+
+let seq = 0;
+const ev = (e: RadEvent): StoredEvent =>
+  ({ ...e, seq: ++seq, ts: `2026-12-09T10:00:${String(seq).padStart(2, '0')}.000Z` }) as StoredEvent;
+const started = (id: string, role: Role = 'backend', sessionId = 's') =>
+  ev({
+    type: 'agent.started',
+    agentRunId: id,
+    sessionId,
+    role,
+    engine: 'claude',
+    model: '',
+    prompt: 'p',
+    cwd: '/r',
+  });
+
+describe('agents projection', () => {
+  it('follows a run from start to finish', () => {
+    const s = replayAgents([
+      started('backend-1'),
+      ev({ type: 'agent.state', agentRunId: 'backend-1', state: 'thinking' }),
+      ev({ type: 'agent.session', agentRunId: 'backend-1', engineSessionId: 'cs-1', model: 'opus' }),
+      ev({ type: 'agent.tool', agentRunId: 'backend-1', tool: 'Read', target: 'package.json' }),
+      ev({ type: 'agent.context', agentRunId: 'backend-1', usedTokens: 900, windowTokens: 1000 }),
+      ev({ type: 'agent.message', agentRunId: 'backend-1', text: 'x'.repeat(5000) }),
+      ev({
+        type: 'agent.usage',
+        agentRunId: 'backend-1',
+        usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 },
+      }),
+      ev({ type: 'engine.limits', engine: 'claude', window: '5h', utilization: 0.4, resetsAt: 'later' }),
+      ev({ type: 'engine.limits', engine: 'claude', window: '7d', utilization: 0.5 }),
+      ev({ type: 'agent.state', agentRunId: 'backend-1', state: 'done' }),
+      ev({ type: 'agent.state', agentRunId: 'ghost', state: 'done' }),
+      ev({ type: 'session.focused', sessionId: 's' }),
+    ]);
+    const a = s.agents.get('backend-1')!;
+    expect(a).toMatchObject({
+      state: 'done',
+      model: 'opus',
+      engineSessionId: 'cs-1',
+      lastTool: 'Read package.json',
+      context: { usedTokens: 900, windowTokens: 1000, estimated: false },
+      usage: { cacheWrite: 4 },
+      write: false,
+    });
+    expect(a.text).toHaveLength(4000);
+    expect([...s.limits.keys()]).toEqual(['claude/5h', 'claude/7d']);
+    expect(s.limits.get('claude/7d')).not.toHaveProperty('resetsAt');
+  });
+
+  it('records errors, clears them on restart, and reassigns', () => {
+    let s = replayAgents([started('a-1')]);
+    s = applyAgentEvent(s, ev({ type: 'agent.tool', agentRunId: 'a-1', tool: 'Bash' }));
+    expect(s.agents.get('a-1')!.lastTool).toBe('Bash');
+    s = applyAgentEvent(s, ev({ type: 'agent.state', agentRunId: 'a-1', state: 'thinking' }));
+    expect(s.agents.get('a-1')!.lastTool).toBeUndefined();
+    s = applyAgentEvent(
+      s,
+      ev({ type: 'agent.state', agentRunId: 'a-1', state: 'failed', error: 'sin cuota' }),
+    );
+    expect(s.agents.get('a-1')!.error).toBe('sin cuota');
+    s = applyAgentEvent(s, ev({ type: 'agent.session', agentRunId: 'a-1', engineSessionId: 'x' }));
+    s = applyAgentEvent(
+      s,
+      ev({ type: 'agent.reassigned', agentRunId: 'a-1', engine: 'copilot', model: 'm' }),
+    );
+    s = applyAgentEvent(s, ev({ type: 'agent.state', agentRunId: 'a-1', state: 'starting' }));
+    expect(s.agents.get('a-1')).toMatchObject({
+      engine: 'copilot',
+      model: 'm',
+      previousEngines: ['claude'],
+      engineSessionId: undefined,
+      error: undefined,
+      state: 'starting',
+    });
+  });
+
+  it('ids, lookup and listing', () => {
+    const s = replayAgents([
+      started('backend-1'),
+      started('backend-2', 'backend', 'other'),
+      started('analyst-1', 'analyst'),
+      ev({ type: 'agent.state', agentRunId: 'backend-1', state: 'stopped' }),
+    ]);
+    expect(nextAgentId(s, 'backend')).toBe('backend-3');
+    expect(nextAgentId(emptyAgents(), 'verifier')).toBe('verifier-1');
+    expect(findAgent(s, 'analyst').id).toBe('analyst-1');
+    expect(findAgent(s, 'backend-2').id).toBe('backend-2');
+    expect(() => findAgent(s, 'back')).toThrow('ambiguo');
+    expect(() => findAgent(s, 'zz')).toThrow(AgentError);
+    expect(listAgents(s).map((a) => a.id)).toEqual(['backend-2', 'analyst-1']);
+    expect(listAgents(s, { all: true, sessionId: 's' }).map((a) => a.id)).toEqual(['backend-1', 'analyst-1']);
+  });
+
+  it('guards lifecycle transitions', () => {
+    const s = replayAgents([started('b-1')]);
+    const a = s.agents.get('b-1')!;
+    expect(isRunning('starting')).toBe(true);
+    expect(isRunning('paused')).toBe(false);
+    expect(() => planPause(a)).not.toThrow();
+    expect(() => planStop(a)).not.toThrow();
+    expect(() => planResume(a)).toThrow('reanudar');
+    expect(() => planReassign(a, 'claude')).toThrow('ya usa');
+    expect(() => planReassign(a, 'codex')).not.toThrow();
+    const done = { ...a, state: 'done' as const };
+    expect(() => planPause(done)).toThrow('pausar');
+    expect(() => planStop(done)).toThrow('detener');
+    expect(() => planReassign(done, 'codex')).toThrow('reasignar');
+    expect(() => planResume({ ...a, state: 'paused' })).not.toThrow();
+  });
+
+  it('resolves engine and model per role', () => {
+    const cfg = {
+      engines: {
+        default: 'copilot' as const,
+        roles: { verifier: { engine: 'codex' as const, model: 'gpt-x' } },
+      },
+    };
+    expect(resolveAssignment(undefined, 'backend')).toEqual({ engine: 'claude', model: '' });
+    expect(resolveAssignment(cfg, 'backend')).toEqual({ engine: 'copilot', model: '' });
+    expect(resolveAssignment(cfg, 'verifier')).toEqual({ engine: 'codex', model: 'gpt-x' });
+    expect(resolveAssignment(cfg, 'verifier', { engine: 'claude' })).toEqual({ engine: 'claude', model: '' });
+    expect(resolveAssignment(cfg, 'verifier', { model: 'o' })).toEqual({ engine: 'codex', model: 'o' });
+  });
+
+  it('builds the continuation prompt', () => {
+    const a = replayAgents([started('b-1')]).agents.get('b-1')!;
+    expect(continuationPrompt(a)).toBe('p');
+    expect(continuationPrompt({ ...a, text: 'mitad' })).toContain('Su última respuesta fue:\nmitad');
+    expect(continuationPrompt({ ...a, engineSessionId: 'x' })).toBe('Continúa la tarea donde la dejaste.');
+    expect(continuationPrompt(a, 'otra cosa')).toBe('otra cosa');
+  });
+});

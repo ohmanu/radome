@@ -69,7 +69,7 @@ Se confirma [ADR-0003](../adr/0003-motores-via-cli-oficiales.md), con estas cond
 
 ## Pendiente (F2)
 
-- Instalar Codex CLI y repetir la prueba con `codex exec --json`.
-- Capturar fixtures JSONL saneados de cada motor y versión para los tests de contrato de los adaptadores.
-- Probar Copilot por ACP (`--acp`) frente al JSONL de `-p`.
-- Estimar el contexto de Copilot: no informa de la ventana del modelo, así que el HUD lo mostrará con «~».
+- Instalar Codex CLI y repetir la prueba con `codex exec --json`. **Sigue pendiente**: el adaptador se escribió con el formato documentado y se prueba con un fixture sintético (`packages/providers/fixtures/codex-docs.jsonl`).
+- ~~Capturar fixtures JSONL saneados~~. Hecho en F2 (2026-12-09): Claude Code 2.1.330 y Copilot CLI 1.0.105, en `packages/providers/fixtures/`.
+- Probar Copilot por ACP (`--acp`) frente al JSONL de `-p`. Aplazado: el JSONL de `-p` basta para F2.
+- ~~Estimar el contexto de Copilot~~. Hecho: se toma del fichero de `--usage-output-file` y se muestra con «~» sobre una ventana estimada de 200k.

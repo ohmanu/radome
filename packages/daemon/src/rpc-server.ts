@@ -12,6 +12,7 @@ import {
 import {
   SessionError,
   applyEvent,
+  findAgent,
   findSession,
   listSessions,
   planClose,
@@ -20,12 +21,21 @@ import {
   planRename,
   replay,
   type SessionsState,
+  AgentError,
+  applyAgentEvent,
+  listAgents,
+  replayAgents,
+  type AgentsState,
 } from '@radome/core';
 import {
   Methods,
   RpcErrorCode,
   RpcRequest,
   type DoctorCheck,
+  type Engine,
+  type EngineInfo,
+  type RadomeConfig,
+  type Role,
   type MethodName,
   type MethodParams,
   type MethodResult,
@@ -35,6 +45,8 @@ import {
   type RpcError,
   type StoredEvent,
 } from '@radome/protocol';
+import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
+import { AgentManager, EngineUnavailable } from './agents.ts';
 import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
 import { PtyHub, PtyNotFound, type HubOptions, type PtyFactory, type PtySubscriber } from './pty-hub.ts';
@@ -62,6 +74,10 @@ export interface DaemonOptions {
   /** Called after `daemon.shutdown` has been answered. */
   onShutdown?: () => void;
   now?: () => number;
+  /** How agents run (the fake engine in tests). */
+  launcher?: Launcher;
+  /** Installed engines (tests). */
+  engines?: () => Promise<EngineInfo[]>;
 }
 
 class RpcFailure extends Error {
@@ -93,6 +109,13 @@ function toFailure(e: unknown): RpcFailure {
   if (e instanceof SessionError) return new RpcFailure(SESSION_CODES[e.kind], e.message, { kind: e.kind });
   if (e instanceof ProjectError) return new RpcFailure(PROJECT_CODES[e.kind], e.message, { kind: e.kind });
   if (e instanceof PtyNotFound) return new RpcFailure(RpcErrorCode.NotFound, e.message);
+  if (e instanceof AgentError)
+    return new RpcFailure(
+      e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.FailedPrecondition,
+      e.message,
+      { kind: e.kind },
+    );
+  if (e instanceof EngineUnavailable) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
   return new RpcFailure(RpcErrorCode.Internal, (e as Error).message);
 }
 
@@ -104,15 +127,48 @@ export class Daemon {
   readonly opts: DaemonOptions;
   readonly hub: PtyHub;
   readonly connections = new Set<ConnectionHandler>();
+  readonly agentManager: AgentManager;
   private state: SessionsState;
+  private agentsState: AgentsState;
   private readonly started: number;
   private kitCache: Kit | undefined;
+  private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
   constructor(opts: DaemonOptions) {
     this.opts = opts;
     this.hub = new PtyHub(opts.hub);
-    this.state = replay(opts.store.list());
+    const events = opts.store.list();
+    this.state = replay(events);
+    this.agentsState = replayAgents(events);
     this.started = this.now();
+    this.agentManager = new AgentManager({
+      emit: (e) => this.emit(e),
+      agents: () => this.agentsState,
+      home: opts.home,
+      env: () => opts.env?.() ?? {},
+      launcher: opts.launcher ?? processLauncher(),
+      engines: () => this.engines(),
+      roleGoal: (role: Role) => {
+        try {
+          return this.kit().roles?.roles[role]?.goal;
+        } catch {
+          return undefined;
+        }
+      },
+    });
+    this.agentManager.recover();
+  }
+
+  get agents(): AgentsState {
+    return this.agentsState;
+  }
+
+  /** Installed engines, cached for a minute (detecting runs each CLI). */
+  engines(fresh = false): Promise<EngineInfo[]> {
+    if (this.opts.engines) return this.opts.engines();
+    if (fresh || !this.enginesCache || this.now() - this.enginesCache.at > 60_000)
+      this.enginesCache = { at: this.now(), list: detectEngines({ ...process.env, ...this.opts.env?.() }) };
+    return this.enginesCache.list;
   }
 
   now(): number {
@@ -137,6 +193,7 @@ export class Daemon {
   emit(e: RadEvent): StoredEvent {
     const stored = this.opts.store.append(e);
     this.state = applyEvent(this.state, stored);
+    this.agentsState = applyAgentEvent(this.agentsState, stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
   }
@@ -195,6 +252,7 @@ export class Daemon {
   }
 
   shutdown(): void {
+    this.agentManager.shutdown();
     this.hub.killAll();
     for (const c of this.connections) c.close(1001, 'daemon shutting down');
     this.opts.store.close();
@@ -306,6 +364,7 @@ export class ConnectionHandler implements PtySubscriber {
             home: o.home,
             sessions: listSessions(d.sessions).length,
             ptys: d.hub.size,
+            agents: d.agentManager.running,
             clients: d.connections.size,
           };
         case 'daemon.shutdown':
@@ -408,11 +467,102 @@ export class ConnectionHandler implements PtySubscriber {
           const r = setConfigValue(str('dir'), d.kit(), str('key'), str('value'));
           return { path: r.path, config: r.config };
         }
+        case 'engine.list': {
+          const dir = p['dir'] as string | undefined;
+          let config: RadomeConfig | undefined;
+          if (dir)
+            try {
+              config = loadProject(dir, d.kit()).config;
+            } catch {
+              /* no project: defaults */
+            }
+          return {
+            engines: await d.engines(true),
+            limits: [...d.agents.limits.values()],
+            default: config?.engines?.default ?? 'claude',
+            roles: config?.engines?.roles ?? {},
+          };
+        }
+        case 'engine.use': {
+          const role = p['role'] as string | undefined;
+          const model = p['model'] as string | undefined;
+          const r = role
+            ? setConfigValue(
+                str('dir'),
+                d.kit(),
+                `engines.roles.${role}`,
+                JSON.stringify({ engine: str('engine'), ...(model ? { model } : {}) }),
+              )
+            : setConfigValue(str('dir'), d.kit(), 'engines.default', str('engine'));
+          return { path: r.path, config: r.config };
+        }
+
+        case 'agent.ask': {
+          const session = this.sessionFor(
+            p['sessionId'] as string | undefined,
+            p['cwd'] as string | undefined,
+          );
+          const cwd = resolve((p['cwd'] as string | undefined) ?? session.cwd);
+          let config: RadomeConfig | undefined;
+          try {
+            config = loadProject(cwd, d.kit()).config;
+          } catch {
+            /* no .radome/: engine defaults */
+          }
+          return d.agentManager.ask({
+            prompt: str('prompt'),
+            role: (p['role'] as Role | undefined) ?? 'orchestrator',
+            sessionId: session.id,
+            cwd,
+            config,
+            engine: p['engine'] as Engine | undefined,
+            model: p['model'] as string | undefined,
+            write: p['write'] === true,
+          });
+        }
+        case 'agent.list':
+          return {
+            agents: listAgents(d.agents, {
+              ...(p['sessionId'] ? { sessionId: str('sessionId') } : {}),
+              all: p['all'] === true,
+            }),
+          };
+        case 'agent.get':
+          return findAgent(d.agents, str('id'));
+        case 'agent.pause':
+          return d.agentManager.pause(str('id'));
+        case 'agent.resume':
+          return d.agentManager.resume(str('id'), p['prompt'] as string | undefined);
+        case 'agent.stop':
+          return d.agentManager.stop(str('id'));
+        case 'agent.reassign':
+          return d.agentManager.reassign(str('id'), p['engine'] as Engine, p['model'] as string | undefined);
+
         case 'doctor.run':
           return { checks: await d.doctor(p['dir'] as string | undefined) };
       }
     })();
     return result as MethodResult<M>;
+  }
+
+  /** Where `rad ask` runs: the given session, the one for that folder, the focused one, or a new one. */
+  private sessionFor(id: string | undefined, cwd: string | undefined) {
+    const d = this.daemon;
+    if (id) {
+      const s = findSession(d.sessions, id);
+      if (s.state !== 'open')
+        throw new RpcFailure(RpcErrorCode.FailedPrecondition, `la sesión «${s.name}» está cerrada`);
+      return s;
+    }
+    const open = listSessions(d.sessions);
+    const dir = cwd ? resolve(cwd).toLowerCase() : undefined;
+    const match =
+      (dir && open.find((s) => s.cwd.toLowerCase() === dir)) ||
+      (!dir ? (open.find((s) => s.id === d.sessions.focused) ?? open[0]) : undefined);
+    if (match) return match;
+    const folder = resolve(cwd ?? d.opts.cwd());
+    const e = d.emit(planCreate(d.sessions, { name: basename(folder) || 'session', cwd: folder }));
+    return findSession(d.sessions, (e as { sessionId: string }).sessionId);
   }
 
   private sessionAfter(e: StoredEvent) {

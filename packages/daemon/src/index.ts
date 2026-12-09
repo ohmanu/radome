@@ -1,3 +1,4 @@
+export * from './agents.ts';
 export * from './doctor.ts';
 export * from './event-store.ts';
 export * from './info.ts';

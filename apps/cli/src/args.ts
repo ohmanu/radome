@@ -12,6 +12,7 @@ export interface Parsed {
 const SHORT: Record<string, string> = {
   a: 'all',
   c: 'cute',
+  d: 'detach',
   f: 'force',
   g: 'graphic',
   h: 'help',
@@ -20,13 +21,15 @@ const SHORT: Record<string, string> = {
 };
 
 /** Flags that take a value (`--stack a,b` or `--stack=a,b`). */
-const VALUED = new Set(['stack', 'engine', 'project', 'cwd', 'name', 'size']);
+const VALUED = new Set(['stack', 'engine', 'project', 'cwd', 'name', 'size', 'role', 'model']);
 
 /** Resources whose second word is an action, not an argument. */
 export const ACTIONS: Record<string, string[]> = {
   session: ['new', 'list', 'switch', 'close', 'rename'],
   config: ['show', 'get', 'set', 'validate', 'path'],
   daemon: ['start', 'stop', 'status', 'restart'],
+  engine: ['list', 'status', 'use', 'login'],
+  agent: ['list', 'pause', 'resume', 'stop', 'reassign'],
 };
 
 export class UsageError extends Error {}

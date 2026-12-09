@@ -1,0 +1,16 @@
+{
+  "name": "@radome/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Motores de IA vía sus CLIs oficiales (Claude Code, Codex CLI, Copilot CLI): detección, lanzamiento y eventos normalizados.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/protocol": "workspace:*"
+  }
+}

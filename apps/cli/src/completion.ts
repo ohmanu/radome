@@ -1,9 +1,27 @@
 import { ACTIONS } from './args.ts';
 
-const RESOURCES = ['init', 'doctor', 'session', 'status', 'config', 'daemon', 'splash', 'completion', 'help'];
+const RESOURCES = [
+  'init',
+  'doctor',
+  'session',
+  'status',
+  'config',
+  'ask',
+  'agents',
+  'agent',
+  'engine',
+  'daemon',
+  'splash',
+  'completion',
+  'help',
+];
 const FLAGS: Record<string, string[]> = {
   init: ['--stack', '--engine', '--project', '--force'],
   session: ['--all', '--cwd', '--name'],
+  ask: ['--engine', '--model', '--role', '--write', '--detach'],
+  agent: ['--engine', '--model', '--all'],
+  engine: ['--role', '--model'],
+  agents: ['--graphic', '--cute', '--skins'],
   splash: ['--static', '--fast', '--braille', '--ascii', '--no-color', '--size'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

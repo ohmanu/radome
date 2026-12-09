@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentState, TokenUsage } from './agent.ts';
 import { ArtifactKind, Engine, GateStatus, Role } from './common.ts';
 
 const base = { seq: z.number().int().nonnegative().optional(), ts: z.string().optional() };
@@ -9,9 +10,6 @@ export const SectionRef = z.object({
   tokens: z.number().int().nonnegative(),
 });
 export type SectionRef = z.infer<typeof SectionRef>;
-
-export const AgentState = z.enum(['thinking', 'tool', 'waiting', 'blocked', 'done']);
-export type AgentState = z.infer<typeof AgentState>;
 
 /** Domain events. Every client view is a projection of this stream (análisis técnico §4). */
 export const RadEvent = z.discriminatedUnion('type', [
@@ -33,8 +31,41 @@ export const RadEvent = z.discriminatedUnion('type', [
     role: Role,
     engine: Engine,
     model: z.string(),
+    prompt: z.string(),
+    cwd: z.string(),
+    write: z.boolean().optional(),
   }),
-  z.object({ ...base, type: z.literal('agent.state'), agentRunId: z.string(), state: AgentState }),
+  z.object({
+    ...base,
+    type: z.literal('agent.state'),
+    agentRunId: z.string(),
+    state: AgentState,
+    error: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('agent.session'),
+    agentRunId: z.string(),
+    engineSessionId: z.string(),
+    model: z.string().optional(),
+  }),
+  z.object({ ...base, type: z.literal('agent.message'), agentRunId: z.string(), text: z.string() }),
+  z.object({ ...base, type: z.literal('agent.usage'), agentRunId: z.string(), usage: TokenUsage }),
+  z.object({
+    ...base,
+    type: z.literal('agent.reassigned'),
+    agentRunId: z.string(),
+    engine: Engine,
+    model: z.string(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('engine.limits'),
+    engine: Engine,
+    window: z.string(),
+    utilization: z.number().min(0),
+    resetsAt: z.string().optional(),
+  }),
   z.object({
     ...base,
     type: z.literal('agent.tool'),

@@ -13,13 +13,22 @@ import {
   startDaemon,
   type RadClient,
 } from './client.ts';
+import {
+  EXIT_AGENT_FAILED,
+  agentCmd,
+  askCmd,
+  defaultInteractive,
+  engineCmd,
+  type AgentEnv,
+} from './agent-commands.ts';
 import { completionScript } from './completion.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
 /**
  * Exit codes (ADR-0006):
  * 0 OK · 1 incorrect usage · 2 daemon unavailable · 3 validation or diagnosis failed ·
- * 4 not found · 5 conflict or invalid state · 10 internal error.
+ * 4 not found · 5 conflict or invalid state · 6 the agent failed or was stopped ·
+ * 10 internal error.
  */
 export const Exit = {
   OK: 0,
@@ -28,6 +37,7 @@ export const Exit = {
   Invalid: 3,
   NotFound: 4,
   Conflict: 5,
+  AgentFailed: EXIT_AGENT_FAILED,
   Internal: 10,
 } as const;
 
@@ -43,6 +53,33 @@ export interface Env {
   style: Style;
   /** Injected for tests; defaults to a real connection that starts radomed on demand. */
   connect?: (autostart: boolean) => Promise<RadClient>;
+  json?: boolean;
+  write?: (line: string) => void;
+  onInterrupt?: (cb: () => void) => () => void;
+  interactive?: (cmd: string, args: string[]) => number;
+  /** Live viewer for `rad agents` (Ink); undefined when stdout is not a terminal. */
+  tui?: ((c: RadClient) => Promise<void>) | undefined;
+}
+
+function agentEnv(env: Env): AgentEnv {
+  return {
+    cwd: env.cwd,
+    env: env.env,
+    style: env.style,
+    json: env.json ?? false,
+    write:
+      env.write ??
+      ((l) =>
+        process.stdout.write(`${l}
+`)),
+    onInterrupt:
+      env.onInterrupt ??
+      ((cb) => {
+        process.once('SIGINT', cb);
+        return () => process.off('SIGINT', cb);
+      }),
+    interactive: env.interactive ?? defaultInteractive,
+  };
 }
 
 const ok = (lines: string[], data?: unknown): Outcome => ({ code: Exit.OK, data, lines });
@@ -95,6 +132,26 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await status(client, env);
       case 'config':
         return await config(client, p, env);
+      case 'engine':
+        return await engineCmd(client, p, agentEnv(env));
+      case 'ask':
+        return await askCmd(client, p, agentEnv(env));
+      case 'agent':
+        return await agentCmd(client, p, agentEnv(env));
+      case 'agents':
+        if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
+          return {
+            code: Exit.OK,
+            lines: ['Los modos gráfico, cute y la galería de skins llegan en F6. De momento: rad agents'],
+          };
+        if (env.json || !env.tui)
+          return await agentCmd(
+            client,
+            { ...p, action: 'list', flags: { ...p.flags, all: true } },
+            agentEnv(env),
+          );
+        await env.tui(client);
+        return { code: Exit.OK, lines: [] };
       default:
         throw new UsageError(`comando desconocido: rad ${p.resource} (rad help)`);
     }

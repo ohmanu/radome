@@ -1,19 +1,36 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { DoctorCheck } from '@radome/protocol';
+import { launchCommand, which } from '@radome/providers';
 
 /** Runs `cmd args` and returns the first line of its output, or undefined if it is missing or fails. */
 export type VersionProbe = (cmd: string, args: string[]) => Promise<string | undefined>;
 
 export const probe: VersionProbe = (cmd, args) =>
   new Promise((resolve) => {
-    // shell: needed on Windows for .cmd shims (pnpm, npm-installed CLIs)
-    execFile(cmd, args, { timeout: 8000, windowsHide: true, shell: true }, (err, stdout, stderr) => {
-      const line = `${stdout}${stderr}`.split(/\r?\n/).find((l) => l.trim());
-      resolve(err ? undefined : line?.trim());
-    });
+    const path = isAbsolute(cmd) ? cmd : which(cmd, process.env);
+    if (!path) return resolve(undefined);
+    let file: string;
+    let argv: string[];
+    let verbatim = false;
+    try {
+      const [c, pre] = launchCommand(path);
+      [file, argv] = [c, [...pre, ...args]];
+    } catch {
+      // A .cmd shim that is not npm's: run it through cmd.exe. Only fixed arguments (--version) get here.
+      [file, argv, verbatim] = ['cmd.exe', ['/d', '/s', '/c', `""${path}" ${args.join(' ')}"`], true];
+    }
+    execFile(
+      file,
+      argv,
+      { timeout: 8000, windowsHide: true, windowsVerbatimArguments: verbatim },
+      (err, stdout, stderr) => {
+        const line = `${stdout}${stderr}`.split(/\r?\n/).find((l) => l.trim());
+        resolve(err ? undefined : line?.trim());
+      },
+    );
   });
 
 interface ToolSpec {
@@ -66,7 +83,7 @@ export async function runDoctor(
 ): Promise<DoctorCheck[]> {
   const check = async (t: ToolSpec): Promise<DoctorCheck> => {
     let v = await p(t.cmd, t.args ?? ['--version']);
-    for (const alt of t.alt ?? []) if (!v && exists(alt)) v = await p(`"${alt}"`, t.args ?? ['--version']);
+    for (const alt of t.alt ?? []) if (!v && exists(alt)) v = await p(alt, t.args ?? ['--version']);
     const base = { id: t.id, label: t.label, required: t.required };
     if (!v) return { ...base, status: t.required ? 'fail' : 'warn', detail: `no encontrado (${t.why})` };
     if (t.min !== undefined && !(major(v) >= t.min))
