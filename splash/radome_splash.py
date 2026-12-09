@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RADOME splash: an e-ink panel wakes up and prints the RADOME logo.
 
-The logo is docs/logos/radome-logo.png, pre-converted to a compact colour map
+The logo is docs/logos/radome-logo-ink.png (ink on paper, e-ink style), pre-converted to a compact map
 (splash/radome_logo.bin) and an inline image (splash/radome_logo_term.png); regenerate
 both with `py splash/make_terminal_logo.py`. The map is resampled to the terminal size
 with area averaging and a light unsharp mask, then printed at the terminal's highest
@@ -10,7 +10,7 @@ useful resolution:
   * inline image (--inline-image, RADOME's own terminals): the logo itself, at the
     screen's resolution, over the last frame (iTerm2 protocol, OSC 1337);
   * half blocks (default with colour): one square pixel per half cell, each in its own
-    truecolor, the logo's colours on cream paper;
+    truecolor tone between ink and cream paper;
   * braille (--braille, and the fallback without colour): 2x4 dots per cell, ordered
     dither, the finest line work a terminal can show;
   * ASCII (--ascii): a ten-step density ramp.
@@ -424,15 +424,20 @@ def main(argv=None):
         a.ascii = True
     color = not a.no_color and "NO_COLOR" not in os.environ
     mode = "ascii" if a.ascii else "braille" if (a.braille or not color) else "half"
-    if a.size:
-        cols, rows = (int(v) for v in a.size.lower().split("x"))
-    else:
+    def size():
+        if a.size:
+            return tuple(int(v) for v in a.size.lower().split("x"))
         ts = shutil.get_terminal_size((100, 32))
-        cols, rows = min(ts.columns, 240), min(ts.lines - 1, 80)
+        return min(ts.columns, 240), min(ts.lines - 1, 80)
+
+    def make(cols, rows):
+        return Panel(cols, rows, color=color, mode=mode, image=a.inline_image and mode == "half", cell_ratio=a.cell_ratio)
+
+    cols, rows = size()
     if cols < 40 or rows < 18:
         print("RADOME // COMMAND THE SWARM")
         return 0
-    panel = Panel(cols, rows, color=color, mode=mode, image=a.inline_image and mode == "half", cell_ratio=a.cell_ratio)
+    panel = make(cols, rows)
 
     if a.static or not sys.stdout.isatty():
         sys.stdout.write(panel.emit(panel.final()) + "\n")
@@ -444,6 +449,11 @@ def main(argv=None):
         try:
             while True:
                 now = time.perf_counter()
+                # The window may still be settling its size: follow it.
+                if size() != (cols, rows) and min(size()) >= 18 and size()[0] >= 40:
+                    cols, rows = size()
+                    panel = make(cols, rows)
+                    sys.stdout.write("[0m[2J")
                 buf, done = panel.frame((now - start) * speed)
                 if done or term.key_pressed():
                     break

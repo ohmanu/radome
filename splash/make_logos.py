@@ -79,7 +79,7 @@ def read_png_rgba(path):
 
 
 def write_png_rgba(path, w, h, rgba, channels=4):
-    """8-bit PNG, RGBA (channels=4) or RGB (channels=3); "up" filter, which suits the engraving."""
+    """8-bit PNG: RGBA (channels=4), RGB (3) or grey (1); "up" filter, which suits the engraving."""
     rows = bytearray()
     stride = w * channels
     prev = bytes(stride)
@@ -92,7 +92,7 @@ def write_png_rgba(path, w, h, rgba, channels=4):
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if channels == 4 else 2, 0, 0, 0))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, {4: 6, 3: 2, 1: 0}[channels], 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
 
 

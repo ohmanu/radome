@@ -97,6 +97,11 @@ export function Terminal({
     const key = terminalKey(sessionId, view.id);
 
     void (async () => {
+      // The cell size depends on IBM Plex Mono: measure with it, or a shell (and the splash,
+      // which reads its size once) starts with the fallback font's columns.
+      await document.fonts.ready;
+      if (disposed) return;
+      fit();
       // Reattach to this tab's shell (with its scrollback) or start one.
       const { ptys } = await client.call('pty.list', { sessionId });
       // Unmounted meanwhile (React StrictMode mounts twice): leave the splash to the next mount.
