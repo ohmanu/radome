@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeEngine } from './fake.ts';
 import { ADAPTERS, detectEngines, launchCommand, locate, which, type FsLike } from './launch.ts';
 import { processLauncher } from './runner.ts';
+import { shellCommand } from './codex.ts';
 import { shortTarget, type RunRequest, type Signal } from './types.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
@@ -129,22 +130,29 @@ describe('contract: Copilot CLI 1.0.105', () => {
   });
 });
 
-describe('contract: Codex CLI (documented format)', () => {
+describe('contract: Codex CLI 0.175.0', () => {
   it('reports thread, command, answer and usage', () => {
-    const s = parse('codex', fixture('codex-docs.jsonl'));
-    expect(s[0]).toEqual({ kind: 'session', id: '0199a213-81c0-7800-8aa1-bbab2a035a53' });
+    const s = parse('codex', fixture('codex-0.175.0.jsonl'));
+    expect(s[0]).toEqual({ kind: 'session', id: '01a25a63-7f3a-7873-919a-4273e8b6089f' });
     expect(s).toContainEqual({
       kind: 'tool',
       tool: 'shell',
-      target: 'powershell -Command "Get-Content package.json"',
+      target: '(Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).name',
     });
     expect(s).toContainEqual({ kind: 'text', text: 'demo-fixture' });
     expect(s).toContainEqual({
       kind: 'usage',
-      usage: { input: 315, output: 122, cacheRead: 24448, cacheWrite: 0 },
+      usage: { input: 7133, output: 58, cacheRead: 24576, cacheWrite: 0 },
     });
-    expect(s).toContainEqual({ kind: 'context', used: 24885, window: 272_000, estimated: true });
+    expect(s).toContainEqual({ kind: 'context', used: 31767, window: 272_000, estimated: true });
     expect(s.at(-1)).toEqual({ kind: 'done' });
+  });
+
+  it('shows the command inside the PowerShell wrapper', () => {
+    expect(shellCommand(`"C:\\WINDOWS\\powershell.exe" -Command 'git status'`)).toBe('git status');
+    expect(shellCommand('pwsh -Command "ls"')).toBe('ls');
+    expect(shellCommand('git log')).toBe('git log');
+    expect(shellCommand(undefined)).toBeUndefined();
   });
 
   it('maps other items and failures', () => {

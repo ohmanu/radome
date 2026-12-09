@@ -3,9 +3,15 @@ import { num, obj, shortTarget, str, type EngineAdapter, type Signal } from './t
 /** Codex CLI does not report the window either. */
 export const CODEX_WINDOW = 272_000;
 
+/** Codex wraps commands as `"…\powershell.exe" -Command '<cmd>'`: show only `<cmd>`. */
+export function shellCommand(command: string | undefined): string | undefined {
+  const m =
+    command && /^"?[^"]*?(?:powershell|pwsh)(?:\.exe)?"?\s+-Command\s+(['"])([\s\S]*)\1$/i.exec(command);
+  return m ? m[2] : command;
+}
+
 /**
- * Codex CLI: `codex exec --json` (documented at developers.openai.com/codex/noninteractive).
- * Not yet verified on this machine: Codex is not installed (see docs/spikes/F0-proveedores.md).
+ * Codex CLI: `codex exec --json` (verified with version 0.175.0). Codex does not report the model.
  */
 export const codex: EngineAdapter = {
   id: 'codex',
@@ -50,7 +56,13 @@ export const codex: EngineAdapter = {
             const it = item(e);
             switch (it['type']) {
               case 'command_execution':
-                return [{ kind: 'tool', tool: 'shell', target: shortTarget(str(it['command']), r.cwd) }];
+                return [
+                  {
+                    kind: 'tool',
+                    tool: 'shell',
+                    target: shortTarget(shellCommand(str(it['command'])), r.cwd),
+                  },
+                ];
               case 'file_change': {
                 const changes = Array.isArray(it['changes']) ? it['changes'].map(obj) : [];
                 return [
@@ -83,7 +95,7 @@ export const codex: EngineAdapter = {
                   input: Math.max(0, input - cached),
                   output: num(u['output_tokens']),
                   cacheRead: cached,
-                  cacheWrite: 0,
+                  cacheWrite: num(u['cache_write_input_tokens']),
                 },
               },
               {

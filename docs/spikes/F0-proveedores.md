@@ -5,7 +5,7 @@
 | Fecha | 2026-12-09 |
 | Plan | [F0 · Fundaciones](../plan/03-plan-por-fases.md#f0--fundaciones-y-spikes-2-sem) |
 | Decisión afectada | [ADR-0003](../adr/0003-motores-via-cli-oficiales.md) |
-| Resultado | **Viable con condiciones.** Claude Code y Copilot CLI funcionan en modo programático con la sesión de suscripción y emiten eventos JSON con uso. Codex CLI no está instalado en este equipo: su modo programático queda por verificar. |
+| Resultado | **Viable con condiciones.** Claude Code y Copilot CLI funcionan en modo programático con la sesión de suscripción y emiten eventos JSON con uso. Codex CLI no estaba instalado durante el spike; se verificó en F2 (ver «Pendiente»). |
 
 ## Pregunta
 
@@ -69,7 +69,12 @@ Se confirma [ADR-0003](../adr/0003-motores-via-cli-oficiales.md), con estas cond
 
 ## Pendiente (F2)
 
-- Instalar Codex CLI y repetir la prueba con `codex exec --json`. **Sigue pendiente**: el adaptador se escribió con el formato documentado y se prueba con un fixture sintético (`packages/providers/fixtures/codex-docs.jsonl`).
+- ~~Instalar Codex CLI y repetir la prueba con `codex exec --json`~~. Hecho en F2 (2026-12-09) con Codex CLI 0.175.0, que se instala con `npm install -g @openai/codex` y usa la sesión de ChatGPT (`codex login status`). Resultados:
+  - El formato coincide con el documentado: `thread.started`, `item.started`/`item.completed` (`command_execution`, `agent_message`) y `turn.completed` con el uso. El uso incluye además `cache_write_input_tokens` y `reasoning_output_tokens`.
+  - No informa del modelo ni de la ventana de contexto, así que RADOME la estima («~», 272k).
+  - En Windows ejecuta los comandos con `powershell.exe -Command '…'`.
+  - `codex exec resume <thread_id>` continúa la misma conversación.
+  - Fixture: `packages/providers/fixtures/codex-0.175.0.jsonl`.
 - ~~Capturar fixtures JSONL saneados~~. Hecho en F2 (2026-12-09): Claude Code 2.1.330 y Copilot CLI 1.0.105, en `packages/providers/fixtures/`.
 - Probar Copilot por ACP (`--acp`) frente al JSONL de `-p`. Aplazado: el JSONL de `-p` basta para F2.
 - ~~Estimar el contexto de Copilot~~. Hecho: se toma del fichero de `--usage-output-file` y se muestra con «~» sobre una ventana estimada de 200k.

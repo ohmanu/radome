@@ -57,7 +57,7 @@ gantt
 | Kit validado con Zod (`pnpm kit:check`) y validador de evidencia en TS con paridad con el de Python | Hecho |
 | Spike PTY | Hecho · [informe](../spikes/F0-pty.md). Pasan a F1 el sidecar empaquetado y el reenganche de terminales |
 | Ventana con terminal funcional (`pnpm dev`) | Hecho |
-| Spike proveedores | Hecho · [informe](../spikes/F0-proveedores.md). Claude y Copilot viables con condiciones (ADR-0003); Codex pendiente de instalar (F2) |
+| Spike proveedores | Hecho · [informe](../spikes/F0-proveedores.md). Claude, Copilot y Codex viables con condiciones (ADR-0003); Codex se verificó en F2 |
 | Spike memoria | Hecho · [informe](../spikes/F0-memoria.md). Híbrida p95 4,3 ms; embeddings fuera del daemon (ADR-0004) |
 
 ## F1 · Núcleo: daemon, `rad` y sesiones (3 sem)
@@ -96,16 +96,16 @@ gantt
 
 **Criterio de salida**: lanzar un agente de cada motor sobre un repo de prueba y verlo en `rad agents` con su contexto.
 
-**Estado (2026-12-09)**: **cumplido para Claude Code y Copilot CLI; Codex pendiente de instalar.** En un repo de prueba se lanzó un agente con cada motor instalado. Los dos aparecen en `rad agents` y `rad agent list` con su contexto: el de Claude es real (40k de 1M); el de Copilot es estimado (~41k de 200k). También se probó con Claude pausar y reanudar sobre la misma sesión del motor. `pnpm check` pasa con 117 tests.
+**Estado (2026-12-09)**: **criterio de salida cumplido.** En un repo de prueba se lanzó un agente con cada motor: Claude Code, Copilot CLI y Codex CLI. Los tres aparecen en `rad agents` y `rad agent list` con su contexto: el de Claude es real (40k de 1M); los de Copilot (~41k de 200k) y Codex (~52k de 272k) son estimados. Con Claude y con Codex se probó también pausar y reanudar sobre la misma sesión del motor. `pnpm check` pasa.
 
 | Entregable | Estado |
 |---|---|
-| `packages/providers` | Hecho. Adaptadores de Claude Code, Codex CLI y Copilot CLI con una interfaz común y un *fake engine*. Tests de contrato contra salidas reales saneadas de Claude 2.1.330 y Copilot 1.0.105. Sin shell: los `.cmd` de npm se abren como `node script.js`. Los agentes son de solo lectura salvo `--write` |
+| `packages/providers` | Hecho. Adaptadores de Claude Code, Codex CLI y Copilot CLI con una interfaz común y un *fake engine*. Tests de contrato contra salidas reales saneadas de Claude 2.1.330, Copilot 1.0.105 y Codex 0.175.0. Sin shell: los `.cmd` de npm se abren como `node script.js`. Los agentes son de solo lectura salvo `--write` |
 | Comandos | Hecho: `rad engine list/status/use/login`, `rad ask [@rol]` (en streaming, Ctrl+C lo detiene, `--detach`) y `rad agent pause/resume/stop/reassign`. Pausar detiene el proceso; reanudar lo relanza sobre la misma sesión del motor; reasignar pasa la tarea y la última respuesta a otro motor |
 | Telemetría | Hecho. Eventos `agent.*` normalizados y guardados en el registro de eventos; contexto real o estimado («~»); uso de tokens acumulado; ventanas de 5 h y 7 días de Claude (`engine.limits`); *premium requests* de Copilot |
 | `rad agents` | Hecho. Vista en vivo con Ink: tabla, barras de contexto, uso de la suscripción y registro de eventos; teclas para pausar, reanudar y detener. Fuera de un terminal imprime la tabla |
 | Asignación por rol | Hecho. `engines.roles` en `radome.yaml` (`rad engine use <motor> --role <rol>`); el objetivo del rol sale de `kit/roles.yaml` |
-| Codex CLI | **Pendiente**: no está instalado en este equipo. El adaptador sigue el formato documentado de `codex exec --json` y está sin verificar con el CLI real |
+| Codex CLI | Hecho. Verificado con Codex CLI 0.175.0 y la sesión de ChatGPT: `codex exec --json` y `codex exec resume`. Codex no informa del modelo ni de la ventana de contexto |
 | Fallback de motor (RF-M2-07) | Pasa a F5, con el orquestador. Hoy se hace a mano con `rad agent reassign` |
 
 ## F3 · Shell de escritorio y HUD (3 sem)

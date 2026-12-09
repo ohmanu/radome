@@ -100,9 +100,7 @@ export function Terminal({
         }),
         client.on('pty.exit', (p) => {
           if (p.id !== ptyId) return;
-          term.write(`
-[90m[proceso terminado · código ${p.exitCode}][0m
-`);
+          term.write(`\r\n\x1b[90m[proceso terminado · código ${p.exitCode}]\x1b[0m\r\n`);
           onInfo({ shell, cols: term.cols, rows: term.rows, exited: p.exitCode });
           ptyId = undefined;
         }),
@@ -112,10 +110,7 @@ export function Terminal({
       });
       off.push(() => input.dispose());
       term.focus();
-    })().catch((e: Error) =>
-      term.write(`[31m${e.message}[0m
-`),
-    );
+    })().catch((e: Error) => term.write(`\x1b[31m${e.message}\x1b[0m\r\n`));
 
     const ro = new ResizeObserver(() => {
       fit.fit();
