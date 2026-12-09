@@ -31,11 +31,14 @@ export function splashScript(env: Env): string {
   return env['RADOME_SPLASH'] ?? fileURLToPath(new URL('../../../splash/radome_splash.py', import.meta.url));
 }
 
-/** Shell arguments that play the splash and then stay as an interactive shell. */
-export const splashArgs = (python: string, script: string): string[] => [
+/**
+ * Shell arguments that play the splash and then stay as an interactive shell. Only RADOME's
+ * window asks for it, and its terminal shows inline images: the logo goes out as one.
+ */
+export const splashArgs = (python: string, script: string, cellRatio?: number): string[] => [
   '-NoExit',
   '-Command',
-  psCommand([python, script]),
+  psCommand([python, script, '--inline-image', ...(cellRatio ? ['--cell-ratio', cellRatio.toFixed(3)] : [])]),
 ];
 
 /**

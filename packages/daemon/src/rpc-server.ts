@@ -554,7 +554,8 @@ export class ConnectionHandler implements PtySubscriber {
           else if (p['splash']) {
             const s = d.splashFor(session);
             splashed = !p['shell'] && s.enabled && !!s.python && !!s.script;
-            if (splashed) args = [...def.args, ...splashArgs(s.python!, s.script!)];
+            if (splashed)
+              args = [...def.args, ...splashArgs(s.python!, s.script!, p['cellRatio'] as number | undefined)];
           }
           let env: Record<string, string> = {
             ...(o.env?.() ?? {}),

@@ -78,18 +78,70 @@ def read_png_rgba(path):
     return w, h, out
 
 
-def write_png_rgba(path, w, h, rgba):
+def write_png_rgba(path, w, h, rgba, channels=4):
+    """8-bit PNG, RGBA (channels=4) or RGB (channels=3); "up" filter, which suits the engraving."""
     rows = bytearray()
-    stride = w * 4
+    stride = w * channels
+    prev = bytes(stride)
     for y in range(h):
-        rows.append(0)
-        rows += rgba[y * stride:(y + 1) * stride]
+        line = rgba[y * stride:(y + 1) * stride]
+        rows.append(2)
+        rows += bytes((a - b) & 255 for a, b in zip(line, prev))
+        prev = line
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if channels == 4 else 2, 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+
+
+def resize(w, h, rgba, nw, nh):
+    """Area-average RGBA to nw x nh, with premultiplied alpha (no dark fringes at the edges)."""
+    kx, ky = w / nw, h / nh
+    out = bytearray(nw * nh * 4)
+    spans_x = [(int(x * kx), max(int(x * kx) + 1, int((x + 1) * kx + 0.999))) for x in range(nw)]
+    for oy in range(nh):
+        y0, y1 = int(oy * ky), max(int(oy * ky) + 1, int((oy + 1) * ky + 0.999))
+        y1 = min(h, y1)
+        for ox, (x0, x1) in enumerate(spans_x):
+            x1 = min(w, x1)
+            r = g = b = a = 0
+            for yy in range(y0, y1):
+                base = (yy * w + x0) * 4
+                px = rgba[base:base + (x1 - x0) * 4]
+                al = px[3::4]
+                a += sum(al)
+                r += sum(c * t for c, t in zip(px[0::4], al))
+                g += sum(c * t for c, t in zip(px[1::4], al))
+                b += sum(c * t for c, t in zip(px[2::4], al))
+            n = (y1 - y0) * (x1 - x0)
+            o = (oy * nw + ox) * 4
+            if a:
+                out[o:o + 4] = bytes((min(255, round(r / a)), min(255, round(g / a)), min(255, round(b / a)), round(a / n)))
+    return out
+
+
+def on_paper(w, h, rgba, paper):
+    """Composite RGBA on an opaque colour; returns RGB bytes."""
+    out = bytearray(w * h * 3)
+    for i in range(w * h):
+        a = rgba[i * 4 + 3]
+        for c in range(3):
+            out[i * 3 + c] = (rgba[i * 4 + c] * a + paper[c] * (255 - a)) // 255
+    return out
+
+
+def pad_square(w, h, rgba, margin=0.0):
+    """Centre the artwork on a transparent square canvas, with `margin` of the side on each edge."""
+    side = round(max(w, h) / (1 - 2 * margin))
+    out = bytearray(side * side * 4)
+    ox, oy = (side - w) // 2, (side - h) // 2
+    for y in range(h):
+        s = y * w * 4
+        d = ((oy + y) * side + ox) * 4
+        out[d:d + w * 4] = rgba[s:s + w * 4]
+    return side, out
 
 
 def crop(w, h, rgba, pad=PAD):

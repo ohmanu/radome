@@ -1,6 +1,7 @@
 import type { SessionView } from '@radome/protocol';
 import { terminalTheme, type ThemeId } from '@radome/ui';
 import { FitAddon } from '@xterm/addon-fit';
+import { ImageAddon } from '@xterm/addon-image';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef } from 'react';
@@ -71,6 +72,8 @@ export function Terminal({
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
+    // Inline images (sixel and iTerm2's OSC 1337): the splash shows the logo itself with it.
+    term.loadAddon(new ImageAddon({ sixelSupport: true, iipSupport: true, storageLimit: 32 }));
     term.open(el);
 
     let ptyId: string | undefined;
@@ -119,7 +122,7 @@ export function Terminal({
           rows: term.rows,
           sessionId,
           viewId: view.id,
-          ...(wantSplash ? { splash: true } : {}),
+          ...(wantSplash ? { splash: true, ...cellRatio(el, term) } : {}),
         });
         // Unmounted while spawning (React remount): nobody has seen this shell yet.
         if (disposed) {
@@ -185,4 +188,13 @@ export function Terminal({
   }, [visible]);
 
   return <div className={`term-host${visible ? '' : ' hidden'}`} ref={host} />;
+}
+
+/** Height / width of the terminal's cells, measured on screen (the splash sizes its logo with it). */
+function cellRatio(el: HTMLElement, term: XTerm): { cellRatio?: number } {
+  const screen = el.querySelector('.xterm-screen');
+  if (!screen || !term.cols || !term.rows) return {};
+  const r = screen.getBoundingClientRect();
+  const ratio = r.height / term.rows / (r.width / term.cols);
+  return Number.isFinite(ratio) && ratio > 0 && ratio <= 10 ? { cellRatio: ratio } : {};
 }

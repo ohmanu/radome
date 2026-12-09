@@ -22,15 +22,16 @@ El **águila** es el mando: alas abiertas en alto, cabeza girada hacia su objeti
 
 ## 2. Logotipo
 
-Un único original de autor propio, [`radome-logo.png`](../logos/radome-logo.png) (grabado a color sobre fondo transparente), del que salen todas las versiones:
+Dos originales de autor propio, grabados a color sobre fondo transparente: [`radome-logo.png`](../logos/radome-logo.png), con la palabra `RADOME`, y [`logo.png`](../logos/logo.png), el águila sola. De ellos salen todas las versiones:
 
 | Archivo | Uso | Descripción |
 |---|---|---|
 | [`radome-logo.png`](../logos/radome-logo.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una palo seco técnica de rotulación militar (estilo DIN). |
-| [`radome-logo-ink.png`](../logos/radome-logo-ink.png) | Iconos pequeños, rail, favicon | Derivada del original: tinta pura con alfa según la oscuridad, así que la cabeza y la cola toman el color de la superficie. |
-| `splash/radome_logo.bin` | Terminal | Derivada del original: mapa de grises compacto para el splash. |
+| [`logo.png`](../logos/logo.png) | Esquina de la app, favicon, icono de Windows | El águila sin letras. `apps/desktop/public/radome-mark.png` es su recorte a 144 px de alto; el icono (barra de tareas, acceso directo, `icon.ico`) es el águila en un cuadrado transparente. Muestra en todos los tamaños: [icono-escritorio.html](../design/icono-escritorio.html). |
+| [`radome-logo-ink.png`](../logos/radome-logo-ink.png) | Splash estático de la app | Derivada del original: tinta pura con alfa según la oscuridad, así que la cabeza y la cola toman el color de la superficie. |
+| `splash/radome_logo.bin`, `splash/radome_logo_term.png` | Terminal | Derivadas del original, sobre el papel del splash: mapa de color compacto e imagen de 880 px. |
 
-- **Generación**: `py splash/make_logos.py` recorta el original y genera la versión de tinta; `py splash/make_terminal_logo.py`, el mapa de la terminal; `py splash/embed_proposal_logos.py` los incrusta en la propuesta.
+- **Generación**: `py splash/make_logos.py` recorta el original y genera la versión de tinta; `py splash/make_terminal_logo.py`, los logos de la terminal; `py splash/make_app_icons.py` y luego `pnpm --filter @radome/desktop tauri icon src-tauri/icons/icon-source.png`, la marca de la app y los iconos de Windows; `py splash/embed_proposal_logos.py` los incrusta en la propuesta.
 - **Formato**: PNG de 1254×1148. Para la app conviene una versión vectorial (SVG) trazada a partir del original.
 - **Tipografía del logotipo**: `RADOME` forma parte del dibujo (palo seco técnica de inspiración militar). La interfaz sigue en IBM Plex Mono.
 - **Área de respeto**: la altura de la "R" alrededor de todo el conjunto. Tamaño mínimo: 96 px de ancho con la versión a color; por debajo, la versión de tinta, y por debajo de 32 px solo la palabra `RADOME`.
@@ -119,9 +120,10 @@ Principios: nada se desliza ni se funde; lo nuevo se "imprime" en su sitio. Resp
 
 Programa: [`splash/radome_splash.py`](../../splash/radome_splash.py) (Python 3.9+, solo librería estándar). Dura unos 3 s y cualquier tecla la salta.
 
-El logotipo ([`radome-logo.png`](../logos/radome-logo.png)) se compone sobre papel y se convierte una vez a `splash/radome_logo.bin` (grises 640×584, 165 KB, `py splash/make_terminal_logo.py`). Al arrancar se reescala al tamaño de la terminal con promedio de área y realce de bordes, y se imprime con la mayor resolución disponible:
+El logotipo ([`radome-logo.png`](../logos/radome-logo.png)) se compone sobre papel y se convierte una vez (`py splash/make_terminal_logo.py`) a `splash/radome_logo.bin` (color, 480×438, 264 KB) y a `splash/radome_logo_term.png` (880×804). Al arrancar se reescala al tamaño de la terminal con promedio de área y realce de bordes, teniendo en cuenta la proporción de las celdas, y se imprime con la mayor resolución disponible:
 
-- **Medios bloques** (por defecto con color): `▀` con dos grises truecolor por celda, un píxel cuadrado por media celda. Conserva el tono; a partir de unas 60 filas se distinguen las plumas y el ojo.
+- **Imagen** (`--inline-image`, en las terminales de RADOME): las bandas se imprimen en medios bloques y, al asentarse, el logotipo pasa a ser la imagen real, a la resolución de la pantalla (protocolo de imágenes de iTerm2, OSC 1337, con el addon de imágenes de xterm.js). La ventana mide sus celdas y se lo pasa con `--cell-ratio`, para que la imagen no se deforme. Pasa por ConPTY: el splash espera a que cada paso esté en pantalla y muestra el cursor un instante para que ConPTY lo coloque.
+- **Medios bloques** (por defecto con color): `▀` con dos colores truecolor por celda, los del original sobre papel. A partir de unas 60 filas se distinguen las plumas y el ojo.
 - **Braille** (`--braille`, y siempre sin color): 2×4 puntos por celda con tramado ordenado; el trazo más fino.
 - **ASCII** (`--ascii`): rampa de densidad de diez niveles.
 - Sin color (`--no-color` o `NO_COLOR`): braille en los colores propios de la terminal; los destellos y la etiqueta usan vídeo inverso.

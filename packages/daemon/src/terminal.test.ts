@@ -7,7 +7,8 @@ import { findPython, psCommand, splashArgs, splashScript, withPath, writeRadShim
 describe('terminal helpers', () => {
   it('quotes commands for PowerShell', () => {
     expect(psCommand(['git', 'log', "it's"])).toBe("& 'git' 'log' 'it''s'");
-    expect(splashArgs('py', 's.py')).toEqual(['-NoExit', '-Command', "& 'py' 's.py'"]);
+    expect(splashArgs('py', 's.py')).toEqual(['-NoExit', '-Command', "& 'py' 's.py' '--inline-image'"]);
+    expect(splashArgs('py', 's.py', 2.5)[2]).toBe("& 'py' 's.py' '--inline-image' '--cell-ratio' '2.500'");
   });
 
   it('prepends to PATH whatever its case', () => {
