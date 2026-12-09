@@ -77,8 +77,9 @@ code {
   width: auto;
 }
 .rail-head b {
-  font-size: 12px;
-  letter-spacing: 0.24em;
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: 0.2em;
 }
 .sessions {
   list-style: none;
