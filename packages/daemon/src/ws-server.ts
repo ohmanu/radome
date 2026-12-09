@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
+import type { EventStore } from './event-store.ts';
 import { Daemon, type PtyFactory } from './rpc-server.ts';
 import { defaultShell } from './shell.ts';
 
@@ -18,6 +19,10 @@ export interface ServerOptions {
   version: string;
   ptyFactory: PtyFactory;
   token?: string;
+  home: string;
+  store: EventStore;
+  kitDir?: string;
+  onShutdown?: () => void;
 }
 
 export interface RunningServer {
@@ -32,6 +37,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const daemon = new Daemon({
     token,
     version: o.version,
+    home: o.home,
+    store: o.store,
+    ...(o.kitDir ? { kitDir: o.kitDir } : {}),
+    ...(o.onShutdown ? { onShutdown: o.onShutdown } : {}),
     ptyFactory: o.ptyFactory,
     shell: () => defaultShell(process.env, existsSync),
     cwd: () => process.cwd(),

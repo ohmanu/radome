@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import type { Session } from '@radome/protocol';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
 import { Terminal, type PtyInfo } from './Terminal.tsx';
 
@@ -60,6 +61,17 @@ export function App() {
   }, []);
 
   const onInfo = useCallback((i: PtyInfo) => setPty(i), []);
+  const client = link.state === 'ready' ? link.client : undefined;
+  const { sessions, active, error, create, focus, close } = useSessions(client);
+  const [naming, setNaming] = useState(false);
+  const current = sessions.find((s) => s.id === active);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const name = String(new FormData(e.currentTarget).get('name') ?? '').trim();
+    setNaming(false);
+    void create(name || undefined);
+  };
 
   return (
     <div className="shell">
@@ -69,18 +81,47 @@ export function App() {
           <b>RADOME</b>
         </div>
         <ul className="sessions" aria-label="Sesiones">
-          <li>
-            <button className="on" type="button">
-              <span className="nm">main</span>
-              <span className="st">SIN TAREA · F0</span>
-              <span className="ct">1</span>
-            </button>
-          </li>
+          {sessions.map((x) => (
+            <li key={x.id}>
+              <button
+                className={x.id === active ? 'on' : ''}
+                type="button"
+                onClick={() => focus(x.id)}
+                title={x.cwd}
+              >
+                <span className="nm">{x.name}</span>
+                <span className="st">SIN TAREA · {x.id}</span>
+              </button>
+              <button
+                className="x"
+                type="button"
+                aria-label={`Cerrar la sesión ${x.name}`}
+                title="Cerrar la sesión (termina su terminal)"
+                onClick={() => close(x.id)}
+              >
+                ✕
+              </button>
+            </li>
+          ))}
         </ul>
+        {error && <p className="rail-err">{error}</p>}
         <div className="rail-foot">
-          <button className="btn" type="button" disabled title="Llega en F1: rad session new">
-            ＋ Nueva sesión
-          </button>
+          {naming ? (
+            <form onSubmit={submit}>
+              <input
+                name="name"
+                autoFocus
+                maxLength={64}
+                placeholder="Nombre (Intro)"
+                onBlur={() => setNaming(false)}
+                onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
+              />
+            </form>
+          ) : (
+            <button className="btn" type="button" disabled={!client} onClick={() => setNaming(true)}>
+              ＋ Nueva sesión
+            </button>
+          )}
         </div>
       </aside>
       <main className="main">
@@ -112,7 +153,10 @@ export function App() {
           </div>
         </nav>
         <section className="view">
-          {link.state === 'ready' && <Terminal client={link.client} sessionId="main" onInfo={onInfo} />}
+          {link.state === 'ready' && current && (
+            <Terminal key={current.id} client={link.client} sessionId={current.id} onInfo={onInfo} />
+          )}
+          {link.state === 'ready' && !current && <div className="notice">Sin sesiones abiertas.</div>}
           {link.state === 'connecting' && <div className="notice">Conectando con radomed…</div>}
           {link.state === 'down' && (
             <div className="notice">
@@ -120,8 +164,8 @@ export function App() {
                 <i className="mk fail" /> <b>radomed no responde.</b> {link.reason}
               </p>
               <p className="mut">
-                Arráncalo con <code>pnpm dev</code> (o <code>node packages/daemon/src/main.ts</code>) y vuelve
-                a intentarlo.
+                Arráncalo con <code>rad daemon start</code> (cualquier comando <code>rad</code> lo arranca) y
+                vuelve a intentarlo.
               </p>
               <button className="btn pri" type="button" onClick={connect}>
                 Reintentar
@@ -132,7 +176,8 @@ export function App() {
         <footer className="status">
           <b>{clock}</b>
           <span>MESH {link.state === 'ready' ? '1/1' : '0/1'}</span>
-          <span>KIT F0</span>
+          <span>SES {current ? current.name.toUpperCase() : '—'}</span>
+          <span>KIT F1</span>
           {pty && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}
@@ -145,4 +190,60 @@ export function App() {
       {flash && <div className="refresh" style={{ background: String(flash) }} />}
     </div>
   );
+}
+
+/**
+ * Sessions are the daemon's: the rail mirrors `session.list` and follows `rad.event`, so
+ * `rad session new|switch|close` in any terminal shows up here at once.
+ */
+function useSessions(client: DaemonClient | undefined) {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [active, setActive] = useState<string | undefined>();
+  const [error, setError] = useState<string | undefined>();
+
+  const load = useCallback(async () => {
+    if (!client) return;
+    let r = await client.call('session.list', {});
+    if (!r.sessions.length) {
+      await client.call('session.create', {});
+      r = await client.call('session.list', {});
+    }
+    setSessions(r.sessions);
+    setActive((prev) => {
+      const ids = new Set(r.sessions.map((s) => s.id));
+      if (r.focused && ids.has(r.focused)) return r.focused;
+      return prev && ids.has(prev) ? prev : r.sessions[0]?.id;
+    });
+  }, [client]);
+
+  useEffect(() => {
+    if (!client) return;
+    const fail = (e: Error) => setError(e.message);
+    load().catch(fail);
+    return client.on('rad.event', (e) => {
+      if (e.type.startsWith('session.')) load().catch(fail);
+    });
+  }, [client, load]);
+
+  const guard = (p: Promise<unknown>) => {
+    setError(undefined);
+    p.catch((e: Error) => setError(e.message));
+  };
+  return {
+    sessions,
+    active,
+    error,
+    create: (name?: string) =>
+      guard(
+        (async () => {
+          const s = await client!.call('session.create', name ? { name } : {});
+          await client!.call('session.focus', { id: s.id });
+        })(),
+      ),
+    focus: (id: string) => {
+      setActive(id);
+      guard(client!.call('session.focus', { id }));
+    },
+    close: (id: string) => guard(client!.call('session.close', { id })),
+  };
 }

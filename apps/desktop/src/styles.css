@@ -118,9 +118,51 @@ code {
   display: grid;
   place-items: center;
 }
+.sessions li {
+  position: relative;
+}
+.sessions .x {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  color: var(--graphite);
+  opacity: 0;
+}
+.sessions li:hover .x,
+.sessions .x:focus-visible {
+  opacity: 1;
+}
+.sessions .x:hover {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+.rail-err {
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--signal);
+}
 .rail-foot {
   border-top: 1px solid var(--rule);
   padding: 10px 12px;
+}
+.rail-foot input {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--navy);
+  background: var(--paper);
+  color: var(--ink);
+  outline: none;
 }
 
 .btn {

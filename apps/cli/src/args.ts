@@ -1,0 +1,91 @@
+/**
+ * `rad <resource> [<action>] [<args>] [--flags]` (ADR-0006).
+ * Single-dash words are normalised for muscle memory: `rad -agents -graphic` → `rad agents --graphic`.
+ */
+export interface Parsed {
+  resource: string | undefined;
+  action: string | undefined;
+  args: string[];
+  flags: Record<string, string | true>;
+}
+
+const SHORT: Record<string, string> = {
+  a: 'all',
+  c: 'cute',
+  f: 'force',
+  g: 'graphic',
+  h: 'help',
+  j: 'json',
+  v: 'version',
+};
+
+/** Flags that take a value (`--stack a,b` or `--stack=a,b`). */
+const VALUED = new Set(['stack', 'engine', 'project', 'cwd', 'name', 'size']);
+
+/** Resources whose second word is an action, not an argument. */
+export const ACTIONS: Record<string, string[]> = {
+  session: ['new', 'list', 'switch', 'close', 'rename'],
+  config: ['show', 'get', 'set', 'validate', 'path'],
+  daemon: ['start', 'stop', 'status', 'restart'],
+};
+
+export class UsageError extends Error {}
+
+export function parseArgs(argv: string[]): Parsed {
+  const out: Parsed = { resource: undefined, action: undefined, args: [], flags: {} };
+  const words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === '--') {
+      words.push(...argv.slice(i + 1));
+      break;
+    }
+    let name: string | undefined;
+    let value: string | undefined;
+    if (a.startsWith('--')) {
+      [name, value] = splitEq(a.slice(2));
+    } else if (/^-[a-zA-Z]$/.test(a)) {
+      name = SHORT[a[1]!];
+      if (!name) throw new UsageError(`opción desconocida: ${a}`);
+    } else if (/^-[a-zA-Z][\w-]+(=.*)?$/.test(a)) {
+      // -agents (resource, if none yet) or -graphic (long flag)
+      const [n, v] = splitEq(a.slice(1));
+      const isAction = words.length === 1 && v === undefined && (ACTIONS[words[0]!] ?? []).includes(n);
+      if (isAction || (!words.length && v === undefined && !VALUED.has(n))) {
+        words.push(n);
+        continue;
+      }
+      [name, value] = [n, v];
+    } else {
+      words.push(a);
+      continue;
+    }
+    if (VALUED.has(name) && value === undefined) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('-')) throw new UsageError(`--${name} necesita un valor`);
+      value = next;
+      i++;
+    }
+    out.flags[name] = value ?? true;
+  }
+  out.resource = words.shift();
+  if (out.resource && ACTIONS[out.resource]) out.action = words.shift();
+  out.args = words;
+  return out;
+}
+
+function splitEq(s: string): [string, string | undefined] {
+  const i = s.indexOf('=');
+  return i < 0 ? [s, undefined] : [s.slice(0, i), s.slice(i + 1)];
+}
+
+export const flagStr = (p: Parsed, name: string): string | undefined => {
+  const v = p.flags[name];
+  return typeof v === 'string' ? v : undefined;
+};
+
+export const flagList = (p: Parsed, name: string): string[] | undefined =>
+  flagStr(p, name)
+    ?.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);

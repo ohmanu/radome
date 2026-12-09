@@ -1,0 +1,21 @@
+{
+  "name": "@radome/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "rad: CLI de RADOME. Cliente fino del daemon (JSON-RPC); lo arranca bajo demanda.",
+  "bin": {
+    "rad": "./src/main.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/daemon": "workspace:*",
+    "@radome/protocol": "workspace:*",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

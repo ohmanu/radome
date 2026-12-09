@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { Engine } from './common.ts';
+import { RadEvent } from './events.ts';
+import { RadomeConfig } from './kit.ts';
+import { DoctorCheck, PtyInfo, Session } from './session.ts';
 
 /**
  * JSON-RPC 2.0 over a loopback WebSocket (ADR-0001). Clients authenticate with the
@@ -42,7 +46,19 @@ export const RpcErrorCode = {
   Internal: -32603,
   Unauthorized: -32001,
   NotFound: -32004,
+  Conflict: -32009,
+  FailedPrecondition: -32012,
 } as const;
+
+const Cols = z.number().int().min(2).max(1000);
+const Rows = z.number().int().min(2).max(500);
+const ComposedStacks = z.object({
+  stacks: z.array(z.string()),
+  commands: z.record(z.string(), z.record(z.string(), z.string())),
+  gates: z.array(z.string()),
+  skills: z.array(z.string()),
+  hasUi: z.boolean(),
+});
 
 /** Request methods: params and result schemas. */
 export const Methods = {
@@ -54,26 +70,97 @@ export const Methods = {
     params: z.object({}).optional(),
     result: z.object({ pong: z.literal(true), uptimeMs: z.number() }),
   },
+  'daemon.status': {
+    params: z.object({}).optional(),
+    result: z.object({
+      version: z.string(),
+      pid: z.number().int(),
+      uptimeMs: z.number(),
+      home: z.string(),
+      sessions: z.number().int(),
+      ptys: z.number().int(),
+      clients: z.number().int(),
+    }),
+  },
+  'daemon.shutdown': { params: z.object({}).optional(), result: z.null() },
+
+  'session.create': {
+    /** Without `cwd`, the daemon's working folder (the GUI has no folder of its own). */
+    params: z.object({ cwd: z.string().min(1).optional(), name: z.string().min(1).max(64).optional() }),
+    result: Session,
+  },
+  'session.list': {
+    params: z.object({ all: z.boolean().optional() }).optional(),
+    result: z.object({ sessions: z.array(Session), focused: z.string().nullable() }),
+  },
+  'session.get': { params: z.object({ id: z.string() }), result: Session },
+  'session.rename': {
+    params: z.object({ id: z.string(), name: z.string().min(1).max(64) }),
+    result: Session,
+  },
+  'session.close': { params: z.object({ id: z.string() }), result: Session },
+  'session.focus': { params: z.object({ id: z.string() }), result: Session },
+  'events.list': {
+    params: z
+      .object({
+        since: z.number().int().nonnegative().optional(),
+        limit: z.number().int().positive().max(5000).optional(),
+      })
+      .optional(),
+    result: z.object({ events: z.array(RadEvent) }),
+  },
+
   'pty.spawn': {
     params: z.object({
-      cols: z.number().int().min(2).max(1000),
-      rows: z.number().int().min(2).max(500),
+      cols: Cols,
+      rows: Rows,
       cwd: z.string().optional(),
       shell: z.string().optional(),
       sessionId: z.string().optional(),
     }),
     result: z.object({ id: z.string(), shell: z.string(), pid: z.number().int() }),
   },
-  'pty.write': { params: z.object({ id: z.string(), data: z.string() }), result: z.null() },
-  'pty.resize': {
-    params: z.object({
-      id: z.string(),
-      cols: z.number().int().min(2).max(1000),
-      rows: z.number().int().min(2).max(500),
-    }),
-    result: z.null(),
+  'pty.list': {
+    params: z.object({ sessionId: z.string().optional() }).optional(),
+    result: z.object({ ptys: z.array(PtyInfo) }),
   },
+  /** Subscribe this connection to a live PTY and get its recent output (reattach after a GUI restart). */
+  'pty.attach': {
+    params: z.object({ id: z.string() }),
+    result: z.object({ pty: PtyInfo, scrollback: z.string() }),
+  },
+  'pty.detach': { params: z.object({ id: z.string() }), result: z.null() },
+  'pty.write': { params: z.object({ id: z.string(), data: z.string() }), result: z.null() },
+  'pty.resize': { params: z.object({ id: z.string(), cols: Cols, rows: Rows }), result: z.null() },
   'pty.kill': { params: z.object({ id: z.string() }), result: z.null() },
+
+  'project.init': {
+    params: z.object({
+      dir: z.string().min(1),
+      stack: z.array(z.string()).optional(),
+      engine: Engine.optional(),
+      project: z.string().optional(),
+      force: z.boolean().optional(),
+    }),
+    result: z.object({
+      dir: z.string(),
+      files: z.array(z.string()),
+      stack: z.array(z.string()),
+      detected: z.boolean(),
+    }),
+  },
+  'project.config': {
+    params: z.object({ dir: z.string().min(1) }),
+    result: z.object({ path: z.string(), config: RadomeConfig, composed: ComposedStacks }),
+  },
+  'project.configSet': {
+    params: z.object({ dir: z.string().min(1), key: z.string().min(1), value: z.string() }),
+    result: z.object({ path: z.string(), config: RadomeConfig }),
+  },
+  'doctor.run': {
+    params: z.object({ dir: z.string().optional() }).optional(),
+    result: z.object({ checks: z.array(DoctorCheck) }),
+  },
 } as const;
 export type MethodName = keyof typeof Methods;
 export type MethodParams<M extends MethodName> = z.input<(typeof Methods)[M]['params']>;
@@ -83,6 +170,8 @@ export type MethodResult<M extends MethodName> = z.infer<(typeof Methods)[M]['re
 export const Notifications = {
   'pty.data': z.object({ id: z.string(), data: z.string() }),
   'pty.exit': z.object({ id: z.string(), exitCode: z.number().int(), signal: z.number().int().optional() }),
+  /** Every stored domain event is broadcast to authenticated clients. */
+  'rad.event': RadEvent,
 } as const;
 export type NotificationName = keyof typeof Notifications;
 export type NotificationParams<N extends NotificationName> = z.infer<(typeof Notifications)[N]>;

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SqliteEventStore } from './event-store.ts';
 import { Daemon, type PtyFactory } from './rpc-server.ts';
 import { defaultShell } from './shell.ts';
 
@@ -13,6 +14,8 @@ describe.skipIf(!pty)('node-pty integration', () => {
     const daemon = new Daemon({
       token: 't',
       version: 't',
+      home: '.',
+      store: new SqliteEventStore(':memory:'),
       ptyFactory: factory,
       shell: () => defaultShell(process.env, existsSync),
       cwd: () => process.cwd(),

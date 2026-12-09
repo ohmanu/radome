@@ -72,13 +72,27 @@ export function Terminal({
     let disposed = false;
 
     void (async () => {
-      const r = await client.call('pty.spawn', { cols: term.cols, rows: term.rows, sessionId });
-      if (disposed) {
-        void client.call('pty.kill', { id: r.id });
-        return;
+      // A session's shell lives in the daemon: reattach to it (with its scrollback) or start one.
+      const { ptys } = await client.call('pty.list', { sessionId });
+      const existing = ptys[0];
+      let id: string;
+      if (existing) {
+        const a = await client.call('pty.attach', { id: existing.id });
+        if (disposed) return void client.call('pty.detach', { id: existing.id }).catch(() => undefined);
+        id = a.pty.id;
+        shell = a.pty.shell;
+        term.reset();
+        term.write(a.scrollback);
+        void client.call('pty.resize', { id, cols: term.cols, rows: term.rows });
+      } else {
+        const r = await client.call('pty.spawn', { cols: term.cols, rows: term.rows, sessionId });
+        // Unmounted while spawning (React remount): nobody has seen this shell yet.
+        if (disposed) return void client.call('pty.kill', { id: r.id }).catch(() => undefined);
+        id = r.id;
+        shell = r.shell;
       }
-      ptyId = r.id;
-      shell = r.shell.split(/[\\/]/).pop() ?? r.shell;
+      ptyId = id;
+      shell = shell.split(/[\\/]/).pop() ?? shell;
       onInfo({ shell, cols: term.cols, rows: term.rows });
       off.push(
         client.on('pty.data', (p) => {
@@ -86,7 +100,9 @@ export function Terminal({
         }),
         client.on('pty.exit', (p) => {
           if (p.id !== ptyId) return;
-          term.write(`\r\n\x1b[90m[proceso terminado · código ${p.exitCode}]\x1b[0m\r\n`);
+          term.write(`
+[90m[proceso terminado · código ${p.exitCode}][0m
+`);
           onInfo({ shell, cols: term.cols, rows: term.rows, exited: p.exitCode });
           ptyId = undefined;
         }),
@@ -96,7 +112,10 @@ export function Terminal({
       });
       off.push(() => input.dispose());
       term.focus();
-    })().catch((e: Error) => term.write(`\x1b[31m${e.message}\x1b[0m\r\n`));
+    })().catch((e: Error) =>
+      term.write(`[31m${e.message}[0m
+`),
+    );
 
     const ro = new ResizeObserver(() => {
       fit.fit();
@@ -111,7 +130,8 @@ export function Terminal({
       disposed = true;
       ro.disconnect();
       off.forEach((f) => f());
-      if (ptyId) void client.call('pty.kill', { id: ptyId }).catch(() => undefined);
+      // Leaving the view (or closing the window) detaches; the shell keeps running in radomed.
+      if (ptyId) void client.call('pty.detach', { id: ptyId }).catch(() => undefined);
       term.dispose();
     };
   }, [client, sessionId, onInfo]);

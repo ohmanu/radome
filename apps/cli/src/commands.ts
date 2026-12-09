@@ -1,0 +1,351 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Engine, RpcErrorCode, type DoctorCheck, type Session } from '@radome/protocol';
+import { ACTIONS, UsageError, flagList, flagStr, type Parsed } from './args.ts';
+import {
+  DaemonUnavailable,
+  RpcCallError,
+  connect,
+  readInfo,
+  radomeHome,
+  startDaemon,
+  type RadClient,
+} from './client.ts';
+import { completionScript } from './completion.ts';
+import { HELP, VERSION, mark, table, type Style } from './output.ts';
+
+/**
+ * Exit codes (ADR-0006):
+ * 0 OK · 1 incorrect usage · 2 daemon unavailable · 3 validation or diagnosis failed ·
+ * 4 not found · 5 conflict or invalid state · 10 internal error.
+ */
+export const Exit = {
+  OK: 0,
+  Usage: 1,
+  Daemon: 2,
+  Invalid: 3,
+  NotFound: 4,
+  Conflict: 5,
+  Internal: 10,
+} as const;
+
+export interface Outcome {
+  code: number;
+  data?: unknown;
+  lines: string[];
+}
+
+export interface Env {
+  cwd: string;
+  env: Record<string, string | undefined>;
+  style: Style;
+  /** Injected for tests; defaults to a real connection that starts radomed on demand. */
+  connect?: (autostart: boolean) => Promise<RadClient>;
+}
+
+const ok = (lines: string[], data?: unknown): Outcome => ({ code: Exit.OK, data, lines });
+
+export function exitFor(e: unknown): number {
+  if (e instanceof UsageError) return Exit.Usage;
+  if (e instanceof DaemonUnavailable) return Exit.Daemon;
+  if (e instanceof RpcCallError)
+    switch (e.code) {
+      case RpcErrorCode.InvalidParams:
+        return Exit.Usage;
+      case RpcErrorCode.NotFound:
+        return Exit.NotFound;
+      case RpcErrorCode.Conflict:
+        return Exit.Conflict;
+      case RpcErrorCode.FailedPrecondition:
+        return Exit.Invalid;
+      default:
+        return Exit.Internal;
+    }
+  return Exit.Internal;
+}
+
+export async function run(p: Parsed, env: Env): Promise<Outcome> {
+  if (p.flags['version'] && !p.resource) return ok([`rad ${VERSION}`], { version: VERSION });
+  if (!p.resource || p.resource === 'help' || p.flags['help']) return ok(HELP.split('\n'));
+  const actions = ACTIONS[p.resource];
+  if (actions && p.action && !actions.includes(p.action))
+    throw new UsageError(`acción desconocida: rad ${p.resource} ${p.action} (${actions.join(', ')})`);
+
+  switch (p.resource) {
+    case 'splash':
+      return splash(p, env);
+    case 'completion':
+      return completion(p);
+    case 'daemon':
+      return daemon(p, env);
+  }
+
+  const client = await (env.connect ?? ((a) => connect({ autostart: a })))(true);
+  try {
+    switch (p.resource) {
+      case 'init':
+        return await init(client, p, env);
+      case 'doctor':
+        return await doctor(client, env);
+      case 'session':
+        return await session(client, p, env);
+      case 'status':
+        return await status(client, env);
+      case 'config':
+        return await config(client, p, env);
+      default:
+        throw new UsageError(`comando desconocido: rad ${p.resource} (rad help)`);
+    }
+  } finally {
+    client.close();
+  }
+}
+
+// ---------------------------------------------------------------- init / doctor / status
+
+async function init(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const engine = flagStr(p, 'engine');
+  if (engine !== undefined && !Engine.safeParse(engine).success)
+    throw new UsageError(`motor desconocido: ${engine} (${Engine.options.join(', ')})`);
+  const r = await c.call('project.init', {
+    dir: env.cwd,
+    ...(flagList(p, 'stack') ? { stack: flagList(p, 'stack')! } : {}),
+    ...(engine ? { engine: engine as Engine } : {}),
+    ...(flagStr(p, 'project') ? { project: flagStr(p, 'project')! } : {}),
+    ...(p.flags['force'] ? { force: true } : {}),
+  });
+  return ok(
+    [
+      `${mark('ok', env.style)} .radome/ creado en ${r.dir}`,
+      `  stack: ${r.stack.join(', ')}${r.detected ? ' (detectado)' : ''}`,
+      ...r.files.map((f) => `  + ${f}`),
+    ],
+    r,
+  );
+}
+
+async function doctor(c: RadClient, env: Env): Promise<Outcome> {
+  const { checks } = await c.call('doctor.run', { dir: env.cwd });
+  const failed = checks.some((k: DoctorCheck) => k.required && k.status === 'fail');
+  return {
+    code: failed ? Exit.Invalid : Exit.OK,
+    data: { checks, ok: !failed },
+    lines: [
+      ...table(
+        ['', 'COMPROBACIÓN', 'DETALLE'],
+        checks.map((k: DoctorCheck) => [
+          mark(k.status, env.style),
+          `${k.label}${k.required ? '' : ' (opcional)'}`,
+          k.detail,
+        ]),
+      ),
+      '',
+      failed ? 'FAIL · falta algo imprescindible' : 'OK · RADOME puede funcionar en este equipo',
+    ],
+  };
+}
+
+async function status(c: RadClient, env: Env): Promise<Outcome> {
+  const d = await c.call('daemon.status');
+  const current = env.env['RADOME_SESSION'];
+  const session = current ? await c.call('session.get', { id: current }).catch(() => undefined) : undefined;
+  const project = await c.call('project.config', { dir: env.cwd }).catch(() => undefined);
+  const data = { daemon: d, session: session ?? null, project: project ?? null };
+  return ok(
+    [
+      `RADOMED  ${d.version} · pid ${d.pid} · ${Math.round(d.uptimeMs / 1000)} s · ${d.sessions} sesiones · ${d.ptys} terminales · ${d.clients} clientes`,
+      `SESIÓN   ${session ? `${session.name} (${session.id}) · ${session.cwd}` : 'ninguna (fuera de una terminal de RADOME)'}`,
+      `PROYECTO ${project ? `${project.config.project} · ${project.config.stack.join(', ')} · autonomía ${project.config.autonomy} · motor ${project.config.engines?.default ?? '—'}` : 'sin .radome/ (rad init)'}`,
+      'TAREA    — (llega en F5)',
+    ],
+    data,
+  );
+}
+
+// ---------------------------------------------------------------- sessions
+
+function currentRef(p: Parsed, env: Env, i = 0): string {
+  const ref = p.args[i] ?? env.env['RADOME_SESSION'];
+  if (!ref) throw new UsageError(`indica la sesión: rad session ${p.action} <sesión>`);
+  return ref;
+}
+
+const sessionLine = (s: Session) => `${s.name} (${s.id}) · ${s.cwd}`;
+
+async function session(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  switch (p.action ?? 'list') {
+    case 'new': {
+      const cwd = resolve(env.cwd, flagStr(p, 'cwd') ?? '.');
+      const name = p.args.join(' ') || flagStr(p, 'name');
+      const s = await c.call('session.create', { cwd, ...(name ? { name } : {}) });
+      return ok([`${mark('ok', env.style)} sesión ${sessionLine(s)}`], s);
+    }
+    case 'list': {
+      const { sessions } = await c.call('session.list', { all: Boolean(p.flags['all']) });
+      const current = env.env['RADOME_SESSION'];
+      return ok(
+        sessions.length
+          ? table(
+              ['', 'ID', 'NOMBRE', 'ESTADO', 'CARPETA'],
+              sessions.map((s) => [
+                s.id === current ? '▶' : '',
+                s.id,
+                s.name,
+                s.state === 'open' ? 'ABIERTA' : 'CERRADA',
+                s.cwd,
+              ]),
+            )
+          : ['No hay sesiones abiertas. Crea una con: rad session new [nombre]'],
+        { sessions },
+      );
+    }
+    case 'switch': {
+      const s = await c.call('session.focus', { id: currentRef(p, env) });
+      return ok([`${mark('ok', env.style)} sesión activa: ${sessionLine(s)}`], s);
+    }
+    case 'close': {
+      const s = await c.call('session.close', { id: currentRef(p, env) });
+      return ok([`${mark('ok', env.style)} sesión cerrada: ${s.name} (${s.id})`], s);
+    }
+    case 'rename': {
+      const [ref, name] =
+        p.args.length >= 2 ? [p.args[0]!, p.args.slice(1).join(' ')] : [currentRef(p, env, 1), p.args[0]];
+      if (!name) throw new UsageError('uso: rad session rename [<sesión>] <nombre nuevo>');
+      const s = await c.call('session.rename', { id: ref, name });
+      return ok([`${mark('ok', env.style)} sesión renombrada: ${sessionLine(s)}`], s);
+    }
+  }
+  throw new UsageError('uso: rad session new|list|switch|close|rename');
+}
+
+// ---------------------------------------------------------------- config
+
+export function getPath(obj: unknown, key: string): unknown {
+  return key
+    .split('.')
+    .reduce<unknown>(
+      (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
+      obj,
+    );
+}
+
+async function config(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const action = p.action ?? 'show';
+  if (action === 'set') {
+    const [key, ...rest] = p.args;
+    if (!key || !rest.length) throw new UsageError('uso: rad config set <clave> <valor>');
+    const r = await c.call('project.configSet', { dir: env.cwd, key, value: rest.join(' ') });
+    return ok([`${mark('ok', env.style)} ${key} = ${JSON.stringify(getPath(r.config, key))} · ${r.path}`], r);
+  }
+  const r = await c.call('project.config', { dir: env.cwd });
+  switch (action) {
+    case 'path':
+      return ok([r.path], { path: r.path });
+    case 'validate':
+      return ok([`${mark('ok', env.style)} ${r.path} es válido · stack ${r.composed.stacks.join(', ')}`], {
+        valid: true,
+        path: r.path,
+      });
+    case 'get': {
+      const key = p.args[0];
+      if (!key) throw new UsageError('uso: rad config get <clave>');
+      const v = getPath(r.config, key);
+      if (v === undefined)
+        return { code: Exit.NotFound, data: { key, value: null }, lines: [`${key}: sin valor`] };
+      return ok([typeof v === 'string' ? v : JSON.stringify(v)], { key, value: v });
+    }
+    default: {
+      const cfg = r.config;
+      const commands = Object.entries(r.composed.commands).flatMap(([stack, cmds]) =>
+        Object.entries(cmds).map(([k, v]) => `    ${stack}.${k}: ${v}`),
+      );
+      return ok(
+        [
+          `PROYECTO  ${cfg.project}  ·  ${r.path}`,
+          `STACK     ${cfg.stack.join(', ')}${r.composed.hasUi ? '  (con interfaz)' : ''}`,
+          `MOTOR     ${cfg.engines?.default ?? '—'}`,
+          `AUTONOMÍA ${cfg.autonomy}`,
+          `GATES     ${r.composed.gates.join(', ') || '—'}`,
+          `SKILLS    ${r.composed.skills.join(', ') || '—'}`,
+          'COMANDOS',
+          ...commands,
+        ],
+        r,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------- daemon / splash / completion
+
+async function daemon(p: Parsed, env: Env): Promise<Outcome> {
+  const home = radomeHome(env.env);
+  const action = p.action ?? 'status';
+  const connectExisting = () => (env.connect ?? ((a) => connect({ autostart: a, home })))(false);
+  if (action === 'start') {
+    try {
+      const c = await connectExisting();
+      c.close();
+      return ok([`radomed ya está en marcha (pid ${readInfo(home)?.pid ?? '?'})`]);
+    } catch (e) {
+      if (!(e instanceof DaemonUnavailable)) throw e;
+    }
+    const info = await startDaemon(home);
+    return ok(
+      [`${mark('ok', env.style)} radomed ${info.version} · pid ${info.pid} · puerto ${info.port}`],
+      info,
+    );
+  }
+  let c: RadClient;
+  try {
+    c = await connectExisting();
+  } catch (e) {
+    if (e instanceof DaemonUnavailable && action === 'stop') return ok(['radomed no estaba en marcha']);
+    throw e;
+  }
+  try {
+    if (action === 'stop' || action === 'restart') {
+      await c.call('daemon.shutdown');
+      if (action === 'stop') return ok([`${mark('ok', env.style)} radomed detenido`]);
+      await new Promise((r) => setTimeout(r, 400));
+      const info = await startDaemon(home);
+      return ok([`${mark('ok', env.style)} radomed reiniciado · pid ${info.pid}`], info);
+    }
+    const s = await c.call('daemon.status');
+    return ok(
+      [`radomed ${s.version} · pid ${s.pid} · ${s.sessions} sesiones · ${s.ptys} terminales · ${s.home}`],
+      s,
+    );
+  } finally {
+    c.close();
+  }
+}
+
+export function splashScript(env: Record<string, string | undefined>): string {
+  return env['RADOME_SPLASH'] ?? fileURLToPath(new URL('../../../splash/radome_splash.py', import.meta.url));
+}
+
+function splash(p: Parsed, env: Env): Outcome {
+  const script = splashScript(env.env);
+  if (!existsSync(script)) return { code: Exit.NotFound, lines: [`no se encuentra el splash en ${script}`] };
+  const passthrough = Object.entries(p.flags)
+    .filter(([k]) => ['static', 'fast', 'braille', 'ascii', 'no-color', 'size'].includes(k))
+    .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, v]));
+  for (const py of ['python', 'py']) {
+    const r = spawnSync(py, [script, ...passthrough], { stdio: 'inherit', windowsHide: false });
+    if (!r.error) return { code: r.status ?? 0, lines: [] };
+  }
+  return {
+    code: Exit.NotFound,
+    lines: ['no se encuentra Python (python o py) para la animación de arranque'],
+  };
+}
+
+function completion(p: Parsed): Outcome {
+  const shell = p.action ?? p.args[0] ?? 'powershell';
+  if (shell !== 'powershell' && shell !== 'pwsh')
+    throw new UsageError('RADOME es solo para Windows: rad completion powershell');
+  return ok(completionScript().split('\n'));
+}

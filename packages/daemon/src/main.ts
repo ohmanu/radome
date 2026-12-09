@@ -4,11 +4,13 @@
  * If a live daemon already owns the info file, exits without starting a second one.
  */
 import { spawn as ptySpawn } from 'node-pty';
-import { isAlive, readInfo, removeInfo, writeInfo } from './info.ts';
+import { join } from 'node:path';
+import { SqliteEventStore } from './event-store.ts';
+import { isAlive, radomeHome, readInfo, removeInfo, writeInfo } from './info.ts';
 import type { PtyFactory } from './rpc-server.ts';
 import { startServer } from './ws-server.ts';
 
-const VERSION = '0.0.0';
+const VERSION = '0.1.0';
 const existing = readInfo();
 if (existing && existing.pid !== process.pid && isAlive(existing.pid)) {
   console.log(`radomed ya está en marcha (pid ${existing.pid}, puerto ${existing.port})`);
@@ -25,13 +27,14 @@ const ptyFactory: PtyFactory = (o) =>
     useConpty: true,
   });
 
+const home = radomeHome();
+const store = new SqliteEventStore(join(home, 'radome.db'));
+const base = { version: VERSION, ptyFactory, home, store, onShutdown: () => void stop() };
 const preferred = Number(process.env['RADOME_DAEMON_PORT'] ?? 47321);
-const server = await startServer({ port: preferred, version: VERSION, ptyFactory }).catch(
-  (e: NodeJS.ErrnoException) => {
-    if (e.code !== 'EADDRINUSE') throw e;
-    return startServer({ port: 0, version: VERSION, ptyFactory });
-  },
-);
+const server = await startServer({ ...base, port: preferred }).catch((e: NodeJS.ErrnoException) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  return startServer({ ...base, port: 0 });
+});
 writeInfo({
   port: server.port,
   token: server.token,
@@ -42,13 +45,13 @@ writeInfo({
 console.log(`radomed ${VERSION} · ws://127.0.0.1:${server.port} · pid ${process.pid}`);
 
 let stopping = false;
-const stop = async () => {
+async function stop() {
   if (stopping) return;
   stopping = true;
   removeInfo(process.pid);
   await server.close();
   process.exit(0);
-};
+}
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 process.on('exit', () => removeInfo(process.pid));

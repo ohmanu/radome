@@ -1,19 +1,27 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Daemon, type PtyProcess, type SpawnOptions } from './rpc-server.ts';
+import { SqliteEventStore } from './event-store.ts';
+import type { PtyProcess, SpawnOptions } from './pty-hub.ts';
+import { Daemon, type DaemonOptions } from './rpc-server.ts';
 
 class FakePty implements PtyProcess {
-  static last: FakePty | undefined;
+  static all: FakePty[] = [];
+  static get last(): FakePty {
+    return FakePty.all.at(-1)!;
+  }
   readonly pid = 4242;
   written: string[] = [];
   size: [number, number];
   killed = false;
+  readonly opts: SpawnOptions;
   private dataCb: ((d: string) => void) | undefined;
   private exitCb: ((e: { exitCode: number; signal?: number }) => void) | undefined;
-  readonly opts: SpawnOptions;
   constructor(opts: SpawnOptions) {
     this.opts = opts;
     this.size = [opts.cols, opts.rows];
-    FakePty.last = this;
+    FakePty.all.push(this);
   }
   onData(cb: (d: string) => void) {
     this.dataCb = cb;
@@ -40,192 +48,330 @@ class FakePty implements PtyProcess {
   }
 }
 
-function setup(over: Partial<ConstructorParameters<typeof Daemon>[0]> = {}) {
-  const daemon = new Daemon({
+type Msg = Record<string, unknown> & {
+  result?: Record<string, unknown> & { sessions?: { id: string }[] };
+  error?: { code: number; message: string };
+};
+
+const dirs: string[] = [];
+const tmp = () => {
+  const d = mkdtempSync(join(tmpdir(), 'radome-d-'));
+  dirs.push(d);
+  return d;
+};
+
+function makeDaemon(over: Partial<DaemonOptions> = {}, store = new SqliteEventStore(':memory:')) {
+  return new Daemon({
     token: 'secret',
     version: '9.9.9',
+    home: 'H:/home',
+    store,
     ptyFactory: (o) => new FakePty(o),
     shell: () => ({ shell: 'fake-sh', args: ['-l'] }),
     cwd: () => '/repo',
     env: () => ({ PATH: '/bin' }),
+    doctor: async () => [{ id: 'node', label: 'Node.js', status: 'ok', detail: 'v26', required: true }],
     now: (() => {
       let t = 1000;
       return () => (t += 500);
     })(),
     ...over,
   });
-  const sent: Record<string, unknown>[] = [];
+}
+
+function client(daemon: Daemon) {
+  const sent: Msg[] = [];
   const closed: [number, string][] = [];
   const h = daemon.connect({
-    send: (t) => sent.push(JSON.parse(t) as Record<string, unknown>),
+    send: (t) => sent.push(JSON.parse(t) as Msg),
     close: (c, r) => closed.push([c, r]),
   });
   let id = 0;
-  const call = async (method: string, params?: unknown) => {
+  const call = async (method: string, params?: unknown): Promise<Msg> => {
     id += 1;
     await h.onMessage(
       JSON.stringify({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) }),
     );
-    return sent.find((m) => m['id'] === id) as {
-      result?: Record<string, unknown>;
-      error?: { code: number; message: string };
-    };
+    return sent.find((m) => m['id'] === id)!;
   };
-  return { daemon, h, sent, closed, call };
+  const notes = (method: string) => sent.filter((m) => m['method'] === method).map((m) => m['params']);
+  return { h, sent, closed, call, notes };
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+async function authed(daemon = makeDaemon()) {
+  const c = client(daemon);
+  await c.call('daemon.hello', { token: 'secret', client: 'test' });
+  return { daemon, ...c };
+}
 
-describe('authentication', () => {
-  it('rejects calls before daemon.hello and closes the connection', async () => {
-    const { call, closed } = setup();
-    const r = await call('daemon.ping');
-    expect(r.error).toMatchObject({ code: -32001, message: 'call daemon.hello first' });
-    expect(closed).toEqual([[4401, 'unauthorized']]);
-  });
-
-  it('rejects a bad token', async () => {
-    const { call, closed } = setup();
-    expect((await call('daemon.hello', { token: 'nope', client: 'test' })).error?.message).toBe('bad token');
-    expect(closed).toHaveLength(1);
-  });
-
-  it('accepts the right token and answers ping', async () => {
-    const { call, daemon } = setup();
-    expect((await call('daemon.hello', { token: 'secret', client: 'test' })).result).toMatchObject({
-      version: '9.9.9',
-    });
-    expect((await call('daemon.ping')).result).toMatchObject({ pong: true });
-    expect(daemon.uptime()).toBeGreaterThan(0);
-  });
+beforeEach(() => {
+  vi.useFakeTimers();
+  FakePty.all = [];
+});
+afterEach(() => {
+  vi.useRealTimers();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-describe('JSON-RPC errors', () => {
+describe('authentication and JSON-RPC', () => {
+  it('rejects calls before daemon.hello and bad tokens, closing the connection', async () => {
+    const { call, closed } = client(makeDaemon());
+    expect((await call('daemon.ping')).error).toMatchObject({
+      code: -32001,
+      message: 'call daemon.hello first',
+    });
+    expect(closed).toEqual([[4401, 'unauthorized']]);
+    const b = client(makeDaemon());
+    expect((await b.call('daemon.hello', { token: 'nope', client: 't' })).error?.message).toBe('bad token');
+  });
+
+  it('answers hello, ping and status', async () => {
+    const { call } = await authed();
+    expect((await call('daemon.ping')).result).toMatchObject({ pong: true });
+    expect((await call('daemon.status')).result).toMatchObject({
+      version: '9.9.9',
+      home: 'H:/home',
+      sessions: 0,
+      ptys: 0,
+      clients: 1,
+    });
+  });
+
   it('reports parse errors, invalid requests, unknown methods and invalid params', async () => {
-    const { h, sent, call } = setup();
+    const { h, sent, call } = client(makeDaemon());
     await h.onMessage('{not json');
     expect(sent.at(-1)).toMatchObject({ id: null, error: { code: -32700 } });
     await h.onMessage(JSON.stringify({ jsonrpc: '1.0', id: 7, method: 'x' }));
     expect(sent.at(-1)).toMatchObject({ id: 7, error: { code: -32600 } });
-    await h.onMessage(JSON.stringify([1, 2]));
+    await h.onMessage(JSON.stringify([1]));
     expect(sent.at(-1)).toMatchObject({ id: null, error: { code: -32600 } });
     expect((await call('daemon.selfdestruct')).error?.code).toBe(-32601);
     expect((await call('daemon.hello', { token: 1 })).error?.code).toBe(-32602);
   });
 });
 
-describe('PTY lifecycle', () => {
-  async function authed() {
-    const s = setup();
-    await s.call('daemon.hello', { token: 'secret', client: 'test' });
-    return s;
-  }
+describe('sessions', () => {
+  it('creates, lists, renames, focuses and closes, broadcasting events to every client', async () => {
+    const daemon = makeDaemon();
+    const a = await authed(daemon);
+    const b = await authed(daemon);
+    const cwd = tmp();
+    const s = (await a.call('session.create', { cwd, name: 'Main' })).result!;
+    expect(s).toMatchObject({ id: 'main', name: 'Main', cwd, state: 'open' });
+    expect((await a.call('session.create', { cwd })).result).toMatchObject({
+      id: expect.stringMatching(/^radome-d-/),
+    });
+    expect((await a.call('session.rename', { id: 'main', name: 'API' })).result).toMatchObject({
+      name: 'API',
+    });
+    expect((await a.call('session.focus', { id: 'api' })).result).toMatchObject({ id: 'main' });
+    expect((await a.call('session.get', { id: 'main' })).result).toMatchObject({ name: 'API' });
+    expect((await a.call('session.close', { id: 'main' })).result).toMatchObject({ state: 'closed' });
+    expect((await a.call('session.list')).result!.sessions!.map((x) => x.id)).toHaveLength(1);
+    expect((await a.call('session.list', { all: true })).result!.sessions).toHaveLength(2);
+    expect(b.notes('rad.event').map((e) => (e as { type: string }).type)).toEqual([
+      'session.created',
+      'session.created',
+      'session.renamed',
+      'session.focused',
+      'session.closed',
+    ]);
+    const events = (await a.call('events.list', { since: 3 })).result!['events'] as { seq: number }[];
+    expect(events.map((e) => e.seq)).toEqual([4, 5]);
+  });
 
-  it('spawns with the default shell, session env and terminal env', async () => {
+  it('maps domain errors to RPC codes', async () => {
     const { call } = await authed();
-    const r = await call('pty.spawn', { cols: 100, rows: 30, sessionId: 'feat-123' });
-    expect(r.result).toEqual({ id: 'pty-1', shell: 'fake-sh', pid: 4242 });
-    const o = FakePty.last!.opts;
-    expect(o).toMatchObject({ shell: 'fake-sh', args: ['-l'], cols: 100, rows: 30, cwd: '/repo' });
-    expect(o.env).toMatchObject({
+    const cwd = tmp();
+    await call('session.create', { cwd, name: 'web' });
+    expect((await call('session.create', { cwd, name: 'WEB' })).error?.code).toBe(-32009);
+    expect((await call('session.get', { id: 'nope' })).error?.code).toBe(-32004);
+    expect((await call('session.rename', { id: 'web', name: '   ' })).error?.code).toBe(-32602);
+    await call('session.close', { id: 'web' });
+    expect((await call('session.focus', { id: 'web' })).error?.code).toBe(-32012);
+    expect((await call('session.create', { cwd: join(cwd, 'missing') })).error).toMatchObject({
+      code: -32012,
+    });
+  });
+
+  it('persists across daemon restarts through the event store', async () => {
+    const db = join(tmp(), 'radome.db');
+    const first = await authed(makeDaemon({}, new SqliteEventStore(db)));
+    const cwd = tmp();
+    await first.call('session.create', { cwd, name: 'uno' });
+    await first.call('session.create', { cwd, name: 'dos' });
+    await first.call('session.close', { id: 'dos' });
+    first.daemon.shutdown();
+    const second = await authed(makeDaemon({}, new SqliteEventStore(db)));
+    const list = (await second.call('session.list', { all: true })).result!.sessions!;
+    expect(list.map((s) => `${s.id}:${(s as unknown as { state: string }).state}`)).toEqual([
+      'uno:open',
+      'dos:closed',
+    ]);
+    expect((await second.call('session.create', { cwd, name: 'dos' })).result).toMatchObject({ id: 'dos-2' });
+    second.daemon.shutdown();
+  });
+});
+
+describe('PTYs', () => {
+  it('spawns in the session folder with session and terminal env', async () => {
+    const { call } = await authed();
+    const cwd = tmp();
+    await call('session.create', { cwd, name: 'feat' });
+    expect((await call('pty.spawn', { cols: 100, rows: 30, sessionId: 'feat' })).result).toEqual({
+      id: 'pty-1',
+      shell: 'fake-sh',
+      pid: 4242,
+    });
+    expect(FakePty.last.opts).toMatchObject({ shell: 'fake-sh', args: ['-l'], cols: 100, rows: 30, cwd });
+    expect(FakePty.last.opts.env).toMatchObject({
       PATH: '/bin',
       RADOME: '1',
-      RADOME_SESSION: 'feat-123',
+      RADOME_SESSION: 'feat',
       TERM: 'xterm-256color',
-      COLORTERM: 'truecolor',
     });
+    expect((await call('pty.list', { sessionId: 'feat' })).result!['ptys']).toHaveLength(1);
+    expect((await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'nope' })).error?.code).toBe(-32004);
   });
 
-  it('honours an explicit shell and cwd without default args', async () => {
+  it('honours an explicit shell and cwd; unknown ids are NotFound', async () => {
     const { call } = await authed();
     await call('pty.spawn', { cols: 80, rows: 24, shell: 'cmd.exe', cwd: 'C:/x' });
-    expect(FakePty.last!.opts).toMatchObject({ shell: 'cmd.exe', args: [], cwd: 'C:/x' });
-    expect(FakePty.last!.opts.env['RADOME_SESSION']).toBeUndefined();
+    expect(FakePty.last.opts).toMatchObject({ shell: 'cmd.exe', args: [], cwd: 'C:/x' });
+    expect(FakePty.last.opts.env['RADOME_SESSION']).toBeUndefined();
+    await call('pty.write', { id: 'pty-1', data: 'ls\r' });
+    await call('pty.resize', { id: 'pty-1', cols: 120, rows: 40 });
+    expect(FakePty.last.written).toEqual(['ls\r']);
+    expect(FakePty.last.size).toEqual([120, 40]);
+    expect((await call('pty.list')).result!['ptys']).toMatchObject([{ cols: 120, rows: 40 }]);
+    await call('pty.kill', { id: 'pty-1' });
+    expect(FakePty.last.killed).toBe(true);
+    expect((await call('pty.write', { id: 'pty-1', data: 'x' })).error).toMatchObject({ code: -32004 });
   });
 
-  it('writes, resizes and kills; unknown ids are NotFound', async () => {
-    const { call } = await authed();
-    const { result } = await call('pty.spawn', { cols: 80, rows: 24 });
-    const id = result!['id'] as string;
-    const p = FakePty.last!;
-    await call('pty.write', { id, data: 'ls\r' });
-    await call('pty.resize', { id, cols: 120, rows: 40 });
-    expect(p.written).toEqual(['ls\r']);
-    expect(p.size).toEqual([120, 40]);
-    expect((await call('pty.kill', { id })).result).toBeNull();
-    expect(p.killed).toBe(true);
-    expect((await call('pty.write', { id, data: 'x' })).error).toMatchObject({
-      code: -32004,
-      message: `no pty ${id}`,
-    });
-  });
-
-  it('coalesces output and flushes on exit', async () => {
-    const { call, sent } = await authed();
-    await call('pty.spawn', { cols: 80, rows: 24 });
-    const p = FakePty.last!;
+  it('coalesces output, keeps scrollback and survives the client: another client reattaches', async () => {
+    const daemon = makeDaemon();
+    const gui = await authed(daemon);
+    await gui.call('pty.spawn', { cols: 80, rows: 24 });
+    const p = FakePty.last;
     p.emit('hel');
     p.emit('lo');
-    expect(sent.filter((m) => m['method'] === 'pty.data')).toHaveLength(0);
+    expect(gui.notes('pty.data')).toHaveLength(0);
     vi.advanceTimersByTime(10);
-    expect(sent.filter((m) => m['method'] === 'pty.data').map((m) => m['params'])).toEqual([
-      { id: 'pty-1', data: 'hello' },
-    ]);
-    p.emit('bye');
+    expect(gui.notes('pty.data')).toEqual([{ id: 'pty-1', data: 'hello' }]);
+    gui.h.onClose();
+    expect(p.killed).toBe(false);
+    p.emit(' world');
+    const again = await authed(daemon);
+    expect((await again.call('pty.attach', { id: 'pty-1' })).result).toMatchObject({
+      pty: { id: 'pty-1' },
+      scrollback: 'hello world',
+    });
+    p.emit('!');
+    vi.advanceTimersByTime(10);
+    expect(again.notes('pty.data')).toEqual([{ id: 'pty-1', data: '!' }]);
+    await again.call('pty.detach', { id: 'pty-1' });
+    p.emit('?');
+    vi.advanceTimersByTime(10);
+    expect(again.notes('pty.data')).toHaveLength(1);
     p.exit(0);
-    const tail = sent.slice(-2).map((m) => [m['method'], m['params']]);
-    expect(tail).toEqual([
-      ['pty.data', { id: 'pty-1', data: 'bye' }],
-      ['pty.exit', { id: 'pty-1', exitCode: 0 }],
+    expect(daemon.hub.size).toBe(0);
+  });
+
+  it('flushes on exit and when the buffer is large, and reports signals', async () => {
+    const { call, sent } = await authed(makeDaemon({ hub: { flushChars: 4 } }));
+    await call('pty.spawn', { cols: 80, rows: 24 });
+    FakePty.last.emit('abcdef');
+    expect(sent.at(-1)).toMatchObject({ method: 'pty.data', params: { data: 'abcdef' } });
+    FakePty.last.emit('xy');
+    FakePty.last.exit(1, 9);
+    expect(sent.slice(-2).map((m) => m['params'])).toEqual([
+      { id: 'pty-1', data: 'xy' },
+      { id: 'pty-1', exitCode: 1, signal: 9 },
     ]);
   });
 
-  it('flushes immediately when the buffer is large and reports exit signals', async () => {
-    const { call, sent } = setup({ flushChars: 4 });
-    await call('daemon.hello', { token: 'secret', client: 'test' });
-    await call('pty.spawn', { cols: 80, rows: 24 });
-    FakePty.last!.emit('abcdef');
-    expect(sent.at(-1)).toMatchObject({ method: 'pty.data', params: { data: 'abcdef' } });
-    FakePty.last!.exit(1, 9);
-    expect(sent.at(-1)).toMatchObject({ method: 'pty.exit', params: { exitCode: 1, signal: 9 } });
-  });
-
-  it('kills every PTY when the connection closes and stops sending', async () => {
-    const { call, h, daemon, sent } = await authed();
-    await call('pty.spawn', { cols: 80, rows: 24 });
-    const p = FakePty.last!;
-    expect(h.ptyCount).toBe(1);
-    h.onClose();
-    h.onClose();
-    expect(p.killed).toBe(true);
-    expect(h.ptyCount).toBe(0);
-    expect(daemon.connections.size).toBe(0);
-    const n = sent.length;
-    await h.onMessage(JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'daemon.ping' }));
-    expect(sent.length).toBe(n);
-  });
-
-  it('shutdown closes every connection and survives a kill that throws', async () => {
+  it('closing a session kills its PTYs; shutdown kills the rest and closes clients', async () => {
     const { call, daemon, closed } = await authed();
+    const cwd = tmp();
+    await call('session.create', { cwd, name: 's' });
+    await call('pty.spawn', { cols: 80, rows: 24, sessionId: 's' });
+    const inSession = FakePty.last;
     await call('pty.spawn', { cols: 80, rows: 24 });
-    FakePty.last!.kill = () => {
+    const loose = FakePty.last;
+    loose.kill = () => {
       throw new Error('gone');
     };
+    await call('session.close', { id: 's' });
+    expect(inSession.killed).toBe(true);
+    expect((await call('pty.spawn', { cols: 80, rows: 24, sessionId: 's' })).error?.code).toBe(-32012);
     daemon.shutdown();
+    expect(daemon.hub.size).toBe(0);
     expect(closed).toEqual([[1001, 'daemon shutting down']]);
   });
 
   it('maps unexpected errors to Internal', async () => {
-    const { call } = setup({
-      ptyFactory: () => {
-        throw new Error('spawn failed');
-      },
-    });
-    await call('daemon.hello', { token: 'secret', client: 'test' });
+    const { call } = await authed(
+      makeDaemon({
+        ptyFactory: () => {
+          throw new Error('spawn failed');
+        },
+      }),
+    );
     expect((await call('pty.spawn', { cols: 80, rows: 24 })).error).toEqual({
       code: -32603,
       message: 'spawn failed',
     });
+  });
+});
+
+describe('projects, doctor and shutdown', () => {
+  it('runs rad init, reads and edits the configuration through the kit', async () => {
+    const { call } = await authed();
+    const dir = tmp();
+    expect((await call('project.init', { dir, stack: ['node-ts'] })).result).toMatchObject({
+      stack: ['node-ts'],
+    });
+    expect((await call('project.init', { dir })).error?.code).toBe(-32009);
+    expect((await call('project.config', { dir })).result).toMatchObject({
+      config: { stack: ['node-ts'], autonomy: 'L1' },
+      composed: { stacks: ['node-ts'] },
+    });
+    expect((await call('project.configSet', { dir, key: 'autonomy', value: 'L3' })).result).toMatchObject({
+      config: { autonomy: 'L3' },
+    });
+    expect((await call('project.configSet', { dir, key: 'stack', value: '[cobol]' })).error?.code).toBe(
+      -32602,
+    );
+    expect((await call('project.config', { dir: tmp() })).error?.code).toBe(-32004);
+    expect((await call('project.init', { dir: tmp() })).error?.code).toBe(-32012);
+  });
+
+  it('reports a broken kit as a failed precondition', async () => {
+    const { call } = await authed(makeDaemon({ kitDir: tmp() }));
+    expect((await call('project.config', { dir: tmp() })).error?.code).toBe(-32012);
+  });
+
+  it('runs the doctor and the real kit/project checks', async () => {
+    const { call } = await authed();
+    expect((await call('doctor.run')).result).toEqual({
+      checks: [{ id: 'node', label: 'Node.js', status: 'ok', detail: 'v26', required: true }],
+    });
+    const real = makeDaemon({ doctor: undefined as never });
+    const dir = tmp();
+    const checks = await real.doctor(dir);
+    expect(checks.find((c) => c.id === 'kit')).toMatchObject({ status: 'ok' });
+    expect(checks.find((c) => c.id === 'project')).toMatchObject({ status: 'warn' });
+    const broken = await makeDaemon({ doctor: undefined as never, kitDir: tmp() }).doctor();
+    expect(broken.find((c) => c.id === 'kit')).toMatchObject({ status: 'fail' });
+  }, 30_000);
+
+  it('answers daemon.shutdown and then calls onShutdown', async () => {
+    const onShutdown = vi.fn();
+    const { call } = await authed(makeDaemon({ onShutdown }));
+    expect((await call('daemon.shutdown')).result).toBeNull();
+    expect(onShutdown).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(50);
+    expect(onShutdown).toHaveBeenCalledOnce();
   });
 });

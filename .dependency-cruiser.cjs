@@ -26,9 +26,10 @@ module.exports = {
     },
     {
       name: 'clients-only-talk-protocol',
-      comment: 'desktop and cli never import the daemon or services: they speak protocol over RPC.',
+      comment:
+        'desktop and cli never import the daemon or services: they speak protocol over RPC. Tests may run an in-process daemon.',
       severity: 'error',
-      from: { path: '^apps/' },
+      from: { path: '^apps/', pathNot: '\.test\.tsx?$' },
       to: { path: '^packages/(?!protocol/)' },
     },
     {

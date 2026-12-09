@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { SqliteEventStore } from './event-store.ts';
 import type { PtyProcess } from './rpc-server.ts';
 import { startServer, type RunningServer } from './ws-server.ts';
 
@@ -41,7 +42,14 @@ function client(port: number, origin?: string) {
 
 describe('startServer (real WebSocket, fake PTY)', () => {
   it('authenticates, spawns and streams PTY output over loopback', async () => {
-    server = await startServer({ port: 0, version: 't', ptyFactory: echoPty, token: 'tok' });
+    server = await startServer({
+      port: 0,
+      version: 't',
+      ptyFactory: echoPty,
+      token: 'tok',
+      home: '.',
+      store: new SqliteEventStore(':memory:'),
+    });
     const c = client(server.port, 'http://localhost:1420');
     await c.open;
     c.ws.send(
@@ -68,7 +76,13 @@ describe('startServer (real WebSocket, fake PTY)', () => {
   });
 
   it('refuses foreign browser origins', async () => {
-    server = await startServer({ port: 0, version: 't', ptyFactory: echoPty });
+    server = await startServer({
+      port: 0,
+      version: 't',
+      ptyFactory: echoPty,
+      home: '.',
+      store: new SqliteEventStore(':memory:'),
+    });
     const c = client(server.port, 'https://evil.example');
     await expect(c.open).rejects.toThrow(/401/);
   });

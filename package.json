@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "rad": "node apps/cli/src/main.ts",
     "dev": "turbo run dev --filter=@radome/desktop... --filter=@radome/daemon",
     "dev:web": "turbo run dev:web --filter=@radome/desktop --filter=@radome/daemon",
     "build": "turbo run build",
@@ -14,7 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "arch": "depcruise packages apps/desktop/src --config .dependency-cruiser.cjs",
+    "arch": "depcruise packages apps/desktop/src apps/cli/src --config .dependency-cruiser.cjs",
     "kit:check": "node packages/config/src/cli.ts kit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

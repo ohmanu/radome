@@ -1,0 +1,186 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Daemon, SqliteEventStore } from '@radome/daemon';
+import { afterEach, describe, expect, it } from 'vitest';
+import { UsageError, parseArgs } from './args.ts';
+import type { RadClient } from './client.ts';
+import { DaemonUnavailable, RpcCallError } from './client.ts';
+import { Exit, exitFor, getPath, run, type Env } from './commands.ts';
+import { completionScript } from './completion.ts';
+import { mark, table } from './output.ts';
+
+describe('parseArgs (ADR-0006)', () => {
+  it('reads resource, action, args and flags', () => {
+    expect(parseArgs(['session', 'new', 'mi', 'sesión', '--cwd', 'x', '--json'])).toEqual({
+      resource: 'session',
+      action: 'new',
+      args: ['mi', 'sesión'],
+      flags: { cwd: 'x', json: true },
+    });
+    expect(parseArgs(['init', '--stack=node-ts,python', '-f'])).toMatchObject({
+      resource: 'init',
+      action: undefined,
+      flags: { stack: 'node-ts,python', force: true },
+    });
+  });
+
+  it('normalises single-dash words', () => {
+    expect(parseArgs(['-session', '-list', '-all'])).toMatchObject({
+      resource: 'session',
+      action: 'list',
+      flags: { all: true },
+    });
+    expect(parseArgs(['-agents', '-graphic'])).toMatchObject({
+      resource: 'agents',
+      flags: { graphic: true },
+    });
+    expect(parseArgs(['config', 'set', '--', '--odd', 'v'])).toMatchObject({ args: ['--odd', 'v'] });
+  });
+
+  it('rejects unknown short flags and missing values', () => {
+    expect(() => parseArgs(['-z'])).toThrow(UsageError);
+    expect(() => parseArgs(['init', '--stack'])).toThrow('--stack necesita un valor');
+  });
+});
+
+describe('output', () => {
+  it('aligns tables and marks status with or without colour', () => {
+    expect(table(['A', 'BB'], [['xxx', 'y']])).toEqual(['A    BB', 'xxx  y']);
+    expect(mark('ok', { color: false })).toBe('■');
+    expect(mark('fail', { color: true })).toContain('\x1b[38;2;163;39;28m');
+    expect(completionScript()).toContain("'session' = @('new', 'list', 'switch', 'close', 'rename')");
+    expect(getPath({ a: { b: 1 } }, 'a.b')).toBe(1);
+  });
+
+  it('maps errors to exit codes', () => {
+    expect(exitFor(new UsageError('x'))).toBe(Exit.Usage);
+    expect(exitFor(new DaemonUnavailable('x'))).toBe(Exit.Daemon);
+    const rpc = (code: number) => new RpcCallError({ code, message: 'm' });
+    expect([-32602, -32004, -32009, -32012, -32603].map((c) => exitFor(rpc(c)))).toEqual([1, 4, 5, 3, 10]);
+    expect(exitFor(new Error('x'))).toBe(Exit.Internal);
+  });
+});
+
+/** In-process daemon behind a RadClient-shaped adapter: the CLI's real code paths, no sockets. */
+function fakeClient(daemon: Daemon): RadClient {
+  const sent: string[] = [];
+  const h = daemon.connect({ send: (t) => sent.push(t), close: () => {} });
+  let id = 0;
+  const raw = async (method: string, params?: unknown) => {
+    const n = (id += 1);
+    await h.onMessage(
+      JSON.stringify({ jsonrpc: '2.0', id: n, method, ...(params === undefined ? {} : { params }) }),
+    );
+    const m = sent.map((s) => JSON.parse(s)).find((x) => x.id === n);
+    if (m.error) throw new RpcCallError(m.error);
+    return m.result;
+  };
+  const hello = raw('daemon.hello', { token: 't', client: 'test' });
+  hello.catch(() => {}); // a command that fails before calling closes the client first
+  const call = async (method: string, params?: unknown) => {
+    await hello;
+    return raw(method, params);
+  };
+  return { call, close: () => h.onClose() } as unknown as RadClient;
+}
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function setup() {
+  const cwd = mkdtempSync(join(tmpdir(), 'radome-cli-'));
+  dirs.push(cwd);
+  const daemon = new Daemon({
+    token: 't',
+    version: '0.1.0',
+    home: cwd,
+    store: new SqliteEventStore(':memory:'),
+    ptyFactory: () => {
+      throw new Error('no pty');
+    },
+    shell: () => ({ shell: 'x', args: [] }),
+    cwd: () => cwd,
+    doctor: async () => [
+      { id: 'node', label: 'Node.js', status: 'ok', detail: 'v26', required: true },
+      { id: 'codex', label: 'Codex', status: 'warn', detail: 'no', required: false },
+    ],
+  });
+  const env: Env = { cwd, env: {}, style: { color: false }, connect: async () => fakeClient(daemon) };
+  const rad = (...argv: string[]) => run(parseArgs(argv), env);
+  return { cwd, daemon, env, rad };
+}
+
+describe('rad commands', () => {
+  it('help and version need no daemon', async () => {
+    const { rad } = setup();
+    expect((await rad()).lines.join('\n')).toContain('CÓDIGOS DE SALIDA');
+    expect((await rad('--version')).data).toEqual({ version: '0.1.0' });
+    await expect(rad('session', 'bogus')).rejects.toThrow('acción desconocida');
+    await expect(rad('nope')).rejects.toThrow('comando desconocido');
+    await expect(rad('completion', 'bash')).rejects.toThrow(UsageError);
+    expect((await rad('completion', 'powershell')).lines[0]).toContain('autocompletado');
+  });
+
+  it('init, config and status', async () => {
+    const { rad } = setup();
+    await expect(rad('init', '--engine', 'gpt')).rejects.toThrow('motor desconocido');
+    expect(
+      (await rad('init', '--stack', 'node-ts', '--engine', 'codex', '--project', 'demo')).data,
+    ).toMatchObject({
+      stack: ['node-ts'],
+    });
+    await expect(rad('init')).rejects.toMatchObject({ code: -32009 });
+    expect((await rad('config', 'get', 'engines.default')).lines).toEqual(['codex']);
+    expect((await rad('config', 'get', 'nada')).code).toBe(Exit.NotFound);
+    expect((await rad('config', 'set', 'autonomy', 'L3')).lines[0]).toContain('autonomy = "L3"');
+    expect((await rad('config', 'validate')).data).toMatchObject({ valid: true });
+    expect((await rad('config', 'path')).lines[0]).toMatch(/radome\.yaml$/);
+    expect((await rad('config')).lines.join('\n')).toContain('AUTONOMÍA L3');
+    await expect(rad('config', 'set', 'autonomy')).rejects.toThrow(UsageError);
+    await expect(rad('config', 'get')).rejects.toThrow(UsageError);
+    expect((await rad('status')).lines.join('\n')).toContain(
+      'PROYECTO demo · node-ts · autonomía L3 · motor codex',
+    );
+  });
+
+  it('session lifecycle and doctor', async () => {
+    const { rad, env } = setup();
+    expect((await rad('session', 'list')).lines[0]).toContain('No hay sesiones');
+    expect((await rad('session', 'new', 'Mi', 'API')).data).toMatchObject({ id: 'mi-api' });
+    await rad('session', 'new', '--name', 'otra');
+    env.env['RADOME_SESSION'] = 'mi-api';
+    expect((await rad('session')).lines.join('\n')).toMatch(/▶ +mi-api/);
+    expect((await rad('session', 'rename', 'Nueva')).data).toMatchObject({ name: 'Nueva' });
+    expect((await rad('session', 'rename', 'otra', 'Otra', 'más')).data).toMatchObject({ name: 'Otra más' });
+    expect((await rad('session', 'switch', 'otra')).lines[0]).toContain('sesión activa');
+    expect((await rad('status')).lines[1]).toContain('Nueva (mi-api)');
+    expect((await rad('session', 'close')).data).toMatchObject({ id: 'mi-api', state: 'closed' });
+    expect((await rad('session', 'list', '--all')).lines.join('\n')).toContain('CERRADA');
+    delete env.env['RADOME_SESSION'];
+    await expect(rad('session', 'close')).rejects.toThrow(UsageError);
+    await expect(rad('session', 'rename')).rejects.toThrow(UsageError);
+    const doc = await rad('doctor');
+    expect(doc.code).toBe(Exit.OK);
+    expect(doc.lines.join('\n')).toContain('Codex (opcional)');
+  });
+
+  it('doctor fails when something required is missing', async () => {
+    const { env } = setup();
+    const daemon = new Daemon({
+      token: 't',
+      version: 'x',
+      home: env.cwd,
+      store: new SqliteEventStore(':memory:'),
+      ptyFactory: () => undefined as never,
+      shell: () => ({ shell: 'x', args: [] }),
+      cwd: () => env.cwd,
+      doctor: async () => [{ id: 'git', label: 'Git', status: 'fail', detail: 'no', required: true }],
+    });
+    const out = await run(parseArgs(['doctor']), { ...env, connect: async () => fakeClient(daemon) });
+    expect(out.code).toBe(Exit.Invalid);
+    expect(out.data).toMatchObject({ ok: false });
+  });
+});

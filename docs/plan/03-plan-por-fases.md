@@ -72,6 +72,18 @@ gantt
 
 **Criterio de salida**: `rad init --stack node-ts` genera `.radome/` válido; las sesiones persisten entre reinicios; `rad doctor` detecta dependencias.
 
+**Estado (2026-12-09)**: **criterio de salida cumplido.** Se comprobó de punta a punta: `rad init`, sesiones tras `rad daemon restart` y `rad doctor` en este equipo. `pnpm check` pasa con 85 tests; la cobertura de `core` es del 100 % en líneas.
+
+| Entregable | Estado |
+|---|---|
+| `protocol` | Hecho. Sesiones, terminales (`pty.list/attach/detach`), `project.*`, `doctor.run`, `daemon.status/shutdown`, `events.list` y la notificación `rad.event` |
+| `core` | Sesiones como proyección pura de eventos (crear, renombrar, cerrar, enfocar; ids estables y nunca reutilizados). La máquina de estados ya existía desde F0. **Tarea y políticas pasan a F3**, donde se usan por primera vez |
+| `daemon` | Hecho. Event store SQLite (`~/.radome/radome.db`, WAL); las sesiones se reconstruyen al arrancar. Las terminales son del daemon: sobreviven al cierre de la ventana, se reenganchan con su scrollback y mueren al cerrar su sesión. `rad` lo arranca bajo demanda |
+| `apps/cli` | Hecho. `rad init`, `doctor`, `session new/list/switch/close/rename`, `status`, `config show/get/set/validate/path`, `daemon start/stop/restart/status`, `splash` y `completion powershell`. Todos con `--json` y códigos de salida (0 OK, 1 uso, 2 daemon, 3 validación, 4 no encontrado, 5 conflicto, 10 interno). Normaliza `rad -session -list` (ADR-0006) |
+| `config` | Hecho. Carga y valida `.radome/radome.yaml`, detecta el stack, compone perfiles y `config set` conserva los comentarios |
+| Escritorio | La barra lateral muestra las sesiones del daemon y sigue en vivo a `rad session new/switch/close`. Cada sesión tiene su terminal |
+| Sidecar empaquetado | **Pasa a F7** (instalador): en desarrollo, `rad` arranca el daemon con Node |
+
 ## F2 · Proveedores y agentes en terminal (3 sem)
 
 | Entregable | Detalle |

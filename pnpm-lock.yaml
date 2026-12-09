@@ -225,6 +225,22 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@26.6.11)(yaml@2.9.1))
 
+  apps/cli:
+    dependencies:
+      '@radome/daemon':
+        specifier: workspace:*
+        version: link:../../packages/daemon
+      '@radome/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      ws:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+
   apps/desktop:
     dependencies:
       '@fontsource/ibm-plex-mono':
@@ -288,6 +304,9 @@ importers:
 
   packages/daemon:
     dependencies:
+      '@radome/config':
+        specifier: workspace:*
+        version: link:../config
       '@radome/core':
         specifier: workspace:*
         version: link:../core

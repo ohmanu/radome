@@ -5,7 +5,9 @@
   "type": "module",
   "description": "radomed: núcleo local. JSON-RPC sobre WebSocket loopback, host de PTY.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./main": "./src/main.ts",
+    "./package.json": "./package.json"
   },
   "bin": {
     "radomed": "./src/main.ts"
@@ -17,6 +19,7 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
+    "@radome/config": "workspace:*",
     "@radome/core": "workspace:*",
     "@radome/protocol": "workspace:*",
     "node-pty": "^1.1.0",

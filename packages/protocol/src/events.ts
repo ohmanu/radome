@@ -15,9 +15,16 @@ export type AgentState = z.infer<typeof AgentState>;
 
 /** Domain events. Every client view is a projection of this stream (análisis técnico §4). */
 export const RadEvent = z.discriminatedUnion('type', [
-  z.object({ ...base, type: z.literal('session.created'), sessionId: z.string(), name: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal('session.created'),
+    sessionId: z.string(),
+    name: z.string(),
+    cwd: z.string(),
+  }),
   z.object({ ...base, type: z.literal('session.renamed'), sessionId: z.string(), name: z.string() }),
   z.object({ ...base, type: z.literal('session.closed'), sessionId: z.string() }),
+  z.object({ ...base, type: z.literal('session.focused'), sessionId: z.string() }),
   z.object({
     ...base,
     type: z.literal('agent.started'),
@@ -78,3 +85,6 @@ export const RadEvent = z.discriminatedUnion('type', [
 ]);
 export type RadEvent = z.infer<typeof RadEvent>;
 export type RadEventType = RadEvent['type'];
+
+/** An event once the daemon has stored it: sequence number and timestamp are always present. */
+export type StoredEvent = RadEvent & { seq: number; ts: string };
