@@ -48,6 +48,18 @@ gantt
 
 **Criterio de salida**: los tres spikes con informe y decisión; CI verde; `pnpm dev` arranca una ventana vacía con terminal funcional.
 
+**Estado (2026-12-09)**
+
+| Entregable | Estado |
+|---|---|
+| Monorepo, lint, Vitest, dependency-cruiser, Changesets | Hecho |
+| CI (Windows/macOS/Linux) | Hecho; pendiente de primera ejecución en GitHub |
+| Kit validado con Zod (`pnpm kit:check`) y validador de evidencia en TS con paridad con el de Python | Hecho |
+| Spike PTY | Hecho · [informe](../spikes/F0-pty.md). Pasan a F1 el sidecar empaquetado y el reenganche de terminales |
+| Ventana con terminal funcional (`pnpm dev`) | Hecho |
+| Spike proveedores | Pendiente |
+| Spike memoria | Pendiente |
+
 ## F1 · Núcleo: daemon, `rad` y sesiones (3 sem)
 
 | Entregable | Detalle |
@@ -78,7 +90,7 @@ gantt
 |---|---|
 | `apps/desktop` | Tauri 2: sesiones (vertical), vistas (horizontal), terminal xterm.js conectada al PTY del daemon. |
 | HUD | % de contexto, agentes activos y motor/modelo, colores por umbral. |
-| Design system | `packages/ui` con tokens de marca, componentes base, tema "radome-neon", alto contraste. |
+| Design system | `packages/ui` con tokens de marca, componentes base, tema "radome-eink" (tinta sobre papel, IBM Plex Mono), alto contraste. |
 | Splash | Ejecución al arranque en la primera terminal; fallback estático. |
 | Paleta | `Ctrl+K`, atajos, notificaciones de `BLOCKED`/aprobación. |
 | `rad open` | Abrir vistas/apps en pestañas de la sesión. |

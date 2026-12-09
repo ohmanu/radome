@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { ArtifactKind, Engine, GateStatus, Role } from './common.ts';
+
+const base = { seq: z.number().int().nonnegative().optional(), ts: z.string().optional() };
+
+export const SectionRef = z.object({
+  path: z.string(),
+  anchor: z.string(),
+  tokens: z.number().int().nonnegative(),
+});
+export type SectionRef = z.infer<typeof SectionRef>;
+
+export const AgentState = z.enum(['thinking', 'tool', 'waiting', 'blocked', 'done']);
+export type AgentState = z.infer<typeof AgentState>;
+
+/** Domain events. Every client view is a projection of this stream (análisis técnico §4). */
+export const RadEvent = z.discriminatedUnion('type', [
+  z.object({ ...base, type: z.literal('session.created'), sessionId: z.string(), name: z.string() }),
+  z.object({ ...base, type: z.literal('session.renamed'), sessionId: z.string(), name: z.string() }),
+  z.object({ ...base, type: z.literal('session.closed'), sessionId: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal('agent.started'),
+    sessionId: z.string(),
+    agentRunId: z.string(),
+    role: Role,
+    engine: Engine,
+    model: z.string(),
+  }),
+  z.object({ ...base, type: z.literal('agent.state'), agentRunId: z.string(), state: AgentState }),
+  z.object({
+    ...base,
+    type: z.literal('agent.tool'),
+    agentRunId: z.string(),
+    tool: z.string(),
+    target: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('agent.context'),
+    agentRunId: z.string(),
+    usedTokens: z.number().int().nonnegative(),
+    windowTokens: z.number().int().positive(),
+    estimated: z.boolean().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('memory.query'),
+    agentRunId: z.string(),
+    query: z.string(),
+    hits: z.array(SectionRef),
+    tokensServed: z.number().int().nonnegative(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('workflow.transition'),
+    taskId: z.string(),
+    from: z.string(),
+    to: z.string(),
+    reason: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('artifact.created'),
+    taskId: z.string(),
+    kind: ArtifactKind,
+    path: z.string(),
+    sha: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('gate.result'),
+    taskId: z.string(),
+    gate: z.string(),
+    status: GateStatus,
+  }),
+  z.object({ ...base, type: z.literal('approval.requested'), taskId: z.string(), reason: z.string() }),
+]);
+export type RadEvent = z.infer<typeof RadEvent>;
+export type RadEventType = RadEvent['type'];

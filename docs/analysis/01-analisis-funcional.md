@@ -88,7 +88,7 @@ flowchart LR
 | M6 | Memoria compartida | Índice semántico de conocimiento por sesión y proyecto; servido por MCP. |
 | M7 | Visor de documentación y tareas | Markdown renderizado con diagramas, timelines, ADRs y evidencias. |
 | M8 | Configurador | Stack tecnológico, skills (Addy Osmani, Emil Kowalski, propias), políticas, autonomía. |
-| M9 | Splash y marca | Animación ASCII del águila al arrancar; tema visual cyberpunk. |
+| M9 | Splash y marca | Insignia del águila impresa en terminal al arrancar; tema visual militar e-ink (tinta sobre papel crema, IBM Plex Mono). |
 
 ---
 
@@ -104,7 +104,7 @@ Notación: **RF-Mx-nn**. Prioridad MoSCoW (**M**ust, **S**hould, **C**ould, **W*
 | RF-M0-02 | Barra horizontal superior con una pestaña por **vista** abierta en la sesión (terminal, agentes, git, docs, memoria, config…). | M |
 | RF-M0-03 | Cada sesión conserva sus vistas, scroll e historial al cambiar de sesión. Persisten entre reinicios. | M |
 | RF-M0-04 | **HUD** arriba a la derecha cuando la terminal está activa: % de contexto de la sesión, agentes trabajando (nº y roles) y motor/modelo de cada uno. | M |
-| RF-M0-05 | El HUD cambia de color por umbral de contexto (fósforo < 60 %, ámbar 60–85 %, rojo > 85 %) y ofrece `rad compact` al superar el umbral. | S |
+| RF-M0-05 | El HUD cambia de relleno por umbral de contexto (sólido < 60 %, rayado 60–85 %, `signal` > 85 %) y ofrece `rad compact` al superar el umbral. | S |
 | RF-M0-06 | Paleta de comandos (`Ctrl+K`) que indexa todos los comandos `rad`, sesiones y vistas. | S |
 | RF-M0-07 | Atajos: `Ctrl+1..9` sesión, `Alt+1..9` vista, `Ctrl+Shift+T` nueva vista, `Ctrl+Shift+N` nueva sesión. Configurables. | S |
 | RF-M0-08 | Notificación cuando un agente queda `BLOCKED` o requiere aprobación (badge en la pestaña de sesión + toast + notificación del SO opcional). | M |

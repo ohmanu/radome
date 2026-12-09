@@ -1,116 +1,139 @@
 # RADOME · Diseño e identidad de marca
 
-![Logo RADOME](logo.svg)
+![Logotipo RADOME](../logos/radome-app-alpha.png)
 
-Tablero visual: [brand-board.html](brand-board.html) · Animación de arranque: [`splash/radome_splash.py`](../../splash/radome_splash.py)
+Propuesta interactiva (interfaz completa y marca): [radome-propuesta.html](../design/radome-propuesta.html) · Arranque en terminal: [`splash/radome_splash.py`](../../splash/radome_splash.py) · Logotipos fuente: [`docs/logos/`](../logos/)
 
 ## 1. Concepto
 
-Un **radome** es la cúpula que protege una antena de radar: deja pasar la señal y protege lo que hay dentro. Es exactamente lo que hace el producto con los agentes: **los ve a todos, los protege y los mantiene en su perímetro**.
+Un **radome** es la cúpula que protege una antena de radar: deja pasar la señal y protege lo que hay dentro. Es lo que hace el producto con los agentes: **los ve a todos, los protege y los mantiene en su perímetro**.
 
-El **águila** es el operador: visión aguda, vuelo controlado, decisión. En la animación de arranque despega (los agentes se ponen en marcha) y termina **planeando**: control sin esfuerzo, el estado ideal de una sesión bien orquestada.
+La identidad es **militar**: RADOME se presenta como un puesto de mando (C2) y cada sesión como una operación. La interfaz tiene aspecto de **pantalla de tinta electrónica**: tinta sobre papel crema, sin brillo, sin degradados, sin animaciones suaves. Lo que cambia se "imprime".
+
+El **águila** es el mando: alas abiertas en alto, cabeza girada hacia su objetivo y las garras aferradas a la cinta con el nombre. Vigila y sostiene.
 
 | Atributo | Sí | No |
 |---|---|---|
-| Tono | Preciso, sereno, técnico | Gamberro, chistoso, recargado |
-| Estética | Cyberpunk ochentero modernizado: **fósforo verde de monitor CRT** sobre negro profundo, ámbar como único acento, rejilla y scanlines sutiles | Rosas y morados saturados, glitch excesivo, ilegibilidad |
-| Movimiento | Con propósito, físico, breve | Decorativo, en bucle infinito, que distrae |
+| Tono | Preciso, sobrio, operativo | Gamberro, chistoso, épico de cartón piedra |
+| Estética | Insignia de unidad y documentación militar impresa; e-ink: tinta, grafito y papel crema | Neón, cyberpunk, glow, camuflaje, armas |
+| Movimiento | Refrescos de tinta: instantáneo, con propósito | Fundidos, rebotes, bucles decorativos |
 
 **Lema**: *Command the swarm.* · En español: *Orquesta el enjambre.*
 
 ## 2. Logotipo
 
-- **Símbolo**: pigargo (águila calva) planeando en tres cuartos y escorado: ala cercana larga con primarias abiertas, ala lejana escorzada, cabeza y cola blancas con rayado de grabado, pico ámbar. Dentro de la cúpula del radar con barrido de fósforo. Se genera desde la misma geometría que la animación (`splash/make_logo.py`).
-- **Logotipo**: `RADOME` en mayúsculas, tracking amplio (+0,3 em), subrayado en fósforo.
-- **Versiones**: completa (símbolo + logotipo), símbolo solo (favicon, icono de app), logotipo solo (barras de título), ASCII (terminal).
-- **Área de respeto**: la altura de la "R" alrededor de todo el conjunto. Tamaño mínimo del símbolo: 16 px (versión simplificada sin cúpula discontinua).
-- **Fondo**: siempre sobre *Void* o *Night*. En fondo claro se usa la versión monocroma *Void*.
+Dos piezas, de autor propio:
 
-## 3. Color
+| Archivo | Uso | Descripción |
+|---|---|---|
+| [`radome-app.png`](../logos/radome-app.png) → [`radome-app-alpha.png`](../logos/radome-app-alpha.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una slab serif pesada. |
+| [`radome-terminal.png`](../logos/radome-terminal.png) → [`radome-ink-alpha.png`](../logos/radome-ink-alpha.png) | Terminal, iconos pequeños, rail | La misma composición en tinta negra plana sobre papel, alto contraste: es la que mejor aguanta la reducción a celdas de terminal. |
 
-Paleta **monocroma de fósforo** (verde P1 de monitor CRT) con **ámbar** como único acento cálido. Nada de rosas ni morados.
+- **Sin fondo**: los originales traen papel blanco; `py splash/make_transparent_logos.py` genera las versiones `-alpha` que se usan en la app. La de color conserva sus blancos (cabeza, cola) y solo pierde el papel, también dentro de las letras; la de tinta queda como tinta pura con alfa, así que la cabeza toma el color de la superficie.
+- **Formato**: hoy son PNG de 1254×1254. Para la app conviene una versión vectorial (SVG) trazada a partir de estos originales; la de terminal se convierte a un mapa de grises compacto con `py splash/make_terminal_logo.py`.
+- **Tipografía del logotipo**: `RADOME` forma parte del dibujo (slab serif de inspiración militar). La interfaz sigue en IBM Plex Mono.
+- **Área de respeto**: la altura de la "R" alrededor de todo el conjunto. Tamaño mínimo: 96 px de ancho con la versión a color; por debajo, la versión de tinta, y por debajo de 32 px solo la palabra `RADOME`.
+- **Fondo**: papel (`paper`, `paper-2`). Sobre fondo oscuro, la versión de tinta invertida.
+- **Pendiente**: versión SVG de ambos logotipos.
+
+## 3. Color · tintas
+
+Grises como los niveles de una pantalla e-ink, más dos tintas de color con uso restringido.
 
 | Token | Hex | Uso |
 |---|---|---|
-| `void` | `#050A07` | Fondo principal |
-| `night` | `#0A120D` | Superficies (sesiones, paneles) |
-| `panel` | `#0F1A14` | Tarjetas, pestañas activas |
-| `grid` | `#1C3326` | Bordes, rejilla, separadores |
-| `text` | `#D6FFE2` | Texto principal; "blanco caliente" del fósforo |
-| `muted` | `#7FA392` | Texto secundario |
-| `phosphor` | `#33FF66` | Primario: foco, selección, enlaces, PASS, contexto OK |
-| `mint` | `#00FFA3` | Acento: acción principal, elemento activo |
-| `deep` | `#0E6A33` | Sombras, pistas, elementos en reposo |
-| `amber` | `#FFB000` | Aviso, aprobación pendiente, contexto alto |
-| `alert` | `#FF5A4F` | FAIL, error |
-| `info` | `#2DE2E6` | Información (uso escaso) |
+| `paper` | `#F4EFE3` | Fondo principal; blanco crema |
+| `paper-2` | `#EBE5D6` | Superficie activa: sesión seleccionada, fila en foco |
+| `ash` | `#D6CFBE` | Rellenos suaves, pistas de barras |
+| `rule` | `#B9B2A1` | Filetes, separadores, bordes secundarios |
+| `graphite` | `#7A776E` | Texto secundario, metadatos |
+| `ink` | `#1B1B18` | Texto, trazos, bordes principales, PASS |
+| `olive` | `#4E5531` | OK, elemento activo (escaso) |
+| `signal` | `#A3271C` | FAIL, error, alerta crítica (solo eso) |
 
-**Rampa de fósforo** (en vez de degradado multicolor): `deep → phosphor → text`, como la intensidad de un CRT. Se usa en el símbolo, barras de contexto y el splash.
+**Grises intermedios**: cuando la pantalla o la terminal no tenga el tono, se usa **tramado** (dither 50 %) o **rayado** a 45°, como en e-ink.
 
-**Estado → color**: PASS `phosphor`, FAIL `alert`, BLOCKED `amber`, en curso `mint`, en espera `muted`. Nunca solo color: cada estado lleva icono o texto.
+**Estado → forma** (nunca solo color):
 
-**HUD de contexto**: `phosphor` < 60 %, `amber` 60–85 %, `alert` > 85 %.
+| Estado | Marca |
+|---|---|
+| PASS | cuadrado relleno en `ink` |
+| FAIL | cuadrado con aspa en `signal` |
+| BLOCKED | cuadrado rayado a 45° y `▲` |
+| En curso | cuadrado medio relleno `◐` |
+| En espera | cuadrado discontinuo `○` |
+| Activo | relleno `olive` |
 
-**Motores** (insignias genéricas, sin logotipos de terceros): Claude `#F0A35E` (arena), ChatGPT `#2DE2E6` (turquesa), Copilot `#C9D4FF` (blanco azulado).
+**HUD de contexto**: barra con borde de tinta; relleno sólido < 60 %, rayado 60–85 %, `signal` > 85 %.
+
+**Motores** (sin logotipos de terceros, sin color): la insignia de motor se distingue por relleno. Claude: tinta sólida; ChatGPT/Codex: tramado; Copilot: contorno.
 
 ## 4. Tipografía
 
-| Rol | Fuente | Licencia | Uso |
-|---|---|---|---|
-| Display | **Chakra Petch** 600/700 | OFL | Logotipo, títulos, HUD numérico |
-| UI | **Inter** 400/500/600 | OFL | Interfaz, documentación |
-| Mono | **JetBrains Mono** 400/700 | OFL | Terminal, código, IDs, comandos `rad` |
+Una sola familia: **IBM Plex Mono** (OFL), en toda la app, la documentación y la terminal recomendada.
 
-Escala (rem): 0.75 · 0.875 · 1 · 1.25 · 1.5 · 2 · 3. Interlineado 1.5 en texto, 1.2 en títulos.
+| Rol | Peso | Uso |
+|---|---|---|
+| Display | 700, mayúsculas, tracking +0,28 em | Logotipo, títulos de vista |
+| Etiquetas | 500–600, mayúsculas, tracking +0,08–0,18 em, 11–12 px | Cabeceras de sección, pestañas, HUD, barra de estado |
+| UI | 400 / 600 | Texto de interfaz y documentación |
+| Terminal | 400 / 700 | Shell, código, IDs, comandos `rad` |
+
+Escala (px): 11 · 12 · 13 · 14 · 20 · 40 · 68. Interlineado 1,55 en texto, 1,7 en terminal.
 
 ## 5. Elementos gráficos
 
-- **Rejilla en perspectiva** (horizonte synthwave) solo en splash y estados vacíos.
-- **Scanlines** al 3–4 % de opacidad, desactivables.
-- **Glow**: `0 0 12px` del color del elemento al 40 %, solo en elementos activos.
-- **Esquinas achaflanadas** (8 px a 45°) en tarjetas y pestañas activas como seña de identidad; radio 6 px en el resto.
-- **Iconos**: trazo 1,5 px, rejilla 24 px, terminaciones rectas (Lucide como base).
+- **Filetes**: 1 px `ink` para contornos principales; 1 px `rule` para separadores; discontinuo para lo pendiente.
+- **Esquinas rectas**. Sin radio, sin sombras. Marcas de registro (escuadras en esquinas opuestas) para encuadrar la vista principal.
+- **Bloques invertidos** (papel sobre tinta) para lo seleccionado: pestaña activa, etiqueta `RADOME C2`, aviso pendiente.
+- **Vocabulario militar con mesura**: grupo fecha-hora (`082215Z DEC 26`), indicativos de agente (`ALPHA-1`, `BRAVO-2`), banda de clasificación (`UNCLASSIFIED // FOR DEVELOPMENT USE`). Nunca armas, camuflaje ni jerga que oscurezca el significado.
+- **Iconos**: trazo 1,5 px, rejilla 24 px, terminaciones rectas, sin relleno salvo estados (Lucide como base).
+- **Avatares de agente**: sprites 16×16 en tres tintas; el rol se distingue por el uniforme (tinta, grafito, tramado) y el motor por la insignia del pecho.
 
 ## 6. Componentes clave
 
 | Componente | Especificación |
 |---|---|
-| Rail de sesiones | 56 px colapsado / 240 px expandido; sesión activa con borde izquierdo `phosphor` 2 px y glow; badge `amber` si requiere atención. |
-| Pestañas de vista | Altura 36 px; activa en `panel` con chaflán y subrayado en fósforo. |
-| HUD | Arriba a la derecha: `CTX 42% ▰▰▰▰▱▱▱▱▱▱` · `◉ 3 agentes` · `claude·opus | codex | copilot`. Barra en `phosphor` < 60 %, `amber` 60–85 %, `alert` > 85 %. |
-| Tarjeta de agente | Avatar (skin), nombre, rol, insignia de motor, barra de contexto, acción actual en mono. |
-| Paso de validación MR | Lista vertical con conector, icono de estado, explicación y acción sugerida. |
+| Rail de sesiones | 56 px colapsado / 220 px expandido; cabecera con el logotipo de tinta y `RADOME`; sesión activa en `paper-2` con borde izquierdo de tinta de 4 px; contador con borde, invertido si requiere atención. |
+| Pestañas de vista | 36 px, mayúsculas; activa invertida (papel sobre tinta). |
+| HUD | Arriba a la derecha: `CTX 42% [▮▮▮▮▯▯▯▯▯▯]` · `AGT 3` · insignias de motor. |
+| Barra de estado | Abajo: grupo fecha-hora, `MESH 3/3`, fase del kit, modo de refresco. |
+| Tarjeta de agente | Sprite, indicativo y rol, motor, acción actual, barra de contexto. |
+| Paso de validación MR | Lista vertical; marca de estado (§3), explicación en una línea y acción sugerida. |
 
-## 7. Movimiento
+## 7. Movimiento · refresco de tinta
+
+La app se comporta como una pantalla e-ink: **no hay interpolaciones**.
 
 | Token | Valor | Uso |
 |---|---|---|
-| `fast` | 120 ms `cubic-bezier(.2,.8,.2,1)` | Hover, foco |
-| `base` | 200 ms `cubic-bezier(.2,.8,.2,1)` | Cambio de pestaña, paneles |
-| `slow` | 320 ms `cubic-bezier(.16,1,.3,1)` | Entradas de vista, modales |
+| `instant` | 0 ms | Hover, foco, selección |
+| `partial` | 60–80 ms invertido → asentado | Contenido nuevo (línea de log, tarjeta, paso que cambia) |
+| `full` | 4 destellos tinta/papel, ≤ 400 ms | Arranque y cambio de sesión |
 
-Principios (alineados con las skills de Emil Kowalski del kit): animar `transform` y `opacity`; nunca animar layout; respuesta inmediata en interacciones de teclado; `prefers-reduced-motion` desactiva todo salvo cambios de estado.
+Principios: nada se desliza ni se funde; lo nuevo se "imprime" en su sitio. Respuesta inmediata al teclado. `prefers-reduced-motion` elimina los destellos y deja los cambios instantáneos.
 
-## 8. Splash ASCII
+## 8. Splash en terminal
 
-Programa: [`splash/radome_splash.py`](../../splash/radome_splash.py) (Python 3.9+, solo librería estándar). Dura unos 8 s y cualquier tecla la salta.
+Programa: [`splash/radome_splash.py`](../../splash/radome_splash.py) (Python 3.9+, solo librería estándar). Dura unos 3 s y cualquier tecla la salta.
+
+El logotipo de terminal ([`radome-terminal.png`](../logos/radome-terminal.png)) se convierte una vez a `splash/radome_logo.bin` (grises 640×552, 119 KB, `py splash/make_terminal_logo.py`). Al arrancar se reescala al tamaño de la terminal con promedio de área y realce de bordes, y se imprime con la mayor resolución disponible:
+
+- **Medios bloques** (por defecto con color): `▀` con dos grises truecolor por celda, un píxel cuadrado por media celda. Conserva el tono; a partir de unas 60 filas se distinguen las plumas y el ojo.
+- **Braille** (`--braille`, y siempre sin color): 2×4 puntos por celda con tramado ordenado; el trazo más fino.
+- **ASCII** (`--ascii`): rampa de densidad de diez niveles.
+- Sin color (`--no-color` o `NO_COLOR`): braille en los colores propios de la terminal; los destellos y la etiqueta usan vídeo inverso.
 
 | Fase | Tiempo | Qué ocurre |
 |---|---|---|
-| 1. Encendido CRT | 0–0,35 s | Un punto, una línea horizontal y el ráster que se abre, como un monitor de fósforo. |
-| 2. Boot | 0,35–1,3 s | Log de arranque tecleado (`RADAR ARRAY … ONLINE`, `AGENT MESH … LINKED`) con estados en ámbar. |
-| 3. Scan-in | 1,3–1,75 s | La escena se dibuja de arriba abajo tras una línea de barrido: cúpula, radar, estrellas, rejilla. |
-| 4. Despegue | 1,75–4,45 s | El águila se eleva desde el horizonte (estallido de polvo), entra por la derecha y sube aleteando con fuerza; estelas de *afterglow* de fósforo en las alas, rachas de viento cayendo y nubes que bajan (sensación de ascenso). |
-| 5. Estabilización | 4,45–5,75 s | El aleteo se amortigua, el águila alabea y se asienta; las primarias vibran con el viento. |
-| 6. Planeo | 5,75–6,55 s | Planeo con leve oscilación; el aire fluye en horizontal. |
-| 7. Marca | 6,35–8,25 s | `RADOME` se descifra letra a letra (glifos aleatorios que se fijan), subrayado y lema tecleado con cursor; queda estático. |
-
-Siempre en segundo plano: barrido de radar con decaimiento de fósforo y *blips* que se iluminan al paso del haz, rejilla en perspectiva que se desplaza y estrellas que titilan.
-
-Técnica: el águila es geometría calcada de la referencia (pigargo en planeo, tres cuartos), deformada por aleteo con flexión (la punta va con retraso), *fold* en el recobro, vibración de primarias y alabeo; se rasteriza a caracteres con submuestreo 2×4, glifos de borde según orientación, plumas con barrado en las alas y rayado en cabeza y cola. ~11 ms por fotograma a 120×42.
+| 1. Refresco completo | 0–0,42 s | Destellos tinta / papel / tinta / papel. |
+| 2. Cabecera | 0,42–0,55 s | Banda `RADOME C2`, clasificación y grupo fecha-hora; filetes y pie. |
+| 3. Logotipo | 0,55–~1,5 s | Se imprime en bandas de dos filas de arriba abajo; cada banda aparece invertida 70 ms y se asienta. |
+| 5. Lema y comprobaciones | ~2–3,2 s | `COMMAND THE SWARM` y `COMMS ■ OK · AGENT MESH ■ OK · MEMORY ■ OK · KIT ■ OK`. |
+| 6. Limpieza | ~3,3 s | Un destello invertido final, como el refresco que limpia el *ghosting*; queda estático. |
 
 ```powershell
-python splash/radome_splash.py
+py splash/radome_splash.py
 ```
 
-Opciones: `--fast`, `--static` (solo fotograma final), `--no-color`, `--ascii`, `--fps 60`, `--size 120x40`.
+Opciones: `--fast`, `--static` (solo fotograma final), `--braille`, `--no-color`, `--ascii`, `--size 160x56`.

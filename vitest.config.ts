@@ -1,0 +1,15 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    projects: ['packages/*'],
+    coverage: {
+      provider: 'v8',
+      include: ['packages/*/src/**/*.ts'],
+      exclude: ['**/*.test.ts', '**/cli.ts', '**/main.ts', '**/export-schemas.ts'],
+      thresholds: {
+        'packages/core/src/**': { lines: 90, branches: 90, functions: 90, statements: 90 },
+      },
+    },
+  },
+});
