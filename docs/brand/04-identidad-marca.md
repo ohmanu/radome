@@ -1,8 +1,8 @@
 # RADOME · Diseño e identidad de marca
 
-![Logotipo RADOME](../logos/radome-app.png)
+![Logotipo RADOME](../logos/radome-app-alpha.png)
 
-Tablero visual: [brand-board.html](brand-board.html) · Arranque en terminal: [`splash/radome_splash.py`](../../splash/radome_splash.py) · Logotipos fuente: [`docs/logos/`](../logos/)
+Propuesta interactiva (interfaz completa y marca): [radome-propuesta.html](../design/radome-propuesta.html) · Arranque en terminal: [`splash/radome_splash.py`](../../splash/radome_splash.py) · Logotipos fuente: [`docs/logos/`](../logos/)
 
 ## 1. Concepto
 
@@ -26,9 +26,10 @@ Dos piezas, de autor propio:
 
 | Archivo | Uso | Descripción |
 |---|---|---|
-| [`docs/logos/radome-app.png`](../logos/radome-app.png) | App, documentación, brand board | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una slab serif pesada. |
-| [`docs/logos/radome-terminal.png`](../logos/radome-terminal.png) | Terminal, iconos pequeños, rail | La misma composición en tinta negra plana sobre papel, alto contraste: es la que mejor aguanta la reducción a celdas de terminal. |
+| [`radome-app.png`](../logos/radome-app.png) → [`radome-app-alpha.png`](../logos/radome-app-alpha.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una slab serif pesada. |
+| [`radome-terminal.png`](../logos/radome-terminal.png) → [`radome-ink-alpha.png`](../logos/radome-ink-alpha.png) | Terminal, iconos pequeños, rail | La misma composición en tinta negra plana sobre papel, alto contraste: es la que mejor aguanta la reducción a celdas de terminal. |
 
+- **Sin fondo**: los originales traen papel blanco; `py splash/make_transparent_logos.py` genera las versiones `-alpha` que se usan en la app. La de color conserva sus blancos (cabeza, cola) y solo pierde el papel, también dentro de las letras; la de tinta queda como tinta pura con alfa, así que la cabeza toma el color de la superficie.
 - **Formato**: hoy son PNG de 1254×1254. Para la app conviene una versión vectorial (SVG) trazada a partir de estos originales; la de terminal se convierte a un mapa de grises compacto con `py splash/make_terminal_logo.py`.
 - **Tipografía del logotipo**: `RADOME` forma parte del dibujo (slab serif de inspiración militar). La interfaz sigue en IBM Plex Mono.
 - **Área de respeto**: la altura de la "R" alrededor de todo el conjunto. Tamaño mínimo: 96 px de ancho con la versión a color; por debajo, la versión de tinta, y por debajo de 32 px solo la palabra `RADOME`.

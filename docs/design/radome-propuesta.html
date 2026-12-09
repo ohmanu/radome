@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RADOME · propuesta de interfaz e identidad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE   parte de operaciones: sobrio, preciso, sin adornos; vocabulario militar con mesura
+   IDEA    una pantalla de tinta electrónica que manda sobre un enjambre de agentes
+   PICTURE el águila grabada sobre papel crema; la app es un documento vivo que se reimprime
+   COLOUR  tinta y grises e-ink sobre crema; olive solo para OK/activo, signal solo para FAIL
+   TYPE    IBM Plex Mono en todo
+   MOTION  sin interpolaciones: lo nuevo aparece invertido 70 ms y se asienta */
+:root{
+  --paper:#F4EFE3;--paper2:#EBE5D6;--ash:#D6CFBE;--rule:#B9B2A1;--graphite:#7A776E;--ink:#1B1B18;--olive:#4E5531;--signal:#A3271C;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --hatch:repeating-linear-gradient(45deg,var(--ink) 0 1.4px,transparent 1.4px 5px);
+  --dither:conic-gradient(var(--ink) 25%,transparent 0 50%,var(--ink) 0 75%,transparent 0) 0 0/2px 2px;
+  color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:56px;scroll-behavior:auto}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--mono);overflow-x:clip}
+::selection{background:var(--ink);color:var(--paper)}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.inv{filter:invert(1)}
+.mut{color:var(--graphite)}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+.sm{font-size:12px}
+kbd{font:600 11px var(--mono);border:1px solid var(--ink);padding:0 4px;background:var(--paper)}
+code{font:inherit;background:var(--paper2);padding:0 4px}
+p{margin:0;max-width:70ch}
+h1,h2,h3{margin:0;font-weight:700;line-height:1.1}
+
+/* ---------------------------------------------------------------- page chrome */
+.top{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--ink)}
+.top .tbar{max-width:1320px;margin:0 auto;padding:10px max(3vw,16px);display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.tag{background:var(--ink);color:var(--paper);font-weight:700;font-size:11px;letter-spacing:.1em;padding:2px 8px}
+.top .cls{font-size:11px;letter-spacing:.14em;color:var(--graphite)}
+.top nav{margin-left:auto;display:flex;gap:2px 14px;flex-wrap:wrap;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.top nav a{text-decoration:none;padding:2px 0;border-bottom:1px solid transparent}
+.top nav a:hover,.top nav a.on{border-bottom-color:var(--ink)}
+.top .dtg{font-size:11px;letter-spacing:.1em;font-weight:600;white-space:nowrap}
+@media (max-width:1480px){.top .cls{display:none}}
+.wrap{max-width:1320px;margin:0 auto;padding:0 max(3vw,16px)}
+section{padding:56px 0 8px}
+.sh{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.sh .n{font-size:11px;color:var(--graphite);letter-spacing:.12em}
+.sh h2{font-size:12px;letter-spacing:.22em;text-transform:uppercase}
+.sh::after{content:"";flex:1;border-top:1px solid var(--rule)}
+.lede{font-size:15px;max-width:72ch;margin-bottom:22px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.box{border:1px solid var(--ink);padding:18px;background:var(--paper)}
+.box h3{font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;color:var(--graphite);margin-bottom:12px}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th{text-align:left;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--graphite);font-weight:600;border-bottom:1px solid var(--ink);padding:6px 10px 6px 0}
+table.t td{border-bottom:1px solid var(--rule);padding:7px 10px 7px 0;vertical-align:top}
+
+/* ---------------------------------------------------------------- hero */
+.hero{display:grid;grid-template-columns:minmax(300px,1.05fr) 1fr;gap:clamp(24px,5vw,72px);align-items:center;padding:40px 0 24px}
+.hero .logo{position:relative}
+.hero .logo img{width:100%;display:block}
+.hero h1{font-size:clamp(44px,6.4vw,76px);letter-spacing:.28em;margin:8px 0 18px}
+.hero .motto{margin-top:18px;font-size:11px;letter-spacing:.32em;color:var(--graphite);text-transform:uppercase}
+.facts{margin-top:26px;border-top:1px solid var(--ink)}
+.facts div{display:grid;grid-template-columns:96px 1fr;gap:12px;border-bottom:1px solid var(--rule);padding:7px 0;font-size:13px}
+.facts b{font-size:11px;letter-spacing:.14em;color:var(--graphite);font-weight:600;padding-top:2px}
+.cta{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}
+@media (max-width:860px){.hero{grid-template-columns:1fr}}
+
+/* ---------------------------------------------------------------- buttons, chips, marks */
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--ink);padding:6px 12px;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;background:var(--paper);white-space:nowrap}
+.btn:hover{background:var(--paper2)}
+.btn.pri{background:var(--ink);color:var(--paper)}
+.btn.pri:hover{background:#000}
+.btn.ghost{border-color:transparent;text-decoration:underline;text-underline-offset:3px}
+.btn.danger{border-color:var(--signal);color:var(--signal)}
+.btn.ok{background:var(--olive);border-color:var(--olive);color:var(--paper)}
+.btn:disabled{border-style:dashed;color:var(--graphite);cursor:not-allowed;background:var(--paper)}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ink);padding:1px 8px;font-size:11px;letter-spacing:.06em;white-space:nowrap}
+.chip.dash{border-style:dashed;color:var(--graphite)}
+.chip.on{background:var(--ink);color:var(--paper)}
+.mk{display:inline-block;width:11px;height:11px;border:1.5px solid var(--ink);vertical-align:-1px;flex:none;position:relative}
+.mk.pass{background:var(--ink)}
+.mk.fail{border-color:var(--signal);background:linear-gradient(45deg,transparent 43%,var(--signal) 43% 57%,transparent 57%),linear-gradient(-45deg,transparent 43%,var(--signal) 43% 57%,transparent 57%)}
+.mk.blocked{background:var(--hatch)}
+.mk.run{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+.mk.wait{border-style:dashed}
+.mk.act{background:var(--olive);border-color:var(--olive)}
+.eng{display:inline-block;font-size:10px;font-weight:600;letter-spacing:.06em;padding:0 5px;border:1px solid var(--ink);line-height:15px;white-space:nowrap}
+.eng.claude{background:var(--ink);color:var(--paper)}
+.eng.codex{padding-left:12px;background:linear-gradient(var(--paper),var(--paper)) 7px 0/100% 100% no-repeat,var(--dither),var(--paper)}
+.eng.copilot{background:var(--paper)}
+.bar{display:inline-block;height:9px;border:1px solid var(--ink);background:var(--paper);position:relative;vertical-align:-1px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.bar.mid i{background:var(--hatch)}
+.bar.hi{border-color:var(--signal)}.bar.hi i{background:var(--signal)}
+
+/* ---------------------------------------------------------------- the shell */
+.stage{position:relative;padding:14px;border:1px solid var(--ink);background:var(--paper2)}
+.stage::before,.stage::after{content:"";position:absolute;width:14px;height:14px;border:solid var(--ink)}
+.stage::before{top:-6px;left:-6px;border-width:2px 0 0 2px}
+.stage::after{bottom:-6px;right:-6px;border-width:0 2px 2px 0}
+.scroller{overflow-x:auto}
+.shell{position:relative;min-width:1060px;height:720px;display:grid;grid-template-columns:var(--railw,224px) 1fr;border:1px solid var(--ink);background:var(--paper);overflow:hidden}
+.shell.collapsed{--railw:56px}
+.rail{border-right:1px solid var(--ink);display:flex;flex-direction:column;background:var(--paper)}
+.rail .rh{height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--ink)}
+.rail .rh img{width:30px}
+.rail .rh b{font-size:12px;letter-spacing:.24em}
+.rail .rh button{margin-left:auto;font-size:13px;width:22px;height:22px;border:1px solid var(--rule)}
+.collapsed .rail .rh b,.collapsed .rail .rh button.col{display:none}
+.sess{list-style:none;margin:0;padding:6px 0;flex:1;overflow:auto}
+.sess li button{width:100%;text-align:left;display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:9px 12px 9px 14px;border-left:4px solid transparent}
+.sess li button:hover{background:var(--paper2)}
+.sess li button.on{background:var(--paper2);border-left-color:var(--ink)}
+.sess .nm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess .st{font-size:10px;letter-spacing:.1em;color:var(--graphite);text-transform:uppercase;grid-column:1}
+.sess .ct{grid-row:1/3;grid-column:2;align-self:center;font-size:10px;font-weight:700;border:1px solid var(--ink);min-width:20px;height:20px;display:grid;place-items:center}
+.sess .ct.att{background:var(--ink);color:var(--paper)}
+.collapsed .sess li button{grid-template-columns:1fr;padding:9px 0;justify-items:center}
+.collapsed .sess .nm,.collapsed .sess .st{display:none}
+.collapsed .sess .ct{grid-column:1}
+.rail .rf{border-top:1px solid var(--rule);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.collapsed .rail .rf .btn span{display:none}
+.main{display:grid;grid-template-rows:37px 1fr 26px;min-width:0}
+.tabs{display:flex;border-bottom:1px solid var(--ink);align-items:stretch}
+.tabs button.v{padding:0 14px;font-size:11px;font-weight:600;letter-spacing:.12em;border-right:1px solid var(--rule);color:var(--graphite)}
+.tabs button.v:hover{color:var(--ink);background:var(--paper2)}
+.tabs button.v.on{background:var(--ink);color:var(--paper)}
+.tabs button.v .k{font-weight:400;opacity:.6;margin-left:6px;font-size:10px}
+.hud{margin-left:auto;display:flex;align-items:center;gap:14px;padding:0 12px;font-size:11px;font-weight:600;letter-spacing:.06em;white-space:nowrap}
+.hud button.ctx{display:flex;align-items:center;gap:6px}
+.hud .bar{width:76px}
+.hud .engs{display:flex;gap:4px}
+.view{position:relative;overflow:auto;min-height:0}
+.status{border-top:1px solid var(--ink);display:flex;align-items:center;gap:18px;padding:0 12px;font-size:10px;letter-spacing:.12em;color:var(--graphite);text-transform:uppercase}
+.status b{color:var(--ink)}
+.status .rm{margin-left:auto}
+.refresh{position:absolute;inset:0;z-index:20;display:none}
+.toasts{position:absolute;right:14px;bottom:38px;z-index:15;display:flex;flex-direction:column;gap:8px;max-width:380px}
+.toast{background:var(--ink);color:var(--paper);padding:10px 12px;font-size:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;border:1px solid var(--ink)}
+.toast .mk{border-color:var(--paper);background:repeating-linear-gradient(45deg,var(--paper) 0 1.4px,transparent 1.4px 5px)}
+.toast .acts{grid-column:2;display:flex;gap:8px;margin-top:4px}
+.toast .btn{background:var(--paper);color:var(--ink);border-color:var(--paper);padding:2px 8px}
+.toast .btn.ghost{background:none;color:var(--paper)}
+
+/* terminal view */
+.term{padding:14px 18px 8px;font-size:13px;line-height:1.7;min-height:100%;display:flex;flex-direction:column}
+.term .out{flex:1}
+.term .ln{white-space:pre-wrap;word-break:break-word}
+.term .cmd{color:var(--ink);font-weight:600}
+.term .k{color:var(--graphite)}
+.term .bd{font-weight:700}
+.term .er{color:var(--signal)}
+.term .ok{color:var(--olive);font-weight:600}
+.term .pend{border:1px dashed var(--ink);padding:0 4px;font-weight:600}
+.term .in{display:flex;gap:8px;align-items:center;padding-top:6px}
+.term .in .ps{font-weight:600;white-space:nowrap}
+.term .in input{flex:1;border:0;background:none;outline:none;caret-color:var(--ink);font-size:13px;padding:0}
+.term .hint{font-size:11px;color:var(--graphite);padding-top:2px}
+.term .hint button{text-decoration:underline;text-underline-offset:2px;color:var(--ink);margin-right:10px}
+
+/* generic panes inside views */
+.pane{padding:18px}
+.split{display:grid;grid-template-columns:1fr 300px;height:100%}
+.split>.side{border-left:1px solid var(--ink);overflow:auto;padding:16px;background:var(--paper)}
+.seg{display:inline-flex;border:1px solid var(--ink)}
+.seg button{padding:4px 10px;font-size:11px;font-weight:600;letter-spacing:.1em;border-right:1px solid var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:var(--paper)}
+.vh{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.vh h3{font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.vh .sp{flex:1}
+.ag-row{cursor:pointer}
+.ag-row:hover td{background:var(--paper2)}
+.ag-row.sel td{background:var(--paper2);box-shadow:inset 0 -1px var(--ink)}
+.log{margin-top:14px;border-top:1px solid var(--ink);padding-top:8px;font-size:12px;line-height:1.8;max-height:170px;overflow:auto}
+.log .tm{color:var(--graphite);margin-right:10px}
+.office{display:block;width:100%;max-width:880px;image-rendering:pixelated;border:1px solid var(--ink);cursor:pointer}
+.det h4{margin:14px 0 6px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--graphite);font-weight:600}
+.det .prompt{background:var(--paper2);padding:8px;font-size:12px;border-left:3px solid var(--ink)}
+.det ul{margin:0;padding-left:16px;font-size:12px}
+.det .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.issue{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:9px 10px;border-bottom:1px solid var(--rule);cursor:pointer;align-items:center}
+.issue:hover{background:var(--paper2)}
+.issue.sel{background:var(--paper2);box-shadow:inset 3px 0 var(--ink)}
+.issue .id{font-weight:700;font-size:12px}
+.issue .ti{font-size:13px}
+.issue .lb{grid-column:2;display:flex;gap:4px;flex-wrap:wrap}
+.step{display:grid;grid-template-columns:22px 1fr auto;gap:2px 12px;padding:14px 4px;border-bottom:1px dashed var(--rule);align-items:center}
+.step .mk{grid-row:1/3;width:14px;height:14px}
+.step .nm{font-size:14px}
+.step .ds{font-size:12px;color:var(--graphite);grid-column:2}
+.step .ac{grid-row:1/3;grid-column:3}
+.find{margin-top:6px;grid-column:2/4;border:1px solid var(--signal);padding:8px 10px;font-size:12px}
+.find b{color:var(--signal)}
+.doc{max-width:70ch;font-size:13px}
+.doc h1{font-size:20px;letter-spacing:.06em;margin-bottom:6px}
+.doc h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin:22px 0 8px}
+.doc p{margin:8px 0}
+.doc .callout{border:1px solid var(--ink);border-left-width:4px;padding:8px 12px;margin:12px 0}
+.doc ul{padding-left:18px}
+.toc a{display:block;text-decoration:none;padding:7px 10px;border-left:3px solid transparent;font-size:13px}
+.toc a:hover{background:var(--paper2)}
+.toc a.on{border-left-color:var(--ink);background:var(--paper2);font-weight:600}
+.res{border-bottom:1px solid var(--rule);padding:10px 0}
+.res .src{font-size:11px;color:var(--graphite);letter-spacing:.04em}
+.res mark{background:var(--ink);color:var(--paper);padding:0 2px}
+.metric{border:1px solid var(--ink);padding:10px 12px}
+.metric b{display:block;font-size:24px;letter-spacing:.02em}
+.metric span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--graphite)}
+.field{display:flex;align-items:center;gap:8px;border:1px solid var(--ink);padding:5px 10px;background:var(--paper)}
+.field input{border:0;outline:0;background:none;flex:1}
+select.s{border:1px solid var(--ink);background:var(--paper);padding:3px 6px;border-radius:0}
+.fact{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.fact .pv{font-size:11px;color:var(--graphite)}
+
+/* palette */
+.pal{position:absolute;inset:0;z-index:25;background:rgba(244,239,227,.86);display:none;justify-content:center;padding-top:80px}
+.pal.on{display:flex}
+.pal .pb{width:560px;max-width:92%;border:1px solid var(--ink);background:var(--paper);align-self:flex-start}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--ink);padding:12px 14px;outline:0;background:var(--paper);font-size:14px}
+.pal ul{list-style:none;margin:0;padding:4px 0;max-height:340px;overflow:auto}
+.pal li{display:flex;gap:12px;padding:7px 14px;font-size:13px;cursor:pointer}
+.pal li .ty{margin-left:auto;font-size:10px;letter-spacing:.12em;color:var(--graphite);text-transform:uppercase}
+.pal li.on{background:var(--ink);color:var(--paper)}
+.pal li.on .ty{color:var(--ash)}
+
+/* splash overlay inside shell */
+.splashov{position:absolute;inset:0;z-index:22;background:var(--paper);display:none;place-items:center;cursor:pointer}
+.splashov.on{display:grid}
+.splashov canvas{max-width:96%;max-height:96%}
+
+/* brand */
+.lv{display:grid;place-items:center;min-height:260px;padding:24px;border:1px solid var(--ink)}
+.lv img{max-width:100%;max-height:220px}
+.lv.dark{background:var(--ink)}
+.lv.dark img{filter:invert(1) sepia(.18) brightness(1.02)}
+.lv.p2{background:var(--paper2)}
+.cap{font-size:12px;margin-top:8px}
+.sizes{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
+.sizes figure{margin:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.sizes figcaption{font-size:11px;color:var(--graphite)}
+.clear{position:relative;display:inline-block;padding:var(--r,40px);outline:1px dashed var(--graphite);outline-offset:0}
+.clear img{display:block;width:260px;outline:1px solid var(--rule)}
+.clear .r{position:absolute;font-size:10px;color:var(--graphite)}
+.dont{display:grid;place-items:center;height:150px;border:1px solid var(--rule);position:relative;overflow:hidden}
+.dont img{max-height:110px;max-width:80%}
+.dont::after{content:"";position:absolute;right:8px;top:8px;width:14px;height:14px;border:1.5px solid var(--signal);background:linear-gradient(45deg,transparent 43%,var(--signal) 43% 57%,transparent 57%),linear-gradient(-45deg,transparent 43%,var(--signal) 43% 57%,transparent 57%)}
+.sw{border:1px solid var(--ink);cursor:pointer;text-align:left;display:flex;flex-direction:column}
+.sw i{display:block;height:84px;border-bottom:1px solid var(--ink)}
+.sw div{padding:8px 10px;font-size:12px;line-height:1.5}
+.sw b{display:block}
+.sw:hover{background:var(--paper2)}
+.scale div{display:grid;grid-template-columns:70px 1fr;align-items:baseline;gap:16px;border-bottom:1px solid var(--rule);padding:8px 0;overflow:hidden;white-space:nowrap}
+.scale span{font-size:11px;color:var(--graphite)}
+.spec{font-size:12px}
+.sample{outline:none;border:1px dashed var(--rule);padding:10px 14px;font-size:22px;min-height:56px}
+.agc{border:1px solid var(--ink);padding:12px;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;cursor:pointer;background:var(--paper)}
+.agc canvas{width:48px;height:48px;image-rendering:pixelated;border:1px solid var(--ink);background:var(--paper2)}
+.agc h4{margin:0;font-size:12px;letter-spacing:.06em}
+.agc .act{font-size:11px;color:var(--graphite);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agc .bar{width:100%;margin-top:6px}
+.splashbox{border:1px solid var(--ink);padding:14px;background:var(--paper);overflow:auto}
+.splashbox canvas{display:block;margin:0 auto;max-width:100%;height:auto}
+.timing td:first-child{white-space:nowrap}
+.foot{margin-top:64px;border-top:1px solid var(--ink);padding:14px 0 40px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:11px;letter-spacing:.12em;color:var(--graphite);text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="tbar">
+    <span class="tag">RADOME C2</span>
+    <span class="cls">UNCLASSIFIED // PROPUESTA DE DISEÑO V1</span>
+    <nav aria-label="Secciones">
+      <a href="#app">01 App</a><a href="#marca">02 Logotipo</a><a href="#color">03 Color</a><a href="#tipo">04 Tipografía</a><a href="#comp">05 Componentes</a><a href="#mov">06 Movimiento</a><a href="#term">07 Terminal</a>
+    </nav>
+    <span class="dtg" id="dtg">—</span>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ================================================================ hero -->
+<div class="hero">
+  <div class="logo"><img src="../logos/radome-app-alpha.png" alt="Logotipo RADOME: águila calva grabada en picado, con las alas abiertas y las garras sobre la palabra RADOME"></div>
+  <div>
+    <div class="lbl mut">Workspace de agentes · e-ink militar</div>
+    <h1>RADOME</h1>
+    <p class="lede">La cúpula que protege el radar. Un único entorno para lanzar, observar y verificar agentes de IA sobre tu código: sesiones, terminal, agentes, Git, documentación y memoria. Se presenta como una pantalla de tinta electrónica: tinta sobre papel crema, sin brillos ni degradados, y lo nuevo se imprime en su sitio.</p>
+    <div class="facts">
+      <div><b>VOZ</b><span>Parte de operaciones: sobrio, preciso, sin jerga que oscurezca.</span></div>
+      <div><b>COLOR</b><span>Tinta y grises e-ink sobre crema; <span style="color:var(--olive);font-weight:600">olive</span> para OK, <span style="color:var(--signal);font-weight:600">signal</span> solo para FAIL.</span></div>
+      <div><b>TIPO</b><span>IBM Plex Mono en toda la interfaz, la documentación y la terminal.</span></div>
+      <div><b>MOVIMIENTO</b><span>Sin interpolaciones: refresco completo al cambiar de sesión, parcial e invertido 70 ms para lo nuevo.</span></div>
+    </div>
+    <div class="motto">Command the swarm · Orquesta el enjambre</div>
+    <div class="cta"><a class="btn pri" href="#app">Probar la app ↓</a><a class="btn" href="#term">Ver el splash</a></div>
+  </div>
+</div>
+
+<!-- ================================================================ 01 app -->
+<section id="app">
+  <div class="sh"><span class="n">01</span><h2>La app · prototipo navegable</h2></div>
+  <p class="lede">Todo funciona: cambia de sesión en el rail, abre vistas arriba, escribe comandos <code>rad</code> en la terminal (prueba <code>rad help</code>), aprueba lo pendiente, valida el MR paso a paso o crea una rama nueva desde una tarea. <kbd>Ctrl</kbd>+<kbd>K</kbd> abre la paleta; <kbd>Alt</kbd>+<kbd>1…7</kbd> cambia de vista y <kbd>Alt</kbd>+<kbd>↑↓</kbd> de sesión.</p>
+  <div class="stage"><div class="scroller">
+    <div class="shell" id="shell">
+      <aside class="rail">
+        <div class="rh"><img src="../logos/radome-ink-alpha.png" alt=""><b>RADOME</b><button class="col" id="collapse" title="Colapsar rail" aria-label="Colapsar rail">‹</button></div>
+        <ul class="sess" id="sess" aria-label="Sesiones"></ul>
+        <div class="rf">
+          <button class="btn" id="newsess" title="Nueva sesión desde una tarea">＋ <span>Nueva sesión</span></button>
+          <button class="btn ghost" id="expand" style="display:none" aria-label="Expandir rail">›</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="view" id="view"></div>
+        <div class="status" id="status"></div>
+      </div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+      <div class="pal" id="pal"><div class="pb"><input id="palin" placeholder="Comando, sesión o vista…" aria-label="Paleta de comandos"><ul id="pallist"></ul></div></div>
+      <div class="splashov" id="splashov" title="Cualquier tecla o clic para saltar"><canvas id="splashcv"></canvas></div>
+      <div class="refresh" id="refresh"></div>
+    </div>
+  </div></div>
+  <p class="sm mut" style="margin-top:10px">Datos de ejemplo. El rail colapsa a 56 px con <b>‹</b>. La app real mapea <kbd>Ctrl</kbd>+<kbd>1…9</kbd> a sesiones; aquí el navegador se los reserva.</p>
+</section>
+
+<!-- ================================================================ 02 logo -->
+<section id="marca">
+  <div class="sh"><span class="n">02</span><h2>Logotipo</h2></div>
+  <p class="lede">Dos piezas de autor propio, con el fondo eliminado para que se asienten sobre cualquier papel. La versión a color es la firma de la app y la documentación; la versión de tinta es la que se reduce: rail, iconos, favicon y terminal.</p>
+  <div class="grid g3">
+    <div><div class="lv"><img src="../logos/radome-app-alpha.png" alt="Logotipo a color sobre papel"></div><div class="cap"><b>Color · paper</b> <span class="mut">radome-app-alpha.png · app, docs, portada</span></div></div>
+    <div><div class="lv p2"><img src="../logos/radome-ink-alpha.png" alt="Logotipo de tinta sobre paper-2"></div><div class="cap"><b>Tinta · paper-2</b> <span class="mut">radome-ink-alpha.png · rail, iconos, terminal</span></div></div>
+    <div><div class="lv dark"><img src="../logos/radome-ink-alpha.png" alt="Logotipo de tinta invertido sobre fondo de tinta"></div><div class="cap"><b>Invertido · ink</b> <span class="mut">la de tinta en papel sobre fondo oscuro; nunca la de color</span></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:28px">
+    <div class="box">
+      <h3>Área de respeto</h3>
+      <div style="display:grid;place-items:center;padding:12px 0">
+        <div class="clear" style="--r:34px"><img src="../logos/radome-app-alpha.png" alt=""><span class="r" style="top:10px;left:50%;transform:translateX(-50%)">R</span><span class="r" style="left:12px;top:50%">R</span></div>
+      </div>
+      <p class="sm mut">La altura de la «R» de RADOME alrededor de todo el conjunto. Nada entra en ese margen.</p>
+    </div>
+    <div class="box">
+      <h3>Tamaños mínimos</h3>
+      <div class="sizes">
+        <figure><img src="../logos/radome-app-alpha.png" style="width:160px" alt=""><figcaption>≥ 96 px · color</figcaption></figure>
+        <figure><img src="../logos/radome-ink-alpha.png" style="width:64px" alt=""><figcaption>48–95 px · tinta</figcaption></figure>
+        <figure><img src="../logos/radome-ink-alpha.png" style="width:32px" alt=""><figcaption>32 px · rail</figcaption></figure>
+        <figure><b style="font-size:12px;letter-spacing:.24em">RADOME</b><figcaption>&lt; 32 px · solo palabra</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="box" style="margin-top:16px">
+    <h3>Usos incorrectos</h3>
+    <div class="grid g4">
+      <div><div class="dont"><img src="../logos/radome-app-alpha.png" style="transform:scaleX(1.45)" alt=""></div><div class="cap mut">Deformar</div></div>
+      <div><div class="dont"><img src="../logos/radome-app-alpha.png" style="filter:hue-rotate(160deg) saturate(2.2)" alt=""></div><div class="cap mut">Recolorear</div></div>
+      <div><div class="dont" style="background:var(--ink)"><img src="../logos/radome-app-alpha.png" alt=""></div><div class="cap mut">Color sobre fondo oscuro</div></div>
+      <div><div class="dont" style="background:repeating-linear-gradient(45deg,var(--ash) 0 6px,var(--paper) 6px 12px)"><img src="../logos/radome-app-alpha.png" style="transform:rotate(-12deg)" alt=""></div><div class="cap mut">Girar o poner sobre tramas</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 03 color -->
+<section id="color">
+  <div class="sh"><span class="n">03</span><h2>Color · tintas</h2></div>
+  <p class="lede">Los grises de una pantalla e-ink y dos tintas de color con uso restringido. Pulsa una muestra para copiar su valor.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))" id="swatches"></div>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="box">
+      <h3>Estado → forma, nunca solo color</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <span class="chip"><i class="mk pass"></i>PASS</span><span class="chip" style="border-color:var(--signal);color:var(--signal)"><i class="mk fail"></i>FAIL</span><span class="chip"><i class="mk blocked"></i>▲ BLOCKED</span><span class="chip"><i class="mk run"></i>EN CURSO</span><span class="chip"><i class="mk wait"></i>EN ESPERA</span><span class="chip"><i class="mk act"></i>ACTIVO</span>
+      </div>
+      <h3 style="margin-top:20px">Motores · por relleno, sin logos de terceros</h3>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="eng claude">claude</span> tinta sólida <span class="eng codex">codex</span> tramado <span class="eng copilot">copilot</span> contorno</div>
+    </div>
+    <div class="box">
+      <h3>Grises intermedios como en e-ink</h3>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center" class="sm">
+        <div><div style="height:64px;border:1px solid var(--ink);background:var(--dither)"></div>Tramado 50 %</div>
+        <div><div style="height:64px;border:1px solid var(--ink);background:var(--hatch)"></div>Rayado 45°</div>
+        <div><div style="height:64px;border:1px solid var(--ink);background:var(--ash)"></div>Gris plano</div>
+      </div>
+      <p class="sm mut" style="margin-top:12px">Donde no hay tono (terminal sin truecolor, impresión), el gris se resuelve con trama o rayado.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 04 type -->
+<section id="tipo">
+  <div class="sh"><span class="n">04</span><h2>Tipografía · IBM Plex Mono</h2></div>
+  <div class="grid g2">
+    <div class="box scale" id="scale"></div>
+    <div class="box">
+      <h3>Prueba</h3>
+      <div class="sample" contenteditable="true" spellcheck="false" id="sample">ALPHA-1 · orchestrator · ctx 18 %</div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap" class="seg" id="wsel"><button data-w="400" class="on">400</button><button data-w="500">500</button><button data-w="600">600</button><button data-w="700">700</button></div>
+      <table class="t spec" style="margin-top:18px">
+        <tr><th>Rol</th><th>Peso</th><th>Uso</th></tr>
+        <tr><td>Display</td><td>700 · +0,28 em</td><td>Logotipo de texto, títulos de vista</td></tr>
+        <tr><td>Etiquetas</td><td>600 · +0,12–0,18 em</td><td>Pestañas, HUD, cabeceras, estado</td></tr>
+        <tr><td>UI</td><td>400 / 600</td><td>Interfaz y documentación</td></tr>
+        <tr><td>Terminal</td><td>400 / 700</td><td>Shell, IDs, comandos <code>rad</code></td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 05 components -->
+<section id="comp">
+  <div class="sh"><span class="n">05</span><h2>Componentes</h2></div>
+  <div class="grid g2">
+    <div class="box">
+      <h3>Acciones</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Crear MR</button><button class="btn">Ejecutar paso</button><button class="btn ok">Aprobar</button><button class="btn danger">Detener agente</button><button class="btn ghost">Ver evidencia</button><button class="btn" disabled>Pendiente</button></div>
+      <h3 style="margin-top:22px">Pestañas de vista</h3>
+      <div class="tabs" style="border:1px solid var(--ink);height:36px"><button class="v on">TERMINAL</button><button class="v">AGENTES</button><button class="v">GIT</button><button class="v">MR</button></div>
+      <h3 style="margin-top:22px">Campo de comando</h3>
+      <div class="field"><b>›</b><input value="rad mr validate 412" aria-label="Ejemplo de campo"><kbd>↵</kbd></div>
+    </div>
+    <div class="box">
+      <h3>HUD de contexto · arrastra</h3>
+      <div style="display:flex;align-items:center;gap:12px;font-size:12px;font-weight:600"><span>CTX <span id="hudv">42</span>%</span><span class="bar" id="hudbar" style="width:160px"><i style="width:42%"></i></span><span class="mut" id="hudt" style="font-weight:400">sólido &lt; 60 %</span></div>
+      <input type="range" min="0" max="100" value="42" id="hudr" style="width:100%;margin-top:14px;accent-color:#1B1B18" aria-label="Porcentaje de contexto">
+      <p class="sm mut">Sólido por debajo del 60 %, rayado hasta el 85 %, <span style="color:var(--signal)">signal</span> por encima; ahí el HUD propone <code>rad compact</code>.</p>
+      <h3 style="margin-top:18px">Aviso</h3>
+      <div class="toast" style="max-width:420px"><i class="mk"></i><div><b>DELTA-4 BLOCKED</b> · sin cuenta de test para SSO</div><div class="acts"><button class="btn">Desbloquear</button><button class="btn ghost">Ignorar</button></div></div>
+    </div>
+  </div>
+  <h3 class="lbl mut" style="margin:26px 0 12px">Tarjetas de agente · sprites 16×16 en tres tintas</h3>
+  <div class="grid g4" id="cards"></div>
+</section>
+
+<!-- ================================================================ 06 motion -->
+<section id="mov">
+  <div class="sh"><span class="n">06</span><h2>Movimiento · refresco de tinta</h2></div>
+  <div class="grid g3">
+    <div class="box">
+      <h3>Refresco completo</h3>
+      <div id="fulldemo" style="position:relative;height:120px;border:1px solid var(--ink);display:grid;place-items:center;font-weight:700;letter-spacing:.24em">SESIÓN A</div>
+      <button class="btn" style="margin-top:12px" id="fullbtn">Cambiar de sesión</button>
+      <p class="sm mut" style="margin-top:10px">Tinta, papel, tinta, papel en ≤ 400 ms. Solo al arrancar y al cambiar de sesión.</p>
+    </div>
+    <div class="box">
+      <h3>Refresco parcial</h3>
+      <div id="partdemo" style="display:grid;gap:6px"></div>
+      <button class="btn" style="margin-top:12px" id="partbtn">Llega un evento</button>
+      <p class="sm mut" style="margin-top:10px">El bloque nuevo aparece invertido 70 ms y se asienta. Nada se desliza ni se funde.</p>
+    </div>
+    <div class="box">
+      <h3>Reducir movimiento</h3>
+      <label style="display:flex;gap:10px;align-items:center;font-size:13px"><input type="checkbox" id="rm" style="accent-color:#1B1B18;width:16px;height:16px"> Sin destellos en toda la página</label>
+      <table class="t timing" style="margin-top:14px">
+        <tr><th>Token</th><th>Valor</th></tr>
+        <tr><td>flash.full</td><td>4 × 80 ms</td></tr>
+        <tr><td>flash.partial</td><td>70 ms invertido</td></tr>
+        <tr><td>print.band</td><td>2 filas / 40 ms</td></tr>
+        <tr><td>input</td><td>inmediato</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 07 terminal -->
+<section id="term">
+  <div class="sh"><span class="n">07</span><h2>Terminal · splash</h2></div>
+  <p class="lede">Al arrancar, la terminal se pinta de papel y el logotipo de tinta se imprime en bandas de refresco parcial. Es el búfer real de <code>splash/radome_splash.py</code>, reproducido aquí con su misma secuencia.</p>
+  <div class="vh"><div class="seg" id="smode"><button data-m="half" class="on">MEDIOS BLOQUES</button><button data-m="braille">BRAILLE</button><button data-m="ascii">ASCII</button></div><button class="btn pri" id="splay">▶ Reproducir</button><span class="sp"></span><span class="sm mut" id="sinfo"></span></div>
+  <div class="splashbox"><canvas id="scv" role="img" aria-label="Splash de RADOME en terminal"></canvas></div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="box"><h3>Medios bloques</h3><p class="sm">Por defecto con truecolor: <code>▀</code> con dos grises por celda, un píxel cuadrado por media celda.</p></div>
+    <div class="box"><h3>Braille</h3><p class="sm"><code>--braille</code>, y siempre sin color: 2×4 puntos por celda con tramado ordenado.</p></div>
+    <div class="box"><h3>ASCII</h3><p class="sm"><code>--ascii</code>: rampa de densidad de diez niveles para terminales mínimas.</p></div>
+  </div>
+</section>
+
+<footer class="foot"><span>RADOME · propuesta de interfaz e identidad v1</span><span>Tokens en docs/brand/04-identidad-marca.md · logos en docs/logos/</span></footer>
+</main>
+
+<script>
+/*SPLASH:BEGIN*/const SPLASH={"half":{"rows":[{"c":"  RADOME C2                               UNCLASSIFIED // FOR DEVELOPMENT USE                           090043Z DEC 26  ","f":"0zzzzzzzzzzz000000000000000000000000000000fffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000","b":"z00000000000zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"011111111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzbvzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzz0izzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzlbzzzzzr01zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzz50yzzzzn00rzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzz002zzzzp013zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzz1008zzzy060bzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz5lz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzc0407zzz09e0izzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzb0tzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzozzzv03303xzo0oi0fzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzy600zz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzy0ozzze09500nz64zn0dzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzh000ezzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzz00fzzz20mc006q0czx04zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzztvzu20d20zzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzz0003wzz00tsb0000bzz10qzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzh0u50ej40lzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzb01007sz60nzzn1005zzk07yzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzyfzzm0000lrc00gzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzy0043101h508zzzn200nzz80bzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzyd0jk000atze000pzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzl01adda00000ezzzh104vzt10ozzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzxa00005hnzzq0008zzzzk0z0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzh08oqszpa0000ef700006zzh0lzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzo10205mzzzzh0007vzzxg00izzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzq00exzzzzc000031114dfyzi0zzzzzzzzzzzzzzzzzzzzzzzzzzzzwc04nzzzzzpd2007jvym900106zz0000000000000000","b":"zzzzzzzzzzzzzzzzz2hszzzzzm008ozzzma101111009xzz0qzzzzzzzzzzzzzzzzzzzzzzzzzl00lzzzt95000000010000dmf13zzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000z5000048cge00007ipic411116iepzv0ozzzzzzzzzzzzzzzzzzzzzzzl04uzm2a200000003ejkowzzq103zzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzw0011378431211000000000101dmzz0szzzzzzzzzzzzzzzzzzzzzy00lzn0000011103aipyzzzyi800izzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzl0025akxzzzzvd87000ho30103rzz0wzzzzzzzzzzzzzzzzzzzzp09zzc0011111129gosrpkc3000izzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzm004fntzzzzzzvnd4008a2109szu0wzzzzzzzzzzzzzzzzzzzl00szi0011111000000000006nzzzzzqizzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzye00029dfffdb820100001004xz0rzzzzzzzzzzzzzzzzzzq03lzw001111117a6cdbki80000000000pzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzk4000000000010ap8016msz4fzzzzzzzzzzzzzzzzzx00hwz4011111100dkozzzzzzzzsmf500ozzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzxxrlc10009itpge9841102e4100qzh0zzzzzzzzzzzzzzzzz10ewzn01111110000000dmuyumh70006zzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzw000028hrzzzzzzul901110000144rz0yzzzzzzzzzzzzzzz103qzz10111112dgdd5e00000000008uzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzr00136hszzzth400001114rf200hzz88zzzzzzzzzzzzzz600ewzs0111110009pzzzzk0004mwzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzv8006cc920004195921102d71005qz0pzzzzzzzzzzzzv005tzk3011115150009pzzzzve108jpqzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzohe1001jzuzsk20111000001ctzk0zzzzzzzzzzzz504kzx00111112kmig8000doipjg50000zzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzt602qzzzzk000001118wn2004qz90zzzzzzzzzz506aoza011110000mzzzd00000000003nzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzz8003crzzs9000ccg511100650007xz11yzzzzzzr00043cq001111653005uzzs33pypmnszzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzr002gi7000kzzzj00001104k80008ny90fmq500008500030111110mqb6006hgh30izzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzma63007xzzr10085411108f50002rzs200200un7zf08001111000tzx2000000000szzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzz52ezzs307ltpe00111009710004rzo5dzzkzzzzlx7001166300jtt36wk966akzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzo00anh100mzzz6001211109f61110008700rzzzzzzzz68010jk90012508zzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzud01007rzzc05cgg1111100011111007zzzzzwzzzzzzz0000eg1cl00000zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzt00lth00gzzj000111111111000000fzzziczzzzzzj0000000zzzvwzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzb00000jzzb049b1111111105920dsxzszzrzuzzzzz200sb20izzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzd0izo00vwn0131111112lb10anzzs3kzzzzzzzzz92zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz002000vzs0ccc001110000004nyzzzzzzzzqzzzzz0zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzztqd0fzf0ivf1ba0110b910ezzzj2izzzzzm0fzzzsazzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz80000czc0wi0011do500000kzxtyzzzzzz0dzzz5zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzzzzzzum0000ac001100000ao5vzzrnszzzzzzhcgzzlkzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz000011110012g3dr8cwc05evzzzzn0070ozzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzzzzzzzzzl201110000460000002z8000000mvankpop9zzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzxd000111070art6001120300000tym0bf0jzxz6qzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzzzzl34a0111104ihzzs5k11111111101zzzz4l302xzpdzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzwd0axo0d20110lztzzcza01111111125azzzz2h6z0zmezzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzi00izz6cu182110rsozzzj3011111110eq0wzzzr90zir4tzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzsc00gzzznbzz0r82007klsxz7k001111112gjzs3zzzze0zu0jzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzn0euzzzzoszy1zi4d0089zezw750003011101hzz0xzzzznzsmzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzz0gzzudfzzw8zv1z0600k0cse006gsz1011100kz0gzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzz7005zzzwkzz5zhj506b01k007zzzz8001101pzq0zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzq11tzzznszzdzz5z602002000zzzzzrm01114czz7rzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzz36zzzz9pzzrwzlzz0000000gozzzzzzy020100k7e1zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzx0bmd0tzzquzxuze000hu00zzzzzzzzzla00100000bzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzh02zzznkzzfzz0kf0yz0rzzzzzzzzzznh00000gy1fzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzz56zzzj9zzazz3yzi5zz0szzzzzzzzzzzzr0j004uzg09e7rzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzg0hj60zzb1p1f60azzzs010rzzzzzzzzzzszthf0pzznnw09ezzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzqa9a00082bx4vzrtzwzzzv0zzzzzzzzzzzzzzakzzzzbzzcn2zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzzzzzzzzzzzzzzznbza2zy0jk6zaozzzzzzzzzzzzw4zbccze3z2z4szzzzzzzzzzzzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzbvk0aza2200tmnzzzzzzzzzzzzz7x0c0vw010ynmzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzkijjjjjiwzzzzzzgo89bz0zzg2ggbjiiizzzzzzxhj0e8zhlm065mdszzrhfzzpijjjjjjhgzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzz000000000qzzzzzz1300lgzzzk20000000wzzzv0000005m87300a7zzz000wz8000000000zzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzze304caa500yzzzzx00000hzzzq500cab300yzz003aab000hzg000gzzj010yzl204caa800zzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzh0izzzz00wzzzzj0880gzzzzzx00zzzz00ozw00zzzzq00zzz0100zz1010yzzd0jzzzzjkzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzf0hzzzz00wzzzz60lk01zzzzzw00zzzz30ozw00zzzzt00zzz0000ur0000yzzb0jzzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzze0dzwxm00vzzzz00yz00zzzzzw00zzzz20ozw00zzzzt00zzz00b0a70b00yzzc05dbajzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzze00000006zzzzl01zz60kzzzzv00zzzz30ozw00zzzzt00zzz00x0000y00yzzc000005zzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzze000000azzzzz701cc308zzzzw00zzzz30ozw00zzzzt00zzz00z800az00yzzc06gedlzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzf0hzt00zzzzzz00000000zzzzw00zzzz30ozw00zzzzt00zzz00zs00sz00yzzc0izzzzzzzzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzf0hzzb05zzzzv00ljjl10szzzw00zzzz30ozx00zzzzu00zzz00zzjkzz00zzzc0hzzzzgezzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzzzc0dzzw00mzzze08zzzzc0bzzzp00zzzl00ozw00ozzzc00zzu00wzzzzw00qzz90ezzzw00xzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzz00008zza005z6000hzzm0005zj000000006zzz60000000czz0000zzzz0000zb000000000yzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ","f":"0000000000000000zzzzzzzz00007zzz004z4000fzzl0003zi00000009zzzzz600000dzzz0000zzzz0000za000000000xzzzzzzz0000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           C O M M A N D   T H E   S W A R M                                            ","f":"0000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                 COMMS ■ OK   AGENT MESH ■ OK   MEMORY ■ OK   KIT ■ OK                                  ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"  RAD 0.1 · F0                                                                                     ANY KEY TO CONTINUE  ","f":"00ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffff00","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}],"ey":2,"er":38,"motto":41,"check":42,"spans":[[33,43],[46,61],[64,75],[78,86]]},"braille":{"rows":[{"c":"  RADOME C2                               UNCLASSIFIED // FOR DEVELOPMENT USE                           090043Z DEC 26  ","f":"0zzzzzzzzzzz000000000000000000000000000000fffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000","b":"z00000000000zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"011111111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                ⣠⡀                                                                                      ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⢠⡄     ⠠⣿⣦                                                                                      ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⣾⣿⣦    ⠸⣿⣻⣦                                                                   ⡀                 ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⢺⣿⣿⣷⣄⡀ ⠈⣿⡟⣺⣷⡀                                                               ⣠⣾⡂                 ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                    ⣦⡀  ⠈⢻⣾⣻⣿⣷⣦⡀⠈⣿⣎⠊⡻⣶⣀                                                          ⣀⣴⣾⣿⡿                  ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                    ⣿⣿⣦⣤⡀ ⠻⣿⣮⡚⠺⡻⣶⣮⣿⣷⣄⠈⠻⢷⣦⡀                                                 ⣠⣴⢂⣠⣶⡾⣛⣯⣾⡟                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                    ⠸⣿⣿⣻⣿⣶⣦⣬⣙⣻⣦⣀⡀⠈⠛⠻⣿⣷⣦⡀⠈⠻⣶⣦⣀⡀                                      ⣠⣴⡆⣀⣠⣶⣾⡿⠿⠛⣩⣴⣾⣿⡿⠋                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                     ⠈⠻⣿⣾⡪⣪⡋⡛⠻⡿⣿⣿⣶⣦⣀⡢⣪⣿⣿⣷⣦⣤⡈⠛⠻⣦⡀                               ⣀⣠⣶⣾⣻⡿⠿⠛⠋⠈⠉⣠⣠⣶⣿⡿⠛⠋ ⣀⣠⣤⣶⡞                 ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                 ⣀⣀⡀⡀  ⠈⠛⠻⣶⣦⣀⡀⡀ ⠚⣛⣺⣿⣿⣿⣿⣿⣿⣿⣮⣊⡀ ⠈⣿⡂                         ⣀⣠⡤⠶⠚⡋⠉⣀⣨⣠⣤⣦⣶⣾⣾⣿⣿⣫⣭⣤⣦⣶⡶⠾⣻⣻⡿⠋                  ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                 ⠸⣿⣿⣿⣿⣾⡾⡶⡶⣾⣿⣿⣿⣿⣾⣶⣶⣮⣯⣿⣿⣿⣿⣾⣿⣮⣓⡂  ⣿⡂                     ⢀⣠⣶⡚⠋⣀⣤⣶⣾⣶⣾⣿⣿⣿⣿⣿⣻⡻⠪⠋⠉⠉⠈⠈⣠⣲⣲⣾⡿⠋                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                  ⠈⠻⣿⣿⣾⡺⠢⠢⠠   ⠂⠊⡫⡻⣿⣿⣿⣦⣬⣻⣿⣿⣿⣛⡢⡀⠠⣿⡂                   ⣀⣶⣾⠫ ⣠⣾⣿⣿⣿⣾⣿⣾⣿⣿⣿⣶⣶⣦⣶⣦⣶⣶⣶⡾⠿⠻⠛⠋  ⣀⣀                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                     ⠉⠛⠻⠻⣿⣾⣶⣶⣶⣶⣾⣾⣾⣾⣿⣿⣿⣾⠻⣿⣿⣾⣿⡳⡂ ⣻⡆                 ⢀⣰⣿⡫  ⣠⣿⣿⣿⣾⣿⣾⣿⣿⣯⣋⣚⡪⠉⠒⠊⠈⠋⠛⠛⠻⠻⠿⡻⣺⣿⣿⠟⠁                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                 ⠠⣦⣦⣦⣶⣶⡾⡻⡛⠛⠋⠉⠈⠂⠋⠋⣚⣫⣿⣿⣿⣿⣿⣶⣾⣾⣿⡿⡦⡀⠘⣷⡀               ⣰⣾⡿⠦⠂ ⣸⣿⣿⣿⣿⣾⣿⣾⡻⡿⣛⠾⣿⠻⣿⣶⣶⣦⣦⣤⣮⣮⣿⣿⡿⠛⠋                      ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                  ⠈⠻⣿⣿⣾⣚⣊⣊⣠⣠⣤⣶⣶⣾⣿⡿⣻⡿⣿⣿⣿⣿⣮⣘⣻⣿⣿⣶⣤⡀⠺⣷⡀             ⣾⣿⣿⡊ ⣀⣸⣿⣿⣿⣾⣿⣿⣿⣿⣿⣶⣦⣀⡀⡀ ⡈⠛⠻⠿⣿⣮⣨⣀⣀⡀⡀                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                     ⠈⠈⣋⣩⣿⡿⠿⠋⠋ ⠈⣠⣨⣶⣾⣿⣿⣿⣿⣿⣟⡛⠻⣾⣿⣮⣤⡀⠈⢻⣦⡀         ⣠⣾⡿⡯⡢⠂⣠⣿⣿⣿⣿⣿⣾⣿⣿⣮⣁⠊⠊⠛⠿⣿⣿⣶⣦⣮⣦⣲⣶⣾⣿⡿⠿⠋                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                     ⠺⣾⣿⣯⣒⣂⣠⣤⣶⣾⡿⠋⠛⠫⣚⣭⣾⣿⣿⣾⣿⣿⡾⡾⣿⣾⣿⣮⣂⣀⡛⢷⣦⣀⣀⡀⣠⣤⣤⣰⣾⡿⣿⣾⣿⣮⣢⣿⣿⣿⣿⣾⣿⣮⡻⡻⡿⣿⣷⣦⣀⡢⣨⣻⣿⣦⣈⠈⠉⠈⠈                            ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                       ⠈⠋⢛⣻⣿⣿⡋ ⣀⣠⣶⡾⡻⠛⠻⣫⣿⣿⣿⣾⣿⣶⣶⡾⣿⣿⣿⣾⣦⣤⡈⠛⠻⣿⣛⡛⠛⠦⠈⠛⠂⠉⠻⡛⢿⣿⣿⣾⣿⣿⣿⣿⣿⣦⣈⢊⡻⣾⣿⡻⠻⡾⡿⡿⡿⠶⠂                              ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⠐⠻⡿⣮⣦⣶⣾⡿⡛⠋ ⣀⣤⡾⡿⡻⣻⣿⣿⣿⣿⣿⣶⣾⣾⣿⣿⣿⣿⣿⣿⣾⣾⠛⠛⠂  ⡀     ⠻⠺⣿⣿⣿⣦⡸⡻⣿⡛⠿⣾⣾⣿⣷⣦⡀                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                            ⠰⠿⣿⣮⣶⣾⣾⡿⠋⠈⣠⣶⣿⣻⣿⣿⣿⣿⣾⣿⣾⣿⣾⣿⡿⣿⣿⣿⡿⠻⠒⠂⣀⡀⠈⠢⡀⠂    ⠘⣿⣾⣿⡻⠿⣾⣿⡆  ⠈                                      ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                ⣾⣿⣢⣠⣶⣾⡟⠁⣀⣴⡿⡻⣻⣿⣿⣿⣾⣿⣾⣿⣶⣾⣾⣿⡶⠶⠂⡀⡂⠛⠂⠂   ⡀⡀   ⠘⣯⡀                                             ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                 ⠈⠈⣸⣿⣪⣤⣾⡿⠃⣪⣾⠋⣊⣾⣿⣿⣿⡿⣋⣺⣿⣿⣦⣤⣠⡠⠂⡊⡂⡀    ⠈⠛⣶⣀  ⠈⣣⡀                                            ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                    ⠈⠈⠈⠛⠺⠛⣿⣷⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣋⣨⡾⣃⣠⡨⣈⣩⣬⣠⣀⡀   ⠺⠺⣦⣤⣠⣸⡇                                            ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                      ⣠⣠⣶⣾⣿⣿⣿⣿⡿⣻⡾⡻⣋⣿⣿⣿⣿⣿⣿⣿⣯⣴⣾⣿⣿⣿⠿⠛⠺⣦⣄⢲⣮⣋⡈⠲⠈⢳⡀                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                ⣀⣀⣤⡶⠚⣋⣭⠾⣿⣿⣿⣿⣿⡋⠚⣋  ⡤⠊⣡⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣻⣆   ⠙⣦⣻⣿⠳⣦⡀⢨⡇                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                          ⣀⣀⣠⣤⡶⠚⠋⠉⣀⡠⠚⢋⣴⠞⣫⣿⣿⣿⡿⣂⡴⢂⡀ ⣠⣚⣾⣿⣿⣿⣿⣿⣿⣿⣿⡻⡮⡂⠻⣆   ⠈⢢⣻ ⠸⣦⡾⠂                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                         ⠘⣿⣋⡀ ⣀⣀⡤⠊ ⢀⡤⠊⢀⡾⠋⣺⣿⣿⣶⢋⣤⣊⡄⣨⣮⣾⡿⠿⠻⠛⣿⣿⣿⣿⣿⣿⣶⡀ ⣿⡆    ⠉ ⠈⠁                                             ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                          ⣈⣩⣿⠛⠋  ⣀⡀⠊ ⡠⠊ ⡾⠃⣺⣿⣯⣾⣿⣿⣾⣿⣿⠋    ⠸⠻⣿⣿⣿⣿⣿⣢ ⡈⣷⡀                                                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                          ⠻⣯⣀⣀⣠⣠⠞⠁ ⢀⠂ ⢀⡚ ⣠⣿⣿⣿⡿⠿⣿⣿⠋⠁      ⠈⡏⣻⣿⣿⣿⣿⣦⣻⣮⣿⣄                                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                           ⠈⣨⡿⠋  ⣀⡴⠋ ⣠⡊ ⣠⠋⠘⣫⡾  ⣻⡈          ⠘⠃⠻⣿⠻⣾⣿⣆⡈⠛⠲⣤⣀⣀⣀⡀                                             ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                            ⠈⠻⠶⡶⢾⣯⣠⣠⡾⡯⡶⠚⣠⡚⠚⢋⡀ ⡀⠈⠛⠋⠻⣦⡀         ⠈ ⠈⠋⣨⠿⠂  ⠈⣬⡀⠺⡖⠲⣆                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                       ⢸⡋⣠⣦⡞ ⣠⡾⣦⣶⣾⡀⢸⡆            ⠠⡇⢀⣶⡾⣦⡀⠨⣷⣠⣿⡀⢻⡂                                         ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⣲⣶⣶⣶⣶⣶⣶⣶⣦⡀     ⠘⣦⣺⣶⣧⣠⡟  ⠈⢻⣧⣾⣶⣶⣶⣶⣶⣦⡀   ⢀⣰⣶⣶⣾⣾⣷⣆⣸⣇⡼⣻⣿⣾⣇⡾⠂  ⣲⣶⣶⡂ ⣲⣶⣶⣶⣶⣶⣶⣶⣶⣶                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⠊⣻⣿⡟⠋⠋⠋⠛⣿⣿⡂    ⢠⣿⡿⣻⣿⡟⠃   ⠈⠫⣿⣿⠋⠋⠋⠻⣿⣿⡂  ⣾⣿⠋⠋⠋⠋⠻⣿⣿⠋ ⠚⣿⣿⣿⣦⡀ ⣺⣿⣿⣿⡂ ⠈⣻⣿⡏⠋⠋⠋⠛⠿⠿                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                         ⣺⣿⡇⡀⡀⡀⣀⣿⣿⡂    ⣾⣿⡃⠸⣿⣿⡀    ⠠⣿⣿    ⣺⣿⡂  ⣿⣿    ⠨⣿⣿   ⣿⣿⣻⣿⣆⣸⣿⡿⣿⣿⡂  ⣺⣿⣇⣀⣀⣀⡀                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                         ⣺⣿⣿⣿⣿⣿⣿⡿⠋    ⣸⣿⣯⣠⣠⣻⣿⡇    ⠠⣿⣿    ⣺⣿⡂  ⣿⣿    ⠨⣿⣿   ⣿⣿⡈⣻⣿⣿⡿ ⣿⣿⡂  ⣺⣿⡿⠿⠿⠿⠯                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                         ⣺⣿⡇ ⠈⣻⣿⣆    ⢀⣿⣿⠿⠿⡿⠿⣿⣿⡀   ⠠⣿⣿    ⣺⣿⡂  ⣿⣿    ⠨⣿⣿   ⣿⣿⡀⠈⠿⠿⠂ ⣿⣿⡂  ⣺⣿⡇    ⣀⣀⡀                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⣤⣾⣿⣧⡦ ⠈⢻⣿⣦⡦ ⣠⣾⣿⣯⡄  ⢠⣾⣿⣧⡦ ⢠⣤⣿⣿⣦⣦⣦⣶⣿⡿⠂  ⣿⣿⣦⣦⣤⣦⣾⣿⡿  ⣦⣿⣿⣦    ⣦⣿⣿⣦ ⣠⣾⣿⣧⣤⣦⣦⣦⣿⣿⡂                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                        ⠚⠛⠛⠛⠃  ⠈⠛⠛⠋ ⠚⠛⠛⠛⠃  ⠘⠛⠛⠛⠋ ⠘⠛⠛⠛⠛⠛⠛⠛⠋     ⠙⠛⠛⠛⠛⠛⠋   ⠛⠛⠛⠛    ⠛⠛⠛⠛⠂⠘⠛⠛⠛⠛⠛⠛⠛⠛⠛⠂                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           C O M M A N D   T H E   S W A R M                                            ","f":"0000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                 COMMS ■ OK   AGENT MESH ■ OK   MEMORY ■ OK   KIT ■ OK                                  ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"  RAD 0.1 · F0                                                                                     ANY KEY TO CONTINUE  ","f":"00ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffff00","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}],"ey":2,"er":38,"motto":41,"check":42,"spans":[[33,43],[46,61],[64,75],[78,86]]},"ascii":{"rows":[{"c":"  RADOME C2                               UNCLASSIFIED // FOR DEVELOPMENT USE                           090043Z DEC 26  ","f":"0zzzzzzzzzzz000000000000000000000000000000fffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000","b":"z00000000000zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"011111111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ---------------------------------------------------------------------------------------------------------------------- ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                              .                                                                         ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          :   @                                                                         ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          @.  @.                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          @@  @@                                #                                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                        = =@@:=-%                              %@                                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                        @+ **#%@ *-                         ==%@:                                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                        #@@+@= +@::#                    ==*@**@-                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                         @*=+@@-=@#:++                +@%:.:%#  #-                                      ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                      .   +*  =@@@@# #             :+= :-#@@#*#@%                                       ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                      .@@%#@@@#%@@@# *           :#:+@@@@%-  -@+                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                       =@%.   +@%*@@ #          =% @@@@@@##%@=                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                         =@@@@@@@#@@:=.        -@ #@@@@*:  -+#@@                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                       *#%#:  =%@@%@# +       .@. @@@%#@@%+*@@+                                         ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                       -@@+=*@@@@@+@@.#       @* %@@@@%: .*%-                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                         .@%. -%@@@+@* #     #@ *@@@%:.@@##@@*                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                        .@%-+@==%@@@#@*:#..=@@@*@@@##@=:%+                                              ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          -@+ +%+%@@%%@#:+@+. =#@@@@-:@*@@-                                             ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          =@#@- *%%@@#@@@@#.    =@%+@%@#                                                ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                            +@#@ =@@@@@@%@#  -   +@#@                                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                              @*@.=%@@@@#@+ :     *                                                     ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                               =@#++=@@*%@= =   #  -                                                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                 :=@@@@@@*=.-+   #-*                                                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                 :%@@@#*@@@#@@*#+# =                                                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                              .+*@@@%: :#@@@@@  +@= :                                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           .++:.-+%@+. -@@@@@:+  @ %                                                    ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           @  . --*@#+.@@=@@@-=                                                         ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           *@. . .-@@@@%  +@@* =                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           %.-:    @@%#    %@@%@                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                            @  :  =--=      =@@===:                                                     ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                            =*@+%+*=  -*       *  -+=                                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                  -% @%:       =#-*#-                                                   ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          %%%@:   %@= =@@%#  :%@*=%@* :@ *%%%@                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          *@:-@   @@=  %#:%* @-:@* @@ @@ =@:-@                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          :%  @  =**=  *= -% @  #= @@+@@ .@ .                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          :@@@*  @++%  #+ -% @  #= @-@-@ .@@@                                           ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          :% @   @%%@  *= -% @  #= @ @ @ .@                                             ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          #@ +@ *@  @* @%=@* @*+@-.@. .@.+@++@                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                          +*  * =*  *= *++=   ++- .*. :*.-+++*                                          ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                           C O M M A N D   T H E   S W A R M                                            ","f":"0000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                 COMMS # OK   AGENT MESH # OK   MEMORY # OK   KIT # OK                                  ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"                                                                                                                        ","f":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":" ---------------------------------------------------------------------------------------------------------------------- ","f":"0pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},{"c":"  RAD 0.1 - F0                                                                                     ANY KEY TO CONTINUE  ","f":"00ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffff00","b":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","w":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}],"ey":2,"er":38,"motto":41,"check":42,"spans":[[33,43],[46,61],[64,75],[78,86]]}};/*SPLASH:END*/
+</script>
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ------------------------------------------------------------------ e-ink refresh */
+function partial(el){ if(!el||REDUCED) return; el.classList.add('inv'); setTimeout(()=>el.classList.remove('inv'),70); }
+function fullRefresh(host,swap){
+  const ov=host.querySelector('.refresh');
+  if(REDUCED||!ov){ swap&&swap(); return; }
+  setRefreshLabel('REFRESCO COMPLETO');
+  const seq=['#1B1B18','#F4EFE3','#1B1B18','#F4EFE3']; let i=0;
+  ov.style.display='block';
+  (function step(){
+    if(i===1&&swap) swap();
+    if(i<seq.length){ ov.style.background=seq[i++]; setTimeout(step,80); }
+    else { ov.style.display='none'; setRefreshLabel('REFRESCO PARCIAL'); }
+  })();
+}
+function dtg(d=new Date()){
+  const M=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const p=n=>String(n).padStart(2,'0');
+  return `${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}Z ${M[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
+}
+
+/* ------------------------------------------------------------------ sprites */
+const INK='#1B1B18',GR='#7A776E',ASH='#D6CFBE',PAPER='#F4EFE3',P2='#EBE5D6',RULE='#B9B2A1',OLIVE='#4E5531',SIGNAL='#A3271C';
+const SPRITE=['................','.....HHHHHH.....','....HHHHHHHH....','...HHHHHHHHHH...','....SSSSSSSS....','.....SDSSDS.....','.....SSSSSS.....','...BBBBAABBBB...','..BBBBBAABBBBB..','..SBBBBBBBBBBS..','..SBBBBBBBBBBS..','...BBBBBBBBBB...','....DDDDDDDD....','....DDD..DDD....','....DDD..DDD....','................'];
+const ROLE_BODY={orchestrator:GR,analyst:ASH,architect:GR,backend:INK,frontend:'dither',verifier:GR,reviewer:INK};
+const ENG_BADGE={claude:INK,codex:'dither',copilot:PAPER};
+function drawSprite(ctx,ox,oy,role,engine,k=1){
+  const pal={H:INK,S:ASH,B:ROLE_BODY[role]||GR,A:ENG_BADGE[engine]||PAPER,D:INK};
+  SPRITE.forEach((r,y)=>[...r].forEach((ch,x)=>{ if(ch==='.') return; let c=pal[ch];
+    if(c==='dither') c=(x+y)%2?INK:PAPER; ctx.fillStyle=c; ctx.fillRect(ox+x*k,oy+y*k,k,k); }));
+}
+
+/* ------------------------------------------------------------------ data */
+const ISSUES=[
+  {id:156,t:'Exportar evidencia a PDF',lb:['feature','docs'],kind:'feat'},
+  {id:149,t:'Cuota de Copilot no se refresca en el HUD',lb:['bug','engines'],kind:'bug'},
+  {id:162,t:'Galería de skins por rol × motor',lb:['feature','agents'],kind:'feat'},
+  {id:171,t:'Reindexado incremental lento en monorepos',lb:['bug','memory'],kind:'bug'},
+  {id:174,t:'Plantilla de MR con rollback obligatorio',lb:['feature','git'],kind:'feat'},
+  {id:180,t:'Spike: embeddings locales en ARM',lb:['spike','memory'],kind:'spike'},
+];
+const ag=(call,role,engine,model,st,action,ctx,extra={})=>({call,role,engine,model,st,action,ctx,paused:false,
+  prompt:extra.prompt||`Rol ${role}. Trabaja solo con los artefactos de la tarea y consulta memoria antes de leer ficheros.`,
+  tools:extra.tools||['memory.search','read_section','bash'],docs:extra.docs||['INDEX.md'],cost:extra.cost||'—',...extra});
+const SESSIONS=[
+  {name:'feat/123-login',kind:'FEATURE',state:'IMPLEMENTING',task:'#123 Login con SSO',wf:'feature',aut:'L1',budget:[118,400],ctx:42,sha:'3f9c2e1',
+   pending:{n:7,text:'aprobar alcance del Architect (ADR-0007)'},
+   agents:[
+    ag('ALPHA-1','orchestrator','claude','opus','wait','esperando workers',18,{cost:'21,4k tok',docs:['INDEX.md','brief.md','ADR-0007'],tools:['handoff','memory.recall']}),
+    ag('BRAVO-2','backend','codex','gpt-5-codex','run','pnpm test auth.spec.ts',42,{cost:'48,0k tok',docs:['02-analisis-tecnico §4.2','auth/README'],tools:['bash','edit','memory.search'],prompt:'Implementa el callback OIDC en auth/sso.ts según brief.md §AC-2. Tests primero.'}),
+    ag('CHARLIE-3','frontend','copilot','gpt-4.1','run','editando LoginForm.tsx',31,{cost:'30,2k tok',docs:['design/radome-propuesta','brief.md'],tools:['edit','read_section'],prompt:'Añade el botón «Entrar con SSO» a LoginForm.tsx con estados de carga y error.'}),
+    ag('DELTA-4','verifier','claude','sonnet','blocked','sin cuenta de test para SSO',12,{cost:'6,1k tok',docs:['evidence.schema.json'],tools:['bash'],prompt:'Verifica AC-1…AC-4 en entorno aislado y genera evidence.json ligado al SHA final.'}),
+   ],
+   term:null, mr:null},
+  {name:'bug/141-drawer',kind:'BUG',state:'BLOCKED',task:'#141 El drawer no cierra en móvil',wf:'bug',aut:'L2',budget:[64,200],ctx:71,sha:'a71d09b',
+   pending:{n:3,text:'reproducción fallida en v0.4.2 · elegir versión'},
+   agents:[
+    ag('ALPHA-1','orchestrator','claude','opus','wait','esperando decisión humana',22,{cost:'9,8k tok'}),
+    ag('ECHO-5','analyst','claude','sonnet','blocked','NOT_REPRODUCED en v0.4.2',49,{cost:'27,3k tok',docs:['issue #141','CHANGELOG'],tools:['bash','browser']}),
+   ],term:null,mr:null},
+  {name:'spike/memory',kind:'SPIKE',state:'PLANNED',task:'#180 Embeddings locales en ARM',wf:'spike',aut:'L2',budget:[8,120],ctx:12,sha:'5be8c40',pending:null,
+   agents:[ag('ALPHA-1','orchestrator','claude','opus','wait','plan listo · esperando inicio',12,{cost:'4,0k tok'})],term:null,mr:null},
+  {name:'refactor/hud',kind:'REFACTOR',state:'VERIFYING',task:'#133 HUD por umbrales',wf:'refactor',aut:'L3',budget:[361,400],ctx:88,sha:'c2d77f0',pending:null,
+   agents:[
+    ag('ALPHA-1','orchestrator','claude','opus','wait','esperando verificación',34,{cost:'40,9k tok'}),
+    ag('FOXTROT-6','verifier','codex','gpt-5-codex','run','evidence.json · AC-3/4',63,{cost:'52,6k tok'}),
+    ag('GOLF-7','reviewer','claude','opus','wait','en cola de revisión',8,{cost:'1,2k tok'}),
+   ],term:null,mr:null},
+];
+const VIEWS=[['terminal','TERMINAL'],['agents','AGENTES'],['git','GIT'],['mr','MR'],['docs','DOCS'],['memory','MEMORIA'],['config','CONFIG']];
+const STEPS=[
+  ['Conflictos','La rama está al día con main.'],
+  ['CI en el SHA final','12/12 checks en verde.'],
+  ['Evidencia','AC-1…AC-4 PASS, ligada al SHA.'],
+  ['Revisión independiente','Reviewer en otro motor, sin contexto del autor.'],
+  ['Aprobaciones','Aprobación humana para publicar.'],
+];
+const KB=[
+  {doc:'02-analisis-tecnico.md',sec:'§4.2 Flujo OIDC',tx:'El callback OIDC valida state y nonce, intercambia el code por tokens y crea la sesión. El token expirado devuelve 401 y fuerza re-login.',tok:410},
+  {doc:'ADR-0007',sec:'Decisión',tx:'SSO con OIDC sobre el proveedor del cliente; sin SAML en v1. El refresco de token lo hace el backend.',tok:220},
+  {doc:'brief.md · #123',sec:'Criterios AC-1…AC-4',tx:'AC-1 botón SSO visible; AC-2 callback crea sesión; AC-3 token expirado redirige a login; AC-4 errores con mensaje claro.',tok:180},
+  {doc:'01-analisis-funcional.md',sec:'M6 · Memoria compartida',tx:'Búsqueda híbrida BM25 + embeddings locales con resultados a nivel de sección. Servidor MCP radome-memory.',tok:350},
+  {doc:'04-identidad-marca.md',sec:'§7 Movimiento',tx:'La app se comporta como e-ink: no hay interpolaciones. El bloque nuevo aparece invertido 70 ms y se asienta.',tok:260},
+  {doc:'auth/README.md',sec:'Tests',tx:'pnpm test auth.spec.ts ejecuta los tests de auth con un proveedor OIDC simulado. La cuenta de test SSO se define en .env.test.',tok:150},
+  {doc:'03-plan-por-fases.md',sec:'F2 · Agentes',tx:'Fase 2: orquestador, workers en worktrees y verifier con evidencia. Gate READY_FOR_MR.',tok:300},
+];
+const FACTS=[
+  {f:'El proveedor OIDC de staging no admite redirect a localhost:5173.',by:'BRAVO-2',c:'3f9c2e1',scope:'sesión'},
+  {f:'DELTA-4 necesita cuenta de test SSO en .env.test (pendiente).',by:'DELTA-4',c:'3f9c2e1',scope:'sesión'},
+  {f:'Convención: tests de auth con proveedor simulado, nunca contra staging.',by:'ALPHA-1',c:'e18a4f2',scope:'proyecto'},
+];
+const DOCS={
+  'brief':{t:'brief.md · #123 Login con SSO',by:['ALPHA-1','BRAVO-2','CHARLIE-3'],h:`<h1>Login con SSO</h1><p class="mut">Tarea #123 · workflow feature · autonomía L1</p>
+   <h2>Objetivo</h2><p>Permitir entrar con la cuenta corporativa mediante OIDC, sin contraseñas locales.</p>
+   <h2>Criterios de aceptación</h2><ul><li><b>AC-1</b> El botón «Entrar con SSO» está visible en LoginForm.</li><li><b>AC-2</b> El callback crea la sesión.</li><li><b>AC-3</b> Un token expirado redirige a login.</li><li><b>AC-4</b> Los errores muestran un mensaje claro.</li></ul>
+   <h2>Flujo</h2>__FLOW__
+   <div class="callout"><b>Pendiente</b> · El Architect propone ADR-0007 (OIDC, sin SAML en v1). Requiere aprobación de alcance.</div>`},
+  'adr':{t:'ADR-0007 · OIDC para SSO',by:['ALPHA-1'],h:`<h1>ADR-0007 · OIDC para SSO</h1><p class="mut">Estado: propuesto · autor ARCHITECT · 3f9c2e1</p><h2>Contexto</h2><p>El cliente necesita SSO corporativo. SAML añade complejidad que v1 no necesita.</p><h2>Decisión</h2><p>OIDC sobre el proveedor del cliente; el backend refresca tokens.</p><h2>Consecuencias</h2><ul><li>Sin SAML hasta v2.</li><li>Tests con proveedor simulado.</li></ul>`},
+  'func':{t:'01 · Análisis funcional',by:['ALPHA-1','ECHO-5'],h:`<h1>Análisis funcional</h1><p class="mut">Visión, módulos M0–M9, comandos rad y flujo de tarea a MR.</p><h2>Principios</h2><ul><li>La confianza se gana con evidencia.</li><li>Contexto es dinero: índice → sección → fichero.</li><li>Teclado primero.</li><li>Local primero.</li></ul><h2>Flujo principal</h2>__FLOW__`},
+  'marca':{t:'04 · Identidad de marca',by:['CHARLIE-3'],h:`<h1>Identidad de marca</h1><p class="mut">Militar, minimalista, e-ink crema.</p><h2>Movimiento</h2><div class="callout">Sin interpolaciones: lo nuevo se imprime en su sitio, invertido 70 ms.</div><h2>Color</h2><p>Grises e-ink; olive para OK; signal solo para FAIL.</p>`},
+};
+const FLOW_STATES=['NEW','PLANNED','IMPLEMENTING','VERIFYING','REVIEWING','READY_FOR_MR'];
+function flowSVG(cur){
+  const w=118,g=14; let x=0, out='';
+  FLOW_STATES.forEach((s,i)=>{ const on=s===cur, done=FLOW_STATES.indexOf(cur)>i;
+    out+=`<rect x="${x}" y="8" width="${w}" height="34" fill="${on?INK:done?P2:PAPER}" stroke="${INK}" ${!on&&!done?'stroke-dasharray="3 3"':''}/>
+      <text x="${x+w/2}" y="30" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="1" fill="${on?PAPER:INK}">${s}</text>`;
+    if(i<FLOW_STATES.length-1) out+=`<path d="M${x+w} 25h${g}" stroke="${INK}"/><path d="M${x+w+g-5} 21l5 4-5 4" fill="none" stroke="${INK}"/>`;
+    x+=w+g; });
+  if(cur==='BLOCKED') out+=`<text x="0" y="62" font-size="11" fill="${INK}">▲ BLOCKED · el workflow espera una decisión humana</text>`;
+  return `<svg viewBox="0 0 ${x-g+2} 70" width="100%" style="max-width:820px;display:block;margin:10px 0" font-family="IBM Plex Mono, monospace">${out}</svg>`;
+}
+
+/* ------------------------------------------------------------------ app state */
+let cur=0, view='terminal', agMode='table', selAgent=0, selIssue=0, docSel='brief', memQ='token expirado';
+const shell=$('#shell');
+function S(){ return SESSIONS[cur]; }
+function initTerm(s){
+  s.term=[{h:`<span class="k">RADOME 0.1 · sesión</span> <span class="bd">${esc(s.name)}</span> <span class="k">· ${dtg()}</span>`},{h:'<span class="k">Escribe</span> rad help <span class="k">para ver los comandos.</span>'}];
+  s.hist=[]; s.hi=0;
+  s.mr=STEPS.map((_,i)=>i<2?'pass':'wait'); s.mrFind=false; s.mrDone=false;
+  s.log=[[dtg(),'ALPHA-1','handoff → workers: brief.md, ADR-0007']];
+  s.agents.forEach(a=>s.log.push([dtg(),a.call,a.action]));
+}
+SESSIONS.forEach(initTerm);
+SESSIONS[0].term.push({h:'<span class="cmd">› rad status</span>'},...statusLines(SESSIONS[0]).map(h=>({h})));
+
+/* ------------------------------------------------------------------ render: rail, tabs, hud, status */
+function attention(s){ return s.agents.some(a=>a.st==='blocked') || !!s.pending; }
+function renderRail(){
+  $('#sess').innerHTML=SESSIONS.map((s,i)=>{
+    const n=s.agents.filter(a=>a.st==='run').length, att=attention(s);
+    return `<li><button class="${i===cur?'on':''}" data-s="${i}" title="${esc(s.name)} · ${s.state}"><span class="nm">${esc(s.name)}</span><span class="st">${s.kind} · ${s.state}</span><span class="ct ${att?'att':''}">${att?'!':n}</span></button></li>`;
+  }).join('');
+}
+function ctxClass(p){ return p>85?'hi':p>=60?'mid':''; }
+function renderTabs(){
+  const s=S(), engs=[...new Set(s.agents.filter(a=>a.st!=='stopped').map(a=>a.engine))];
+  $('#tabs').innerHTML=VIEWS.map(([k,l],i)=>`<button class="v ${k===view?'on':''}" role="tab" aria-selected="${k===view}" data-v="${k}">${l}<span class="k">${i+1}</span></button>`).join('')+
+   `<div class="hud" id="hud"><button class="ctx" id="hudctx" title="${s.ctx>85?'Contexto alto · pulsa para rad compact':'Contexto de la sesión'}">CTX ${s.ctx}% <span class="bar ${ctxClass(s.ctx)}"><i style="width:${s.ctx}%"></i></span></button>
+    <span>AGT ${s.agents.filter(a=>a.st==='run').length}/${s.agents.length}</span><span class="engs">${engs.map(e=>`<span class="eng ${e}">${e}</span>`).join('')}</span></div>`;
+}
+let refreshLabel='REFRESCO PARCIAL';
+function setRefreshLabel(t){ refreshLabel=t; const el=$('#rmode'); if(el) el.textContent=t; }
+function renderStatus(){
+  const s=S();
+  $('#status').innerHTML=`<b id="sdtg">${dtg()}</b><span>MESH ${s.agents.filter(a=>a.st!=='stopped').length}/${s.agents.length}</span><span>KIT F0</span><span>${s.wf} · ${s.aut}</span><span>${s.sha}</span><span class="rm" id="rmode">${refreshLabel}</span>`;
+}
+function renderAll(){ renderRail(); renderTabs(); renderView(); renderStatus(); }
+
+/* ------------------------------------------------------------------ views */
+function renderView(){
+  const v=$('#view'); stopOffice();
+  ({terminal:viewTerminal,agents:viewAgents,git:viewGit,mr:viewMR,docs:viewDocs,memory:viewMemory,config:viewConfig})[view](v);
+}
+function setView(k,flash=true){ if(k===view) return; view=k; renderTabs(); renderView(); if(flash) partial($('#view')); }
+function setSession(i){
+  if(i===cur||i<0||i>=SESSIONS.length) return;
+  fullRefresh(shell,()=>{ cur=i; selAgent=0; renderAll(); });
+}
+
+/* terminal */
+function viewTerminal(v){
+  const s=S();
+  v.innerHTML=`<div class="term"><div class="out" id="tout">${s.term.map(l=>`<div class="ln">${l.h}</div>`).join('')}</div>
+   <div class="in"><span class="ps">radome:${esc(s.name)} ›</span><input id="tin" autocomplete="off" spellcheck="false" aria-label="Comando"></div>
+   <div class="hint">Prueba: ${['rad status','rad agents -g','rad approve '+(s.pending?s.pending.n:7),'rad memory search token','rad mr validate','rad compact','rad splash'].map(c=>`<button data-cmd="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>`;
+  v.scrollTop=v.scrollHeight;
+  const tin=$('#tin');
+  if(shell.dataset.focus==='1') tin.focus({preventScroll:true});
+  tin.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){ run(tin.value); }
+    else if(e.key==='ArrowUp'){ if(s.hi>0){ s.hi--; tin.value=s.hist[s.hi]||''; } e.preventDefault(); }
+    else if(e.key==='ArrowDown'){ if(s.hi<s.hist.length){ s.hi++; tin.value=s.hist[s.hi]||''; } e.preventDefault(); }
+    else if(e.key==='Tab'){ e.preventDefault(); const m=COMPL.filter(c=>c.startsWith(tin.value)); if(m.length) tin.value=m.length===1?m[0]+' ':commonPrefix(m); }
+  });
+  $$('.hint button',v).forEach(b=>b.onclick=()=>run(b.dataset.cmd));
+}
+const COMPL=['rad help','rad status','rad agents','rad agents --graphic','rad agents --graphic --cute','rad approve','rad compact','rad memory search','rad mr validate','rad mr create','rad docs','rad branch graph','rad task list','rad config check','rad doctor','rad ask @backend','rad splash','rad session switch','clear'];
+function commonPrefix(a){ let p=a[0]; for(const s of a) while(!s.startsWith(p)) p=p.slice(0,-1); return p; }
+function print(lines,{sess=S(),cmd=null}={}){
+  if(cmd!==null) sess.term.push({h:`<span class="cmd">› ${esc(cmd)}</span>`});
+  lines.forEach(h=>sess.term.push({h}));
+  if(sess===S()&&view==='terminal'){
+    const out=$('#tout'); if(!out) return;
+    const start=out.children.length;
+    out.insertAdjacentHTML('beforeend',sess.term.slice(start).map(l=>`<div class="ln">${l.h}</div>`).join(''));
+    const added=[...out.children].slice(start); added.forEach(partial);
+    $('#view').scrollTop=$('#view').scrollHeight;
+  }
+}
+function statusLines(s){
+  const st=a=>({run:'◐',wait:'○',blocked:'▲',stopped:'■',paused:'‖'})[a.paused?'paused':a.st];
+  const L=[`<span class="k">SESIÓN</span>   ${esc(s.name)}   <span class="k">TAREA</span> ${esc(s.task)}   <span class="k">WORKFLOW</span> ${s.wf}`,
+   `<span class="k">ESTADO</span>   <span class="bd">${s.state}</span>   <span class="k">AUTONOMÍA</span> ${s.aut}   <span class="k">PRESUPUESTO</span> ${s.budget[0]}k / ${s.budget[1]}k`];
+  s.agents.forEach(a=>L.push(`  ${a.call.padEnd(10)} ${a.role.padEnd(13)} ${(a.engine+'·'+a.model).padEnd(18)} ${st(a)} ${esc(a.action).padEnd(30)} ctx ${a.ctx}%`));
+  L.push(`<span class="k">MEMORIA</span}  12 consultas · 9,4k tokens de 1,2M indexados <span class="ok">−99,2 %</span>`.replace('</span}','</span>'));
+  if(s.pending) L.push(`<span class="k">PENDIENTE</span> <span class="pend">▲ ${esc(s.pending.text)}</span> → rad approve ${s.pending.n}`);
+  return L;
+}
+function run(raw){
+  const s=S(), c=raw.trim(); const tin=$('#tin'); if(tin) tin.value='';
+  if(!c) return;
+  s.hist.push(c); s.hi=s.hist.length;
+  const a=c.replace(/^rad\s*/,'').split(/\s+/), r=a[0]||'help';
+  if(c==='clear'){ s.term=[]; renderView(); return; }
+  if(!/^rad(\s|$)/.test(c)){ print([`<span class="er">${esc(a[0])}: no es un comando rad · prueba</span> rad help`],{cmd:c}); return; }
+  switch(r){
+    case 'help': print([
+      '<span class="bd">rad &lt;recurso&gt; [acción] [args] [--flags]</span>',
+      '  status            estado de la sesión          agents [-g] [-c]   visor de agentes',
+      '  approve &lt;n&gt;       aprobar lo pendiente          compact            compactar contexto',
+      '  memory search q   buscar en la memoria         mr validate|create MR paso a paso',
+      '  task list         tareas                       branch graph       ramas',
+      '  docs              visor de documentación       config check       validar configuración',
+      '  ask @rol "…"      prompt a un agente           doctor             diagnóstico',
+      '  session switch n  cambiar de sesión            splash             reproducir arranque',
+      '<span class="k">Tab completa · ↑↓ historial · Ctrl+K paleta</span>'],{cmd:c}); break;
+    case 'status': print(statusLines(s),{cmd:c}); break;
+    case 'agents':
+      if(a.includes('--graphic')||a.includes('-g')){ print([`<span class="k">abriendo visor gráfico${a.includes('-c')||a.includes('--cute')?' · oficina 16 bit':''}…</span>`],{cmd:c}); agMode=(a.includes('-c')||a.includes('--cute'))?'office':'graph'; setTimeout(()=>setView('agents'),120); }
+      else { print(statusLines(s).slice(2,2+s.agents.length),{cmd:c}); }
+      break;
+    case 'approve': {
+      const n=+a[1];
+      if(!s.pending){ print(['<span class="k">nada pendiente en esta sesión</span>'],{cmd:c}); break; }
+      if(n!==s.pending.n){ print([`<span class="er">no hay pendiente #${esc(a[1]||'?')}</span> · el pendiente es #${s.pending.n}`],{cmd:c}); break; }
+      approvePending(s,c); break; }
+    case 'compact': {
+      const before=s.ctx; s.ctx=Math.max(6,Math.round(s.ctx*0.18));
+      print([`resumen de la sesión → memoria <span class="k">(.radome/memory/session.md)</span>`,`contexto ${before}% → <span class="ok">${s.ctx}%</span> · agentes reiniciados con INDEX.md`],{cmd:c});
+      renderTabs(); partial($('#hud')); break; }
+    case 'memory': {
+      const q=a.slice(2).join(' ')||'token'; memQ=q;
+      const res=searchKB(q).slice(0,3);
+      print([`<span class="k">${res.length} secciones para</span> «${esc(q)}»`,...res.map(x=>`  ${x.score.toFixed(2)}  ${esc(x.doc)} <span class="k">${esc(x.sec)}</span> · ${x.tok} tok`),'<span class="k">abre la vista MEMORIA para ver el detalle</span>'],{cmd:c}); break; }
+    case 'mr': if(a[1]==='create'&&!s.mrDone){ print(['<span class="er">gate cerrado</span> · completa rad mr validate antes de crear el MR'],{cmd:c}); break; }
+      print(['<span class="k">abriendo validación de MR…</span>'],{cmd:c}); setTimeout(()=>setView('mr'),120); break;
+    case 'docs': print(['<span class="k">abriendo visor de documentación…</span>'],{cmd:c}); setTimeout(()=>setView('docs'),120); break;
+    case 'branch': case 'task': print(['<span class="k">abriendo Git y tareas…</span>'],{cmd:c}); setTimeout(()=>setView('git'),120); break;
+    case 'config': if(a[1]==='check'){ print(['.radome/config.yml <span class="ok">OK</span> · 2 stacks · 3 motores · 9 roles · 14 skills fijadas'],{cmd:c}); } else { print(['<span class="k">abriendo configuración…</span>'],{cmd:c}); setTimeout(()=>setView('config'),120); } break;
+    case 'doctor': print(['git 2.47 <span class="ok">OK</span>   gh 2.63 <span class="ok">OK</span>   python 3.12 <span class="ok">OK</span>   node 22 <span class="ok">OK</span>','claude <span class="ok">OK</span> (suscripción)   codex <span class="ok">OK</span> (ChatGPT)   copilot <span class="ok">OK</span> (GitHub)','radome-memory MCP <span class="ok">OK</span> · índice 1,2M tokens · hace 4 min'],{cmd:c}); break;
+    case 'ask': {
+      const who=(a[1]||'').startsWith('@')?a[1].slice(1):'orchestrator';
+      const agt=s.agents.find(x=>x.role===who)||s.agents[0];
+      print([`<span class="k">→ ${agt.call} (${agt.engine}·${agt.model})</span>`],{cmd:c});
+      const reply=['Recibido. Consulto memoria antes de tocar ficheros.','memory.search → 2 secciones · 590 tok','Respuesta en brief.md §AC-3: el token expirado devuelve 401 y redirige a login.'];
+      reply.forEach((l,i)=>setTimeout(()=>print([`  ${agt.call} · ${esc(l)}`],{sess:s}),300*(i+1))); break; }
+    case 'splash': print(['<span class="k">reproduciendo arranque · cualquier tecla para saltar</span>'],{cmd:c}); playSplashOverlay(); break;
+    case 'session': {
+      const q=a.slice(2).join(' '); const i=SESSIONS.findIndex(x=>x.name.includes(q));
+      if(a[1]==='switch'&&q&&i>=0){ print([`→ ${esc(SESSIONS[i].name)}`],{cmd:c}); setSession(i); }
+      else print(SESSIONS.map((x,j)=>`  ${j===cur?'›':' '} ${esc(x.name).padEnd(18)} ${x.state}`),{cmd:c}); break; }
+    default: print([`<span class="er">rad: «${esc(r)}» no existe</span> · prueba rad help <span class="k">(salida 1)</span>`],{cmd:c});
+  }
+}
+function approvePending(s,cmd){
+  const p=s.pending; s.pending=null;
+  const lines=[`<span class="ok">aprobado #${p.n}</span> · ${esc(p.text)}`];
+  if(s.name.startsWith('feat/123')){ const d=s.agents.find(x=>x.call==='DELTA-4'); if(d){ d.st='run'; d.action='verificando AC-1…AC-4'; } lines.push('ALPHA-1 → workers: alcance confirmado · DELTA-4 desbloqueado con cuenta simulada'); s.log.push([dtg(),'ALPHA-1','alcance aprobado por humano']); }
+  if(s.name.startsWith('bug/141')){ s.state='IMPLEMENTING'; const e=s.agents.find(x=>x.call==='ECHO-5'); if(e){ e.st='run'; e.action='reproduciendo en v0.4.3'; } lines.push('ECHO-5 → reproducir en v0.4.3'); }
+  print(lines,{sess:s,cmd}); renderRail(); renderTabs(); partial($('#sess .on'));
+  toast(`<b>APROBADO #${p.n}</b> · ${esc(p.text)}`,[],false);
+}
+
+/* agents */
+function stLabel(a){ if(a.paused) return '<i class="mk wait"></i> PAUSADO'; return {run:'<i class="mk run"></i> EN CURSO',wait:'<i class="mk wait"></i> EN ESPERA',blocked:'<i class="mk blocked"></i> ▲ BLOCKED',stopped:'<i class="mk pass"></i> DETENIDO'}[a.st]; }
+function viewAgents(v){
+  const s=S(); if(selAgent>=s.agents.length) selAgent=0;
+  v.innerHTML=`<div class="split"><div class="pane" id="agmain"><div class="vh"><h3>Agentes · ${esc(s.name)}</h3><span class="sp"></span>
+    <div class="seg" id="agseg"><button data-m="table" class="${agMode==='table'?'on':''}">TERMINAL</button><button data-m="graph" class="${agMode==='graph'?'on':''}">ESQUEMA</button><button data-m="office" class="${agMode==='office'?'on':''}">OFICINA 16 BIT</button></div></div><div id="agbody"></div></div><aside class="side det" id="agdet"></aside></div>`;
+  $$('#agseg button').forEach(b=>b.onclick=()=>{ agMode=b.dataset.m; viewAgents(v); partial($('#agbody')); });
+  const body=$('#agbody');
+  if(agMode==='table'){
+    body.innerHTML=`<table class="t"><tr><th>Indicativo</th><th>Rol</th><th>Motor</th><th>Estado</th><th>Acción</th><th>Contexto</th></tr>${s.agents.map((a,i)=>`<tr class="ag-row ${i===selAgent?'sel':''}" data-a="${i}"><td><b>${a.call}</b></td><td>${a.role}</td><td><span class="eng ${a.engine}">${a.engine}</span> <span class="mut sm">${a.model}</span></td><td class="sm">${stLabel(a)}</td><td class="sm">${esc(a.action)}</td><td><span class="bar ${ctxClass(a.ctx)}" style="width:70px"><i style="width:${a.ctx}%"></i></span> <span class="sm">${a.ctx}%</span></td></tr>`).join('')}</table>
+     <div class="log" id="aglog">${s.log.slice(-12).map(([t,w,m])=>`<div><span class="tm">${t}</span><b>${w}</b> · ${esc(m)}</div>`).join('')}</div>`;
+    $$('.ag-row',body).forEach(r=>r.onclick=()=>{ selAgent=+r.dataset.a; viewAgents(v); partial($('#agdet')); });
+  } else if(agMode==='graph'){
+    body.innerHTML=graphSVG(s);
+    $$('[data-a]',body).forEach(g=>g.onclick=()=>{ selAgent=+g.dataset.a; viewAgents(v); partial($('#agdet')); });
+  } else {
+    body.innerHTML=`<canvas class="office" id="office" width="384" height="216" aria-label="Oficina 16 bit: cada agente es una persona; archivador = memoria, pizarra = plan, estantería = docs"></canvas><p class="sm mut" style="margin-top:8px">Archivador = memoria · pizarra = plan · estantería = docs. Pulsa un agente para ver su detalle.</p>`;
+    startOffice(s);
+  }
+  renderAgentDetail(s);
+}
+function graphSVG(s){
+  const states=FLOW_STATES, W=820, sx=i=>20+i*132;
+  const ci=Math.max(0,states.indexOf(s.state==='BLOCKED'?'PLANNED':s.state));
+  let o='';
+  states.forEach((st,i)=>{ const on=i===ci, done=i<ci;
+    o+=`<rect x="${sx(i)}" y="20" width="118" height="30" fill="${on?INK:done?P2:PAPER}" stroke="${INK}" ${!on&&!done?'stroke-dasharray="3 3"':''}/><text x="${sx(i)+59}" y="39" text-anchor="middle" font-size="9.5" font-weight="600" fill="${on?PAPER:INK}">${st}</text>`;
+    if(i<states.length-1) o+=`<path d="M${sx(i)+118} 35h14" stroke="${INK}"/>`; });
+  const arts=['brief.md','ADR-0007','diff','evidence.json'];
+  arts.forEach((t,i)=>{ const x=sx(i+1)+20, ok=i<ci; o+=`<rect x="${x}" y="66" width="78" height="18" fill="${PAPER}" stroke="${ok?INK:RULE}" ${ok?'':'stroke-dasharray="2 2"'}/><text x="${x+39}" y="79" text-anchor="middle" font-size="9" fill="${ok?INK:GR}">${t}</text>`; });
+  s.agents.forEach((a,i)=>{ const x=40+i*190, y=150, att=sx(Math.min(states.length-1,ci+(a.role==='orchestrator'?0:a.role==='verifier'?1:a.role==='reviewer'?2:0)))+59;
+    o+=`<path d="M${att} 50 V100 H${x+80} V${y}" fill="none" stroke="${a.st==='run'?INK:RULE}" ${a.st==='run'?'':'stroke-dasharray="3 3"'}/>`;
+    o+=`<g data-a="${i}" style="cursor:pointer"><rect x="${x}" y="${y}" width="160" height="62" fill="${i===selAgent?P2:PAPER}" stroke="${INK}" stroke-width="${i===selAgent?2:1}"/>
+      <text x="${x+52}" y="${y+20}" font-size="11" font-weight="700" fill="${INK}">${a.call}</text><text x="${x+52}" y="${y+34}" font-size="9" fill="${GR}">${a.role} · ${a.engine}</text>
+      <text x="${x+52}" y="${y+50}" font-size="9" fill="${a.st==='blocked'?INK:GR}">${a.st==='blocked'?'▲ ':''}${esc(a.action.slice(0,20))}</text>
+      <foreignObject x="${x+8}" y="${y+12}" width="38" height="38"><canvas xmlns="http://www.w3.org/1999/xhtml" width="16" height="16" data-sp="${a.role}|${a.engine}" style="width:38px;height:38px;image-rendering:pixelated;border:1px solid ${INK};background:${P2}"></canvas></foreignObject></g>`; });
+  o+=`<g><rect x="${W-150}" y="100" width="130" height="28" fill="${PAPER}" stroke="${INK}"/><text x="${W-85}" y="118" text-anchor="middle" font-size="9.5" fill="${INK}">▤ memoria · 12 consultas</text></g>`;
+  setTimeout(()=>$$('canvas[data-sp]').forEach(cv=>{ const [r,e]=cv.dataset.sp.split('|'); drawSprite(cv.getContext('2d'),0,0,r,e); }),0);
+  return `<svg viewBox="0 0 ${W} 230" width="100%" font-family="IBM Plex Mono, monospace" style="max-width:900px;display:block">${o}</svg><p class="sm mut">Grafo del workflow <b>${s.wf}</b> con los artefactos que se pasan los agentes. Las líneas continuas son agentes trabajando.</p>`;
+}
+function renderAgentDetail(s){
+  const a=s.agents[selAgent], d=$('#agdet'); if(!a||!d) return;
+  d.innerHTML=`<div style="display:flex;gap:10px;align-items:center"><canvas width="16" height="16" id="detsp" style="width:48px;height:48px;image-rendering:pixelated;border:1px solid ${INK};background:${P2}"></canvas><div><b style="font-size:14px">${a.call}</b><div class="sm mut">${a.role} · <span class="eng ${a.engine}">${a.engine}</span> ${a.model}</div></div></div>
+   <div class="sm" style="margin-top:12px">${stLabel(a)}</div><div class="sm" style="margin-top:4px">${esc(a.action)}</div>
+   <h4>Prompt actual</h4><div class="prompt">${esc(a.prompt)}</div>
+   <h4>Herramientas</h4><ul>${a.tools.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+   <h4>Documentos consultados</h4><ul>${a.docs.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+   <h4>Coste</h4><div class="sm">${a.cost} · ctx ${a.ctx}% <span class="bar ${ctxClass(a.ctx)}" style="width:80px"><i style="width:${a.ctx}%"></i></span></div>
+   <div class="acts"><button class="btn" data-act="pause">${a.paused?'Reanudar':'Pausar'}</button><button class="btn danger" data-act="stop" ${a.st==='stopped'?'disabled':''}>Detener</button>
+   <select class="s" data-act="eng" aria-label="Reasignar motor">${['claude','codex','copilot'].map(e=>`<option ${e===a.engine?'selected':''}>${e}</option>`).join('')}</select></div>`;
+  drawSprite($('#detsp').getContext('2d'),0,0,a.role,a.engine);
+  $$('[data-act]',d).forEach(b=>{
+    const act=b.dataset.act;
+    if(act==='eng') b.onchange=()=>{ a.engine=b.value; a.model={claude:'opus',codex:'gpt-5-codex',copilot:'gpt-4.1'}[b.value]; s.log.push([dtg(),a.call,`reasignado a ${b.value}`]); renderTabs(); viewAgents($('#view')); partial($('#agdet')); };
+    else b.onclick=()=>{ if(act==='pause'){ a.paused=!a.paused; s.log.push([dtg(),a.call,a.paused?'pausado':'reanudado']); }
+      if(act==='stop'){ a.st='stopped'; a.action='detenido por humano'; s.log.push([dtg(),a.call,'detenido']); }
+      renderRail(); renderTabs(); viewAgents($('#view')); partial($('#agdet')); };
+  });
+}
+/* office: 16-bit top-down room, agents jump between desk and furniture (e-ink: no tweening) */
+let officeT=null;
+function stopOffice(){ if(officeT){ clearInterval(officeT); officeT=null; } }
+function startOffice(s){
+  const cv=$('#office'), x=cv.getContext('2d');
+  const FURN={memoria:[30,36,'ARCHIVADOR'],plan:[170,20,'PIZARRA'],docs:[316,36,'ESTANTERÍA']};
+  const desks=s.agents.map((_,i)=>[60+(i%4)*80,120+Math.floor(i/4)*50]);
+  const pos=s.agents.map((_,i)=>[desks[i][0]+8,desks[i][1]-14]);
+  const bubble=s.agents.map(()=>null);
+  function draw(){
+    for(let yy=0;yy<216;yy+=8) for(let xx=0;xx<384;xx+=8){ x.fillStyle=((xx+yy)/8)%2?PAPER:P2; x.fillRect(xx,yy,8,8); }
+    x.fillStyle=INK; x.fillRect(0,0,384,6); x.fillRect(0,0,6,216); x.fillRect(378,0,6,216); x.fillRect(0,210,384,6);
+    x.fillStyle=PAPER; x.fillRect(180,210,40,6);
+    // furniture
+    x.fillStyle=GR; x.fillRect(20,12,36,22); x.fillStyle=INK; for(let i=0;i<3;i++) x.fillRect(24,15+i*7,28,1);
+    x.fillStyle=PAPER; x.fillRect(150,8,84,14); x.strokeStyle=INK; x.strokeRect(150.5,8.5,83,13); x.fillStyle=INK; x.fillRect(156,12,30,1); x.fillRect(156,16,48,1);
+    x.fillStyle=INK; x.fillRect(312,12,52,22); x.fillStyle=ASH; for(let i=0;i<10;i++) x.fillRect(315+i*5,15,3,8+(i%3)); for(let i=0;i<9;i++) x.fillRect(316+i*5,26,3,6);
+    x.font='6px monospace'; x.fillStyle=GR; x.fillText('MEMORIA',20,44); x.fillText('PLAN',182,30); x.fillText('DOCS',326,44);
+    // desks
+    desks.forEach(([dx,dy],i)=>{ x.fillStyle=ASH; x.fillRect(dx,dy,32,14); x.strokeStyle=INK; x.strokeRect(dx+.5,dy+.5,31,13); x.fillStyle=INK; x.fillRect(dx+10,dy+2,12,7); x.fillStyle=s.agents[i].st==='run'?PAPER:GR; x.fillRect(dx+11,dy+3,10,5); });
+    // agents
+    s.agents.forEach((a,i)=>{ const [px,py]=pos[i]; drawSprite(x,px,py,a.role,a.engine);
+      if(i===selAgent){ x.strokeStyle=INK; x.strokeRect(px-1.5,py-1.5,19,19); }
+      x.font='bold 6px monospace'; x.fillStyle=INK; x.fillText(a.call,px-4,py+24);
+      if(a.st==='blocked'){ x.fillStyle=INK; x.fillText('▲',px+16,py); }
+      if(bubble[i]){ const t=bubble[i], w=t.length*4+6; x.fillStyle=PAPER; x.fillRect(px-2,py-12,w,9); x.strokeStyle=INK; x.strokeRect(px-1.5,py-11.5,w-1,8); x.fillStyle=INK; x.font='6px monospace'; x.fillText(t,px+1,py-5); }
+    });
+  }
+  let tick=0;
+  function step(){
+    tick++;
+    s.agents.forEach((a,i)=>{
+      if(a.st!=='run'||a.paused){ pos[i]=[desks[i][0]+8,desks[i][1]-14]; bubble[i]=a.st==='blocked'?'BLOCKED':null; return; }
+      if((tick+i)%4===0){ const k=['memoria','plan','docs'][(tick+i*2)%3], [fx,fy]=FURN[k]; pos[i]=[fx+6,fy+24]; bubble[i]=k==='memoria'?'search':k==='plan'?'plan':'read'; }
+      else if((tick+i)%4===2){ pos[i]=[desks[i][0]+8,desks[i][1]-14]; bubble[i]=null; }
+    });
+    draw();
+  }
+  cv.onclick=e=>{ const r=cv.getBoundingClientRect(), mx=(e.clientX-r.left)*384/r.width, my=(e.clientY-r.top)*216/r.height;
+    const i=pos.findIndex(([px,py])=>mx>=px-2&&mx<=px+18&&my>=py-2&&my<=py+26); if(i>=0){ selAgent=i; renderAgentDetail(s); partial($('#agdet')); draw(); } };
+  draw(); officeT=setInterval(step,1100);
+}
+
+/* git */
+function viewGit(v){
+  v.innerHTML=`<div class="split" style="grid-template-columns:1fr 340px"><div class="pane"><div class="vh"><h3>Ramas · grafo</h3><span class="sp"></span><span class="sm mut">origin = github</span></div>${branchSVG()}
+     <table class="t" style="margin-top:16px"><tr><th>Rama</th><th>Worktree</th><th>±main</th><th>MR</th></tr>${SESSIONS.map(s=>`<tr><td>${esc(s.name)}</td><td class="sm">.radome/wt/${esc(s.name.split('/')[1])}</td><td class="sm">↑${3+s.name.length%5} ↓${s.name.length%3}</td><td class="sm">${s.mrDone?'<i class="mk pass"></i> abierto':'<i class="mk wait"></i> —'}</td></tr>`).join('')}</table></div>
+   <aside class="side"><div class="vh"><h3>Tareas</h3></div><div class="field" style="margin-bottom:8px"><span class="mut">⌕</span><input id="iq" placeholder="filtrar por texto o etiqueta" aria-label="Filtrar tareas"></div><div id="ilist"></div>
+     <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px"><button class="btn pri" id="mkbranch">Crear rama y sesión</button><button class="btn" id="analyze">Asignar análisis</button></div><p class="sm mut" style="margin-top:8px" id="bname"></p></aside></div>`;
+  const draw=()=>{ const q=$('#iq').value.toLowerCase(); const L=ISSUES.filter(i=>!q||i.t.toLowerCase().includes(q)||i.lb.some(l=>l.includes(q)));
+    $('#ilist').innerHTML=L.map(i=>`<div class="issue ${ISSUES.indexOf(i)===selIssue?'sel':''}" data-i="${ISSUES.indexOf(i)}"><span class="id">#${i.id}</span><span class="ti">${esc(i.t)}</span><span></span><span class="lb">${i.lb.map(l=>`<span class="chip">${l}</span>`).join('')}</span></div>`).join('')||'<p class="sm mut">Sin resultados.</p>';
+    $$('.issue').forEach(el=>el.onclick=()=>{ selIssue=+el.dataset.i; draw(); partial(el); });
+    const it=ISSUES[selIssue]; $('#bname').textContent=`→ ${branchName(it)}`; };
+  $('#iq').oninput=draw; draw();
+  $('#mkbranch').onclick=()=>createSession(ISSUES[selIssue]);
+  $('#analyze').onclick=()=>toast(`<b>ANÁLISIS ASIGNADO</b> · #${ISSUES[selIssue].id} → Analyst + Architect`,[],false);
+}
+function branchName(it){ return `${it.kind}/${it.id}-${it.t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').split('-').slice(0,3).join('-')}`; }
+function branchSVG(){
+  const lanes=SESSIONS.length, W=760, H=60+lanes*34; let o=`<path d="M20 30H${W-20}" stroke="${INK}" stroke-width="2"/>`;
+  for(let i=0;i<9;i++) o+=`<circle cx="${40+i*85}" cy="30" r="5" fill="${INK}"/>`;
+  o+=`<text x="${W-20}" y="20" text-anchor="end" font-size="10" font-weight="700" fill="${INK}">main</text>`;
+  SESSIONS.forEach((s,i)=>{ const y=64+i*34, x0=80+i*120, on=i===cur;
+    o+=`<path d="M${x0} 30 C${x0} ${y} ${x0} ${y} ${x0+30} ${y} H${x0+170}" fill="none" stroke="${on?INK:GR}" stroke-width="${on?2:1}" ${on?'':'stroke-dasharray="4 3"'}/>`;
+    for(let k=0;k<3;k++) o+=`<rect x="${x0+44+k*40}" y="${y-4}" width="8" height="8" fill="${on?INK:PAPER}" stroke="${on?INK:GR}"/>`;
+    o+=`<text x="${x0+180}" y="${y+4}" font-size="10" fill="${on?INK:GR}" font-weight="${on?700:400}">${esc(s.name)}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="IBM Plex Mono, monospace" style="max-width:820px;display:block">${o}</svg>`;
+}
+function createSession(it){
+  const name=branchName(it);
+  if(SESSIONS.some(s=>s.name===name)){ setSession(SESSIONS.findIndex(s=>s.name===name)); return; }
+  const s={name,kind:{feat:'FEATURE',bug:'BUG',spike:'SPIKE'}[it.kind],state:'NEW',task:`#${it.id} ${it.t}`,wf:{feat:'feature',bug:'bug',spike:'spike'}[it.kind],aut:'L1',budget:[0,300],ctx:3,sha:Math.random().toString(16).slice(2,9),pending:null,
+    agents:[ag('ALPHA-1','orchestrator','claude','opus','wait','esperando rad analyze',3,{cost:'0,4k tok'})]};
+  initTerm(s); SESSIONS.push(s);
+  s.term.push({h:`<span class="cmd">› rad branch new ${it.id}</span>`},{h:`rama <b>${esc(name)}</b> · worktree .radome/wt/${esc(name.split('/')[1])} · sesión creada`},{h:'<span class="k">siguiente:</span> rad analyze '+it.id});
+  fullRefresh(shell,()=>{ cur=SESSIONS.length-1; view='terminal'; renderAll(); });
+}
+
+/* MR */
+function viewMR(v){
+  const s=S(), next=s.mr.findIndex(x=>x!=='pass');
+  v.innerHTML=`<div class="split" style="grid-template-columns:1fr 330px"><div class="pane"><div class="vh"><h3>Validar MR paso a paso · ${esc(s.name)}</h3><span class="sp"></span><span class="sm mut">SHA ${s.sha}</span></div>
+   <div id="steps">${STEPS.map(([n,dsc],i)=>{ const st=s.mr[i];
+     const mk={pass:'pass',wait:'wait',run:'run',fail:'blocked'}[st];
+     let ac='<span class="mut">—</span>';
+     if(st==='run') ac='<span class="sm">ejecutando…</span>';
+     else if(i===next&&st==='fail') ac=`<button class="btn" data-fix="${i}">Marcar resuelto</button>`;
+     else if(i===next&&i===4) ac=`<button class="btn ok" data-run="${i}">Aprobar</button>`;
+     else if(i===next) ac=`<button class="btn" data-run="${i}">Ejecutar</button>`;
+     const ds=st==='fail'?'1 hallazgo major: falta test de token expirado.':dsc;
+     return `<div class="step"><i class="mk ${mk}"></i><span class="nm">${n}</span><span class="ds">${ds}</span><span class="ac">${ac}</span>${st==='fail'?`<div class="find"><b>MAJOR</b> · auth.spec.ts no cubre AC-3 (token expirado → login). <span class="mut">GOLF-7 · claude·opus</span></div>`:''}</div>`; }).join('')}</div>
+   <div style="display:flex;gap:10px;margin-top:18px;align-items:center"><button class="btn pri" id="mkmr" ${next===-1&&!s.mrDone?'':'disabled'}>${s.mrDone?'MR !412 abierto':'Crear MR'}</button><span class="sm mut">${next===-1?(s.mrDone?'Publicado en GitHub con evidencia adjunta.':'Gate abierto: todos los pasos en PASS.'):'El gate se abre cuando todos los pasos están en PASS.'}</span></div></div>
+   <aside class="side"><div class="vh"><h3>Plantilla del MR</h3></div><div class="sm" style="line-height:1.7"><b>${esc(s.task)}</b><br><span class="mut">Resumen</span><br>Login corporativo con OIDC.<br><span class="mut">Criterios</span><br>AC-1…AC-4 · evidence.json<br><span class="mut">Riesgos</span><br>Proveedor de staging sin redirect local.<br><span class="mut">Rollback</span><br>Desactivar flag <code>sso.enabled</code>.<br><span class="mut">Checklist</span><br>${STEPS.map((x,i)=>`<i class="mk ${s.mr[i]==='pass'?'pass':'wait'}"></i> ${x[0]}`).join('<br>')}</div></aside></div>`;
+  $$('[data-run]',v).forEach(b=>b.onclick=()=>{ const i=+b.dataset.run; s.mr[i]='run'; viewMR(v);
+    setTimeout(()=>{ s.mr[i]=(i===3&&!s.mrFind)?'fail':'pass'; if(i===3) s.mrFind=true; viewMR(v); partial($$('.step',v)[i]); },i===4?120:900); });
+  $$('[data-fix]',v).forEach(b=>b.onclick=()=>{ const i=+b.dataset.fix; s.mr[i]='pass'; s.log.push([dtg(),'BRAVO-2','añadido test AC-3']); viewMR(v); partial($$('.step',v)[i]); });
+  const mk=$('#mkmr'); if(mk) mk.onclick=()=>{ s.mrDone=true; s.state='READY_FOR_MR'; renderRail(); viewMR(v); toast('<b>MR !412 CREADO</b> · evidencia ligada a '+s.sha,[],false); };
+}
+
+/* docs */
+function viewDocs(v){
+  const d=DOCS[docSel];
+  v.innerHTML=`<div class="split" style="grid-template-columns:230px 1fr"><nav class="toc" style="border-right:1px solid var(--ink);padding:12px 0">${Object.entries(DOCS).map(([k,x])=>`<a href="#" data-d="${k}" class="${k===docSel?'on':''}">${esc(x.t)}</a>`).join('')}</nav>
+    <div class="pane"><div class="vh"><span class="sm mut">Consultado por</span>${d.by.map(b=>`<span class="chip">${b}</span>`).join('')}<span class="sp"></span><button class="btn" id="exp">Exportar PDF</button></div><article class="doc">${d.h.replace('__FLOW__',flowSVG(S().state))}</article></div></div>`;
+  $$('.toc a',v).forEach(a=>a.onclick=e=>{ e.preventDefault(); docSel=a.dataset.d; viewDocs(v); partial($('.doc',v)); });
+  $('#exp').onclick=()=>toast('<b>EXPORTADO</b> · '+esc(d.t)+'.pdf',[],false);
+}
+
+/* memory */
+function searchKB(q){
+  const w=q.toLowerCase().split(/\s+/).filter(Boolean);
+  return KB.map(k=>{ const t=(k.sec+' '+k.tx+' '+k.doc).toLowerCase(); const hits=w.filter(x=>t.includes(x)).length; return {...k,score:hits?0.55+0.4*hits/w.length-k.tok/5000:0}; })
+    .filter(k=>k.score>0).sort((a,b)=>b.score-a.score);
+}
+function viewMemory(v){
+  const s=S();
+  v.innerHTML=`<div class="split" style="grid-template-columns:1fr 340px"><div class="pane"><div class="vh"><h3>Memoria e índice</h3><span class="sp"></span><span class="sm mut">radome-memory · MCP · BM25 + embeddings locales</span></div>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px"><div class="metric"><b>1,2M</b><span>tokens indexados</span></div><div class="metric"><b>−99,2 %</b><span>contexto ahorrado</span></div><div class="metric"><b>12</b><span>consultas sesión</span></div><div class="metric"><b>2</b><span>huecos de docs</span></div></div>
+    <div class="field"><span class="mut">⌕</span><input id="mq" value="${esc(memQ)}" aria-label="Buscar en memoria"><span class="sm mut" id="mcount"></span></div><div id="mres"></div></div>
+    <aside class="side"><div class="vh"><h3>Hechos de la sesión</h3></div><div id="facts"></div><p class="sm mut" style="margin-top:10px">Cada hecho guarda agente, commit y fecha. Promover a proyecto requiere aprobación.</p></aside></div>`;
+  const draw=()=>{ const q=$('#mq').value; memQ=q; const r=searchKB(q); const w=q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hl=t=>{ let h=esc(t); w.forEach(x=>{ if(x.length>1) h=h.replace(new RegExp('('+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'<mark>$1</mark>'); }); return h; };
+    $('#mcount').textContent=`${r.length} secciones · ${r.reduce((a,b)=>a+b.tok,0)} tok`;
+    $('#mres').innerHTML=r.map(k=>`<div class="res"><div class="src">${k.score.toFixed(2)} · ${esc(k.doc)} · ${esc(k.sec)} · ${k.tok} tok</div><div class="sm">${hl(k.tx)}</div></div>`).join('')||'<p class="sm mut" style="margin-top:12px">Sin resultados: se registra como hueco de documentación.</p>'; };
+  $('#mq').oninput=draw; draw();
+  const df=()=>{ $('#facts').innerHTML=FACTS.map((f,i)=>`<div class="fact"><span>${esc(f.f)}</span><span class="chip ${f.scope==='proyecto'?'on':'dash'}">${f.scope}</span><span class="pv">${f.by} · ${f.c}</span><span style="display:flex;gap:6px">${f.scope==='sesión'?`<button class="btn ghost" data-pro="${i}">Promover</button>`:''}<button class="btn ghost" data-fg="${i}">Olvidar</button></span></div>`).join('');
+    $$('[data-pro]').forEach(b=>b.onclick=()=>toast(`<b>APROBACIÓN REQUERIDA</b> · promover a proyecto: «${esc(FACTS[+b.dataset.pro].f.slice(0,48))}…»`,[['Aprobar',()=>{ FACTS[+b.dataset.pro].scope='proyecto'; df(); }]],true));
+    $$('[data-fg]').forEach(b=>b.onclick=()=>{ FACTS.splice(+b.dataset.fg,1); df(); }); };
+  df();
+}
+
+/* config */
+const CFG={stacks:{'java-spring':false,'nextjs':true,'react-vite':false,'node-ts':true,'python-fastapi':false,'swift-ios':false,'expo-rn':false},
+  roles:{orchestrator:'claude',analyst:'claude',architect:'claude',frontend:'copilot',backend:'codex',verifier:'claude',reviewer:'codex'},aut:1};
+function viewConfig(v){
+  v.innerHTML=`<div class="pane" style="max-width:980px"><div class="vh"><h3>Configuración · .radome/config.yml</h3><span class="sp"></span><button class="btn" id="chk">rad config check</button></div>
+   <div class="grid g2"><div class="box"><h3>Perfiles de stack</h3><div style="display:flex;flex-wrap:wrap;gap:6px" id="stk"></div>
+     <h3 style="margin-top:18px">Autonomía</h3><div class="seg" id="aut">${['L0','L1','L2','L3','L4'].map((l,i)=>`<button data-l="${i}" class="${i===CFG.aut?'on':''}">${l}</button>`).join('')}</div>
+     <p class="sm mut" style="margin-top:8px" id="autd"></p></div>
+    <div class="box"><h3>Motor por rol</h3><table class="t">${Object.entries(CFG.roles).map(([r,e])=>`<tr><td>${r}</td><td><select class="s" data-r="${r}" aria-label="Motor de ${r}">${['claude','codex','copilot'].map(x=>`<option ${x===e?'selected':''}>${x}</option>`).join('')}</select></td><td><span class="eng ${e}">${e}</span></td></tr>`).join('')}</table></div></div>
+   <div class="box" style="margin-top:16px"><h3>Skills fijadas</h3><table class="t"><tr><th>Pack</th><th>Skill</th><th>Commit</th><th>Roles</th></tr>
+    <tr><td>addyosmani/agent-skills</td><td>spec-driven-development</td><td class="sm">a1c93e0</td><td class="sm">analyst, architect</td></tr>
+    <tr><td>addyosmani/agent-skills</td><td>test-driven-development</td><td class="sm">a1c93e0</td><td class="sm">backend, frontend</td></tr>
+    <tr><td>emilkowalski/skills</td><td>emil-design-eng</td><td class="sm">7d02b1f</td><td class="sm">frontend</td></tr>
+    <tr><td>radome</td><td>evidence-gate</td><td class="sm">local</td><td class="sm">verifier, reviewer</td></tr></table></div></div>`;
+  const AUT=['L0 · todo con aprobación humana','L1 · aprueba alcance y publicación','L2 · aprueba solo publicación','L3 · publica MR, sin merge','L4 · autónomo hasta MR, sin push a protegidas'];
+  const ds=()=>{ $('#stk').innerHTML=Object.entries(CFG.stacks).map(([k,on])=>`<button class="chip ${on?'on':''}" data-k="${k}" aria-pressed="${on}">${on?'■':'□'} ${k}</button>`).join(''); $$('#stk button').forEach(b=>b.onclick=()=>{ CFG.stacks[b.dataset.k]=!CFG.stacks[b.dataset.k]; ds(); partial(b); }); $('#autd').textContent=AUT[CFG.aut]; };
+  ds();
+  $$('#aut button').forEach(b=>b.onclick=()=>{ CFG.aut=+b.dataset.l; $$('#aut button').forEach(x=>x.classList.toggle('on',x===b)); $('#autd').textContent=AUT[CFG.aut]; S().aut='L'+CFG.aut; renderStatus(); partial($('#autd')); });
+  $$('select[data-r]').forEach(sel=>sel.onchange=()=>{ CFG.roles[sel.dataset.r]=sel.value; const e=sel.closest('tr').querySelector('.eng'); e.className='eng '+sel.value; e.textContent=sel.value; partial(sel.closest('tr')); });
+  $('#chk').onclick=()=>{ const n=Object.values(CFG.stacks).filter(Boolean).length; toast(n?`<b>CONFIG OK</b> · ${n} stacks · 3 motores · 7 roles`:'<b>CONFIG FAIL</b> · elige al menos un stack',[],!n); };
+}
+
+/* ------------------------------------------------------------------ toasts, palette */
+function toast(html,actions=[],warn=true){
+  const t=document.createElement('div'); t.className='toast';
+  t.innerHTML=`<i class="mk" style="${warn?'':'background:var(--paper)'}"></i><div>${html}</div>${actions.length||warn?`<div class="acts">${actions.map((a,i)=>`<button class="btn" data-i="${i}">${a[0]}</button>`).join('')}<button class="btn ghost" data-x>Cerrar</button></div>`:''}`;
+  $('#toasts').appendChild(t); partial(t);
+  $$('[data-i]',t).forEach(b=>b.onclick=()=>{ actions[+b.dataset.i][1](); t.remove(); });
+  const x=$('[data-x]',t); if(x) x.onclick=()=>t.remove();
+  if(!warn||!actions.length) setTimeout(()=>t.remove(),3200);
+}
+const PAL=()=>[
+  ...SESSIONS.map((s,i)=>({l:s.name,ty:'sesión',f:()=>setSession(i)})),
+  ...VIEWS.map(([k,l])=>({l:'Abrir '+l.toLowerCase(),ty:'vista',f:()=>setView(k)})),
+  ...['rad status','rad agents --graphic','rad agents --graphic --cute','rad approve 7','rad compact','rad mr validate','rad doctor','rad config check','rad splash','rad memory search token'].map(c=>({l:c,ty:'comando',f:()=>{ setView('terminal',false); setTimeout(()=>run(c),20); }})),
+];
+let palSel=0, palItems=[];
+function openPal(){ $('#pal').classList.add('on'); $('#palin').value=''; drawPal(); $('#palin').focus(); partial($('.pb')); }
+function closePal(){ $('#pal').classList.remove('on'); }
+function drawPal(){ const q=$('#palin').value.toLowerCase(); palItems=PAL().filter(i=>i.l.toLowerCase().includes(q)); palSel=Math.min(palSel,Math.max(0,palItems.length-1));
+  $('#pallist').innerHTML=palItems.map((it,i)=>`<li class="${i===palSel?'on':''}" data-i="${i}"><span>${esc(it.l)}</span><span class="ty">${it.ty}</span></li>`).join('');
+  $$('#pallist li').forEach(li=>li.onclick=()=>{ closePal(); palItems[+li.dataset.i].f(); }); }
+$('#palin').addEventListener('input',()=>{ palSel=0; drawPal(); });
+$('#palin').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){ palSel=Math.min(palItems.length-1,palSel+1); drawPal(); e.preventDefault(); }
+  else if(e.key==='ArrowUp'){ palSel=Math.max(0,palSel-1); drawPal(); e.preventDefault(); }
+  else if(e.key==='Enter'&&palItems[palSel]){ closePal(); palItems[palSel].f(); }
+  else if(e.key==='Escape') closePal(); });
+$('#pal').addEventListener('click',e=>{ if(e.target.id==='pal') closePal(); });
+
+/* ------------------------------------------------------------------ wiring */
+$('#sess').addEventListener('click',e=>{ const b=e.target.closest('[data-s]'); if(b) setSession(+b.dataset.s); });
+$('#tabs').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(b) setView(b.dataset.v);
+  if(e.target.closest('#hudctx')){ setView('terminal',false); setTimeout(()=>run(S().ctx>=60?'rad compact':'rad status'),20); } });
+$('#collapse').onclick=()=>{ shell.classList.add('collapsed'); $('#expand').style.display=''; partial($('.rail')); };
+$('#expand').onclick=()=>{ shell.classList.remove('collapsed'); $('#expand').style.display='none'; partial($('.rail')); };
+$('#newsess').onclick=()=>setView('git');
+shell.addEventListener('pointerdown',()=>shell.dataset.focus='1');
+document.addEventListener('pointerdown',e=>{ if(!shell.contains(e.target)) shell.dataset.focus='0'; });
+document.addEventListener('keydown',e=>{
+  if($('#splashov').classList.contains('on')){ stopSplashOverlay(); e.preventDefault(); return; }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); shell.scrollIntoView({block:'center'}); openPal(); return; }
+  if(shell.dataset.focus!=='1') return;
+  if(e.altKey&&/^[1-7]$/.test(e.key)){ e.preventDefault(); setView(VIEWS[+e.key-1][0]); }
+  if(e.altKey&&(e.key==='ArrowDown'||e.key==='ArrowUp')){ e.preventDefault(); setSession((cur+(e.key==='ArrowDown'?1:-1)+SESSIONS.length)%SESSIONS.length); }
+});
+setInterval(()=>{ const t=dtg(); $('#dtg').textContent=t; const s=$('#sdtg'); if(s) s.textContent=t; },1000);
+$('#dtg').textContent=dtg();
+renderAll();
+setTimeout(()=>{ if(SESSIONS[1].pending) toast('<b>bug/141-drawer · BLOCKED</b> · ECHO-5 no reproduce en v0.4.2',[['Ir a la sesión',()=>setSession(1)]],true); },2600);
+
+/* ------------------------------------------------------------------ brand sections */
+const COLORS=[['paper','#F4EFE3','Fondo'],['paper-2','#EBE5D6','Superficie activa'],['ash','#D6CFBE','Relleno suave'],['rule','#B9B2A1','Filetes'],['graphite','#7A776E','Texto secundario'],['ink','#1B1B18','Texto, trazos, PASS'],['olive','#4E5531','OK · activo'],['signal','#A3271C','FAIL · alerta']];
+$('#swatches').innerHTML=COLORS.map(([k,v,u])=>`<button class="sw" data-hex="${v}"><i style="background:${v}"></i><div><b>${k}</b>${v}<br><span class="mut">${u}</span></div></button>`).join('');
+$$('#swatches .sw').forEach(b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(b.dataset.hex); }catch(_){}
+  const d=b.querySelector('b'), o=d.textContent; d.textContent='copiado'; partial(b); setTimeout(()=>d.textContent=o,900); });
+$('#scale').innerHTML='<h3>Escala</h3>'+[[68,700,'.28em','RADOME'],[40,700,'.18em','ALPHA-1'],[20,600,'0','Validar MR paso a paso'],[14,400,'0','Texto de interfaz y documentación'],[13,400,'0','› rad agents --graphic'],[12,600,'.14em','PESTAÑAS · HUD'],[11,600,'.16em','ESTADO · METADATOS']].map(([s,w,t,x])=>`<div><span>${s} / ${w}</span><b style="font-size:${s}px;font-weight:${w};letter-spacing:${t}">${x}</b></div>`).join('');
+$$('#wsel button').forEach(b=>b.onclick=()=>{ $$('#wsel button').forEach(x=>x.classList.toggle('on',x===b)); $('#sample').style.fontWeight=b.dataset.w; partial($('#sample')); });
+$('#hudr').oninput=e=>{ const v=+e.target.value, bar=$('#hudbar'); $('#hudv').textContent=v; bar.className='bar '+ctxClass(v); bar.firstElementChild.style.width=v+'%';
+  $('#hudt').textContent=v>85?'signal > 85 % · rad compact':v>=60?'rayado 60–85 %':'sólido < 60 %'; };
+const CARDS=SESSIONS[0].agents;
+$('#cards').innerHTML=CARDS.map((a,i)=>`<div class="agc" data-c="${i}"><canvas width="16" height="16"></canvas><div><h4>${a.call} · ${a.role}</h4><div class="act">${a.engine}·${a.model} · ${a.st==='blocked'?'▲ ':''}${esc(a.action)}</div><span class="bar ${ctxClass(a.ctx)}"><i style="width:${a.ctx}%"></i></span></div></div>`).join('');
+$$('#cards .agc').forEach(c=>{ const a=CARDS[+c.dataset.c]; drawSprite(c.querySelector('canvas').getContext('2d'),0,0,a.role,a.engine);
+  c.onclick=()=>{ cur=0; selAgent=+c.dataset.c; view='agents'; agMode='table'; renderAll(); shell.scrollIntoView({block:'center'}); partial($('#agdet')); }; });
+let sessFlip=0;
+$('#fullbtn').onclick=()=>{ const el=$('#fulldemo'); if(REDUCED){ el.textContent=(sessFlip^=1)?'SESIÓN B':'SESIÓN A'; return; }
+  const seq=[INK,PAPER,INK,PAPER]; let i=0; (function st(){ if(i<seq.length){ el.style.background=seq[i]; el.style.color=seq[i]===INK?INK:PAPER; if(i===1) el.textContent=(sessFlip^=1)?'SESIÓN B':'SESIÓN A'; i++; setTimeout(st,80); } else { el.style.background=''; el.style.color=''; } })(); };
+const EVENTS=['BRAVO-2 · tests 14/14 PASS','CHARLIE-3 · LoginForm.tsx guardado','DELTA-4 · ▲ BLOCKED','ALPHA-1 · handoff → verifier','memory · 2 secciones · 590 tok'];
+let evN=0;
+function addEvent(){ const d=$('#partdemo'); const r=document.createElement('div'); r.className='sm'; r.style.cssText='border:1px solid var(--ink);padding:5px 8px;background:var(--paper)';
+  r.innerHTML=`<span class="mut">${dtg()}</span> · ${esc(EVENTS[evN++%EVENTS.length])}`; d.prepend(r); while(d.children.length>3) d.lastChild.remove(); partial(r); }
+addEvent(); addEvent();
+$('#partbtn').onclick=addEvent;
+$('#rm').checked=REDUCED; $('#rm').onchange=e=>{ REDUCED=e.target.checked; };
+
+/* ------------------------------------------------------------------ splash player (real buffer from radome_splash.py) */
+const TONE=v=>{ const t=parseInt(v,36)/35, I=[27,27,24], P=[244,239,227]; return `rgb(${I.map((c,i)=>Math.round(c+(P[i]-c)*t)).join(',')})`; };
+function splashFrame(m,t){
+  // mirrors Panel.frame(): flashes, header, logo in 2-row bands (inverted 70 ms), motto, checks, cleaning flash
+  const D=SPLASH[m], rows=D.rows.length, cols=D.rows[0].c.length;
+  const cell=(r,c,inv)=>{ const R=D.rows[r]; let f=R.f[c], b=R.b[c]; if(inv){ f=(35-parseInt(f,36)).toString(36); b=(35-parseInt(b,36)).toString(36); } return [R.c[c],f,b,R.w[c]==='1']; };
+  const blank=tone=>Array.from({length:rows},()=>Array.from({length:cols},()=>[' ','0',tone,false]));
+  if(t<0.42){ const tone=t<0.12?'0':t<0.22?'z':t<0.32?'0':'z'; return [blank(tone),false]; }
+  const buf=blank('z'), copy=(r,inv=false)=>{ for(let c=0;c<cols;c++) buf[r][c]=cell(r,c,inv); };
+  const hdr=t<0.5; [0,1,rows-2,rows-1].forEach(r=>copy(r,hdr));
+  const ti=t-0.55, band=2, step=0.04, hold=0.07;
+  if(ti>=0){ const nb=Math.ceil(D.er/band), drawn=Math.min(nb,Math.floor(ti/step)+1);
+    for(let b=0;b<drawn;b++){ const inv=ti-b*step<hold; for(let k=0;k<band;k++){ const r=b*band+k; if(r<D.er) copy(D.ey+r,inv); } }
+    const ta=ti-nb*step-0.15;
+    if(ta>=0){ copy(D.motto,ta<0.08);
+      const tc=ta-0.3;
+      if(tc>=0){ const n=Math.min(D.spans.length,Math.floor(tc/0.18)+1);
+        for(let i=0;i<n;i++){ const [c0,c1]=D.spans[i], inv=i===n-1&&tc-(n-1)*0.18<0.07; for(let c=c0;c<c1;c++) buf[D.check][c]=cell(D.check,c,inv); }
+        const te=tc-D.spans.length*0.18-0.25;
+        if(te>=0&&te<0.08) return [buf.map(r=>r.map(([g,f,b,w])=>[g,(35-parseInt(f,36)).toString(36),(35-parseInt(b,36)).toString(36),w])),false];
+        if(te>=0.08) return [buf,true]; } } }
+  return [buf,false];
+}
+function paint(cv,buf,cw=8,ch=16){
+  const rows=buf.length, cols=buf[0].length; if(cv.width!==cols*cw){ cv.width=cols*cw; cv.height=rows*ch; }
+  const x=cv.getContext('2d'); x.textBaseline='middle'; x.textAlign='center';
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){ const [g,f,b,w]=buf[r][c];
+    x.fillStyle=TONE(b); x.fillRect(c*cw,r*ch,cw,ch);
+    if(g==='▀'){ x.fillStyle=TONE(f); x.fillRect(c*cw,r*ch,cw,ch/2); }
+    else if(g!==' '){ x.fillStyle=TONE(f); x.font=`${w?700:400} ${Math.round(ch*.8)}px 'IBM Plex Mono',monospace`; x.fillText(g,c*cw+cw/2,r*ch+ch/2+1); } }
+}
+let sMode='half', sAnim=null;
+function playSplash(cv,mode,onDone){
+  if(!SPLASH) return;
+  cancelAnimationFrame(sAnim); const t0=performance.now();
+  (function loop(now){ const t=REDUCED?99:(now-t0)/1000; const [buf,done]=splashFrame(mode,t); paint(cv,buf); if(done){ onDone&&onDone(); return; } sAnim=requestAnimationFrame(loop); })(t0);
+}
+function showSplashStatic(){ if(!SPLASH) return; const D=SPLASH[sMode]; paint($('#scv'),splashFrame(sMode,99)[0]); $('#sinfo').textContent=`${D.rows[0].c.length}×${D.rows.length} celdas · py splash/radome_splash.py ${sMode==='half'?'':'--'+sMode}`; }
+$$('#smode button').forEach(b=>b.onclick=()=>{ sMode=b.dataset.m; $$('#smode button').forEach(x=>x.classList.toggle('on',x===b)); showSplashStatic(); playSplash($('#scv'),sMode); });
+$('#splay').onclick=()=>playSplash($('#scv'),sMode);
+let splashIO=new IntersectionObserver(es=>{ if(es[0].isIntersecting){ playSplash($('#scv'),sMode); splashIO.disconnect(); } },{threshold:.4});
+if(SPLASH){ showSplashStatic(); splashIO.observe($('#scv')); }
+function playSplashOverlay(){ if(!SPLASH) return; const ov=$('#splashov'); ov.classList.add('on'); playSplash($('#splashcv'),'half',()=>setTimeout(stopSplashOverlay,900)); }
+function stopSplashOverlay(){ cancelAnimationFrame(sAnim); $('#splashov').classList.remove('on'); }
+$('#splashov').onclick=stopSplashOverlay;
+
+/* nav highlight */
+const navIO=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting) $$('.top nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id)); }),{rootMargin:'-40% 0px -55% 0px'});
+$$('main section').forEach(s=>navIO.observe(s));
+</script>
+</body>
+</html>
