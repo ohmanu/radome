@@ -39,7 +39,7 @@ gantt
 | Entregable | Detalle |
 |---|---|
 | Monorepo | pnpm + Turborepo, TS estricto, ESLint/Prettier, Vitest, dependency-cruiser, Changesets. |
-| CI | GitHub Actions en Windows/macOS/Linux: lint, typecheck, test, arquitectura. |
+| CI | GitHub Actions en Windows: lint, typecheck, test, arquitectura. |
 | Spike proveedores | Ejecutar Claude Code, Codex CLI y Copilot CLI en modo programático; capturar eventos y uso de tokens; confirmar login por suscripción y revisar términos de uso. Resultado: actualización de ADR-0003. |
 | Spike PTY | `node-pty` en Windows + xterm.js en Tauri; empaquetado del daemon como sidecar. |
 | Spike memoria | FTS5 + sqlite-vec + embeddings ONNX en Windows; medir latencia e indexado. |
@@ -53,7 +53,7 @@ gantt
 | Entregable | Estado |
 |---|---|
 | Monorepo, lint, Vitest, dependency-cruiser, Changesets | Hecho |
-| CI (Windows/macOS/Linux) | Hecho; pendiente de primera ejecución en GitHub |
+| CI (Windows) | Hecho. El 2026-12-09 se quitaron macOS y Linux: la app es solo para Windows |
 | Kit validado con Zod (`pnpm kit:check`) y validador de evidencia en TS con paridad con el de Python | Hecho |
 | Spike PTY | Hecho · [informe](../spikes/F0-pty.md). Pasan a F1 el sidecar empaquetado y el reenganche de terminales |
 | Ventana con terminal funcional (`pnpm dev`) | Hecho |

@@ -15,7 +15,7 @@ fn radome_home() -> Option<PathBuf> {
     if let Some(h) = std::env::var_os("RADOME_HOME") {
         return Some(PathBuf::from(h));
     }
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    let home = std::env::var_os("USERPROFILE")?;
     Some(PathBuf::from(home).join(".radome"))
 }
 

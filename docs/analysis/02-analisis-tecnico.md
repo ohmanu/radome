@@ -81,7 +81,7 @@ flowchart TB
 | Splash | **Python 3.11+** solo stdlib | Requisito de producto; sin dependencias. | — |
 | Monorepo | **pnpm workspaces + Turborepo** | Caché de builds, límites entre paquetes. | Nx. |
 | Calidad | Vitest, Playwright, ESLint (flat) + `eslint-plugin-boundaries`, dependency-cruiser, Prettier, Changesets | Tests rápidos, E2E de la GUI, lint de arquitectura. | — |
-| CI | GitHub Actions (matriz Windows/macOS/Linux) | El repo vive en GitHub. | — |
+| CI | GitHub Actions en `windows-latest` | El repo vive en GitHub; la app es solo para Windows (RNF-08). | Matriz multiplataforma (descartada con macOS y Linux). |
 
 ---
 

@@ -311,7 +311,7 @@ sequenceDiagram
 | RNF-05 | Fiabilidad | Operaciones Git idempotentes; ningún comando deja el repo en estado intermedio sin informar cómo recuperarlo. |
 | RNF-06 | Seguridad | Sin secretos en disco propio; daemon solo en loopback/pipe con token por sesión; contenido de issues/webs tratado como datos (anti prompt-injection). |
 | RNF-07 | Seguridad | Política de permisos por rol aplicada por el daemon, no por el prompt. |
-| RNF-08 | Portabilidad | Windows 11 (prioritario), macOS, Linux. |
+| RNF-08 | Plataforma | Solo Windows 11 (x64). macOS y Linux quedan fuera de alcance (decisión 2026-12-09). |
 | RNF-09 | Mantenibilidad | Cobertura ≥ 80 % en núcleo; contratos tipados; ADR por decisión transversal; lint de arquitectura en CI. |
 | RNF-10 | Observabilidad | Logs estructurados, trazas por tarea, `rad doctor`, export de diagnóstico sin datos sensibles. |
 | RNF-11 | Accesibilidad | Modo alto contraste, sin dependencia exclusiva del color, `prefers-reduced-motion` desactiva animaciones. |

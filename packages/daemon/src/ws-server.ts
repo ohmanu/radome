@@ -33,7 +33,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     token,
     version: o.version,
     ptyFactory: o.ptyFactory,
-    shell: () => defaultShell(process.platform, process.env, existsSync),
+    shell: () => defaultShell(process.env, existsSync),
     cwd: () => process.cwd(),
     env: () =>
       Object.fromEntries(

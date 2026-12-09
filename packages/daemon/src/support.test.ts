@@ -7,15 +7,10 @@ import { defaultShell } from './shell.ts';
 import { originAllowed } from './ws-server.ts';
 
 describe('defaultShell', () => {
-  it('prefers pwsh on Windows when it is on PATH', () => {
+  it('prefers pwsh when it is on PATH, else Windows PowerShell', () => {
     const env = { PATH: 'C:\\Windows;C:\\Program Files\\PowerShell\\7' };
-    expect(defaultShell('win32', env, (p) => p.includes('PowerShell')).shell).toMatch(/pwsh\.exe$/);
-    expect(defaultShell('win32', {}, () => false)).toEqual({ shell: 'powershell.exe', args: ['-NoLogo'] });
-  });
-  it('uses $SHELL, then bash, then sh elsewhere', () => {
-    expect(defaultShell('linux', { SHELL: '/bin/zsh' }, () => false).shell).toBe('/bin/zsh');
-    expect(defaultShell('darwin', { PATH: '/bin' }, (p) => p.endsWith('bash')).shell).toBe('bash');
-    expect(defaultShell('linux', { PATH: '/bin' }, () => false)).toEqual({ shell: 'sh', args: ['-l'] });
+    expect(defaultShell(env, (p) => p.includes('PowerShell')).shell).toMatch(/pwsh\.exe$/);
+    expect(defaultShell({}, () => false)).toEqual({ shell: 'powershell.exe', args: ['-NoLogo'] });
   });
 });
 

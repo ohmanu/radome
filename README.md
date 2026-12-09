@@ -14,7 +14,7 @@ Ecosistema, stack de desarrollo y configurador de código para organizar y poten
 
 ## Desarrollo
 
-Requisitos: Node 24+, pnpm 12, Rust estable (para la ventana de escritorio), Python 3.11+ (splash).
+Plataforma: **solo Windows 11**. Requisitos: Node 24+, pnpm 12, Rust estable (para la ventana de escritorio), Python 3.11+ (splash).
 
 ```powershell
 pnpm install
