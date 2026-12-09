@@ -4,7 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 
-/** E-ink terminal palette: ink on cream paper; colour reserved for meaning (olive OK, signal FAIL). */
+/** E-ink terminal palette: ink on cream paper; colour reserved for meaning (olive OK, navy info, signal FAIL). */
 export const EINK_THEME: ITheme = {
   background: '#F4EFE3',
   foreground: '#1B1B18',
@@ -16,7 +16,7 @@ export const EINK_THEME: ITheme = {
   red: '#A3271C',
   green: '#4E5531',
   yellow: '#6E5E28',
-  blue: '#3A4552',
+  blue: '#1F2E4A',
   magenta: '#5C3F4F',
   cyan: '#3F5652',
   white: '#5E5B53',
@@ -24,7 +24,7 @@ export const EINK_THEME: ITheme = {
   brightRed: '#A3271C',
   brightGreen: '#4E5531',
   brightYellow: '#6E5E28',
-  brightBlue: '#3A4552',
+  brightBlue: '#1F2E4A',
   brightMagenta: '#5C3F4F',
   brightCyan: '#3F5652',
   brightWhite: '#7A776E',
