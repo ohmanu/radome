@@ -43,6 +43,13 @@ LOGO_IMG = Path(__file__).resolve().parent / "radome_logo_term.png"
 # Cell height / width, to size the inline image: measured by RADOME's window (--cell-ratio),
 # else IBM Plex Mono (0.6 em wide) with line height 1.25, as RADOME's terminal uses.
 CELL_RATIO = 1.25 / 0.6
+# RADOME's terminals say who they are (RADOME=1) and their cell shape: there the splash shows
+# the logo as an image without being asked (`rad splash` in a RADOME terminal).
+IN_RADOME = os.environ.get("RADOME") == "1"
+try:
+    CELL_RATIO = float(os.environ.get("RADOME_CELL_RATIO") or CELL_RATIO)
+except ValueError:
+    pass
 
 
 def load_logo():
@@ -431,7 +438,7 @@ def main(argv=None):
         return min(ts.columns, 240), min(ts.lines - 1, 80)
 
     def make(cols, rows):
-        return Panel(cols, rows, color=color, mode=mode, image=a.inline_image and mode == "half", cell_ratio=a.cell_ratio)
+        return Panel(cols, rows, color=color, mode=mode, image=(a.inline_image or IN_RADOME) and mode == "half", cell_ratio=a.cell_ratio)
 
     cols, rows = size()
     if cols < 40 or rows < 18:

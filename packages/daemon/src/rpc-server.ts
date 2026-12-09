@@ -565,6 +565,8 @@ export class ConnectionHandler implements PtySubscriber {
           };
           if (o.binDir) env = withPath(env, o.binDir);
           if (session) env['RADOME_SESSION'] = session.id;
+          // RADOME's terminals (xterm.js) show inline images: `rad splash` uses them with this.
+          if (p['cellRatio']) env['RADOME_CELL_RATIO'] = (p['cellRatio'] as number).toFixed(3);
           const info = d.hub.spawn(
             o.ptyFactory,
             {

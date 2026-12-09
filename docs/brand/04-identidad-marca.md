@@ -27,7 +27,7 @@ Dos originales de autor propio, grabados a color sobre fondo transparente: [`rad
 | Archivo | Uso | Descripción |
 |---|---|---|
 | [`radome-logo.png`](../logos/radome-logo.png) | App, documentación, portada | Grabado vintage a color: pigargo en picado con las alas abiertas, cola blanca en abanico y garras adelantadas sobre la palabra `RADOME` en una palo seco técnica de rotulación militar (estilo DIN). |
-| [`logo.png`](../logos/logo.png) | Esquina de la app, favicon, icono de Windows | El águila sin letras. `apps/desktop/public/radome-mark.png` es su recorte a 144 px de alto; el icono (barra de tareas, acceso directo, `icon.ico`) es el águila en un cuadrado transparente. Muestra en todos los tamaños: [icono-escritorio.html](../design/icono-escritorio.html). |
+| [`logo.png`](../logos/logo.png) | Esquina de la app, favicon, icono de Windows | El águila sin letras. `apps/desktop/public/radome-mark.png` es su recorte a 144 px de alto, en tinta como el resto de la interfaz; el icono (barra de tareas, acceso directo, `icon.ico`) es el águila en un cuadrado transparente. Muestra en todos los tamaños: [icono-escritorio.html](../design/icono-escritorio.html). |
 | [`radome-logo-ink.png`](../logos/radome-logo-ink.png) | Splash (terminal y estático de la app) | Derivada del original: tinta pura con alfa según la oscuridad, así que la cabeza y la cola toman el color de la superficie. |
 | `splash/radome_logo.bin`, `splash/radome_logo_term.png` | Terminal | Derivadas de la versión de tinta, sobre el papel del splash: mapa compacto de 480 px e imagen a la resolución completa del original (1248×1140) en los 16 tonos de un panel de tinta electrónica, con difusión de error. |
 
@@ -124,6 +124,7 @@ El logotipo, en su versión de tinta ([`radome-logo-ink.png`](../logos/radome-lo
 
 - **Imagen** (`--inline-image`, en las terminales de RADOME): las bandas se imprimen en medios bloques y, al asentarse, el logotipo pasa a ser la imagen, a la resolución de la pantalla (la máxima posible) (protocolo de imágenes de iTerm2, OSC 1337, con el addon de imágenes de xterm.js). La ventana mide sus celdas y se lo pasa con `--cell-ratio`, para que la imagen no se deforme. Pasa por ConPTY: el splash espera a que cada paso esté en pantalla y muestra el cursor un instante para que ConPTY lo coloque.
 - **Medios bloques** (por defecto con color): `▀` con dos tonos de tinta truecolor por celda. A partir de unas 60 filas se distinguen las plumas y el ojo.
+- `rad splash` en una terminal de RADOME también muestra la imagen: el daemon marca sus terminales (`RADOME=1`) y les pasa la proporción de celda que mide la ventana (`RADOME_CELL_RATIO`).
 - Si la terminal cambia de tamaño mientras se reproduce (la ventana termina de colocarse), el panel se rehace con el tamaño nuevo.
 - **Braille** (`--braille`, y siempre sin color): 2×4 puntos por celda con tramado ordenado; el trazo más fino.
 - **ASCII** (`--ascii`): rampa de densidad de diez niveles.

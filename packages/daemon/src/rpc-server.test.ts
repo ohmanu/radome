@@ -232,6 +232,9 @@ describe('PTYs', () => {
     });
     expect((await call('pty.list', { sessionId: 'feat' })).result!['ptys']).toHaveLength(1);
     expect((await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'nope' })).error?.code).toBe(-32004);
+    expect(FakePty.last.opts.env['RADOME_CELL_RATIO']).toBeUndefined();
+    await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'feat', cellRatio: 2.6937 });
+    expect(FakePty.last.opts.env['RADOME_CELL_RATIO']).toBe('2.694');
   });
 
   it('honours an explicit shell and cwd; unknown ids are NotFound', async () => {

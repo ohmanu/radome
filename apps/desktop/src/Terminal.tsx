@@ -127,7 +127,8 @@ export function Terminal({
           rows: term.rows,
           sessionId,
           viewId: view.id,
-          ...(wantSplash ? { splash: true, ...cellRatio(el, term) } : {}),
+          ...cellRatio(el, term),
+          ...(wantSplash ? { splash: true } : {}),
         });
         // Unmounted while spawning (React remount): nobody has seen this shell yet.
         if (disposed) {

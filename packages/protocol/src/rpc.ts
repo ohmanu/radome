@@ -152,7 +152,7 @@ export const Methods = {
       viewId: z.string().optional(),
       /** Play the splash before the prompt (needs Python; see `ui.splash`). */
       splash: z.boolean().optional(),
-      /** Height / width of the terminal's cells, so the splash's inline logo keeps its shape. */
+      /** Height / width of the terminal's cells, so the splash's inline logo keeps its shape (also `RADOME_CELL_RATIO` in the shell, for `rad splash`). */
       cellRatio: z.number().positive().max(10).optional(),
     }),
     result: z.object({
