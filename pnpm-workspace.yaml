@@ -4,7 +4,7 @@ packages:
 minimumReleaseAgeExclude:
   - dependency-cruiser@18.9.1
   - vite@8.4.2
-# node-pty: prebuilds for win32/darwin (its install script just checks them); compiles on Linux.
+# node-pty: its install script only checks the bundled win32 prebuild (no compile needed).
 allowBuilds:
   node-pty: true
   esbuild: true

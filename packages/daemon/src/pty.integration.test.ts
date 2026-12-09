@@ -10,12 +10,11 @@ describe.skipIf(!pty)('node-pty integration', () => {
   it('runs a command in a real PTY and reports its exit code', async () => {
     const factory: PtyFactory = (o) =>
       pty!.spawn(o.shell, o.args, { cols: o.cols, rows: o.rows, cwd: o.cwd, env: o.env });
-    const win = process.platform === 'win32';
     const daemon = new Daemon({
       token: 't',
       version: 't',
       ptyFactory: factory,
-      shell: () => defaultShell(process.platform, process.env, existsSync),
+      shell: () => defaultShell(process.env, existsSync),
       cwd: () => process.cwd(),
       env: () =>
         Object.fromEntries(
@@ -36,11 +35,11 @@ describe.skipIf(!pty)('node-pty integration', () => {
     await h.onMessage(
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'daemon.hello', params: { token: 't', client: 'it' } }),
     );
-    const shell = win ? 'powershell.exe' : 'sh';
+    const shell = 'powershell.exe';
     await h.onMessage(
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'pty.spawn', params: { cols: 80, rows: 24, shell } }),
     );
-    const cmd = win ? 'Write-Output "RADOME_$(6*7)"; exit 3\r' : 'echo "RADOME_$((6*7))"; exit 3\n';
+    const cmd = 'Write-Output "RADOME_$(6*7)"; exit 3\r';
     await h.onMessage(
       JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'pty.write', params: { id: 'pty-1', data: cmd } }),
     );

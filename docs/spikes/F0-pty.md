@@ -29,7 +29,7 @@
 
 ## Hallazgos
 
-1. **Linux no tiene binario precompilado** de `node-pty`: hay que permitir su script de instalación (`allowBuilds` en `pnpm-workspace.yaml`). En Windows y macOS ese script solo comprueba el binario.
+1. `node-pty` trae binario precompilado para Windows; su script de instalación solo lo comprueba (`allowBuilds` en `pnpm-workspace.yaml`). La app es solo para Windows, así que no hace falta compilar nada.
 2. **ConPTY mantiene vivo el proceso** de Node tras terminar la shell si no se llama a `kill()`. El daemon mata los PTY al cerrar la conexión; los scripts sueltos deben salir explícitamente.
 3. **`SIGTERM` desde otro proceso en Windows** termina sin ejecutar manejadores: el fichero de conexión queda obsoleto. El siguiente arranque comprueba que el pid está muerto y lo sobrescribe.
 4. Los programas que pintan en «blanco» ANSI asumen fondo oscuro; en el tema e-ink `white` se asigna a un gris oscuro legible sobre papel.
