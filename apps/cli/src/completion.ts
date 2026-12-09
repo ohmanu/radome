@@ -5,6 +5,7 @@ const RESOURCES = [
   'doctor',
   'session',
   'status',
+  'open',
   'config',
   'ask',
   'agents',
@@ -18,6 +19,7 @@ const RESOURCES = [
 const FLAGS: Record<string, string[]> = {
   init: ['--stack', '--engine', '--project', '--force'],
   session: ['--all', '--cwd', '--name'],
+  open: ['terminal', 'agents', '--session', '--title'],
   ask: ['--engine', '--model', '--role', '--write', '--detach'],
   agent: ['--engine', '--model', '--all'],
   engine: ['--role', '--model'],

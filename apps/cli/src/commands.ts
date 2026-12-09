@@ -2,7 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Engine, RpcErrorCode, type DoctorCheck, type Session } from '@radome/protocol';
+import {
+  Engine,
+  RpcErrorCode,
+  VIEW_CATALOG,
+  ViewKind,
+  type DoctorCheck,
+  type Session,
+} from '@radome/protocol';
 import { ACTIONS, UsageError, flagList, flagStr, type Parsed } from './args.ts';
 import {
   DaemonUnavailable,
@@ -138,6 +145,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await askCmd(client, p, agentEnv(env));
       case 'agent':
         return await agentCmd(client, p, agentEnv(env));
+      case 'open':
+        return await open(client, p, env);
       case 'agents':
         if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
           return {
@@ -219,6 +228,57 @@ async function status(c: RadClient, env: Env): Promise<Outcome> {
     ],
     data,
   );
+}
+
+// ---------------------------------------------------------------- open
+
+/** `agents`, `AGENTES`, `memoria`…: a view by id or by its tab title. */
+export function viewKind(word: string): ViewKind | undefined {
+  const w = word.toLowerCase();
+  return ViewKind.options.find((k) => k === w || VIEW_CATALOG[k].title.toLowerCase() === w);
+}
+
+const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+/**
+ * `rad open [<vista>|<app> [args]]` (RF-M1-03): a tab in the session of this terminal (or the
+ * focused one). One word naming a view opens that view; anything else is a command run in a
+ * new terminal tab. Without a RADOME window it runs here instead.
+ */
+async function open(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const kind = p.args.length === 1 ? viewKind(p.args[0]!) : undefined;
+  const command = kind || !p.args.length ? undefined : p.args;
+  if (kind && !VIEW_CATALOG[kind].ready)
+    return {
+      code: Exit.Invalid,
+      lines: [`la vista ${VIEW_CATALOG[kind].title} llega en ${VIEW_CATALOG[kind].phase}`],
+    };
+  const { gui } = await c.call('daemon.status');
+  if (!gui) {
+    if (command) {
+      const code = (env.interactive ?? defaultInteractive)('powershell.exe', [
+        '-NoLogo',
+        '-NoProfile',
+        '-Command',
+        `& ${command.map(psQuote).join(' ')}`,
+      ]);
+      return { code, lines: [] };
+    }
+    if (kind === 'agents') return run({ ...p, resource: 'agents', args: [] }, env);
+    return {
+      code: Exit.Invalid,
+      lines: ['No hay ninguna ventana de RADOME abierta: ábrela para tener pestañas.'],
+    };
+  }
+  const session = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
+  const title = flagStr(p, 'title');
+  const r = await c.call('view.open', {
+    ...(session ? { sessionId: session } : {}),
+    ...(kind ? { kind } : {}),
+    ...(command ? { command } : {}),
+    ...(title ? { title } : {}),
+  });
+  return ok([`${mark('ok', env.style)} ${r.view.title} · pestaña de la sesión ${r.session.name}`], r);
 }
 
 // ---------------------------------------------------------------- sessions

@@ -1,15 +1,19 @@
-import type { Session } from '@radome/protocol';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session, type SessionView } from '@radome/protocol';
+import { Palette, Toasts, isWorking, needsAttention, type PaletteItem, type Toast } from '@radome/ui';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
+import { AgentsView } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
-import { Terminal, type PtyInfo } from './Terminal.tsx';
+import { Hud } from './Hud.tsx';
+import { useAgents, usePref, useSessions, useTheme } from './hooks.ts';
+import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
+import { Splash } from './Splash.tsx';
+import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } from './Terminal.tsx';
 
 type Link =
   | { state: 'connecting' }
-  | { state: 'ready'; client: DaemonClient; version: string }
+  | { state: 'ready'; client: DaemonClient; version: string; splash: boolean }
   | { state: 'down'; reason: string };
-
-const VIEWS = ['TERMINAL', 'AGENTES', 'GIT', 'MR', 'DOCS', 'MEMORIA', 'CONFIG'] as const;
-const READY_VIEWS = new Set(['TERMINAL']);
 
 export function dtg(d = new Date()): string {
   const M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -18,32 +22,38 @@ export function dtg(d = new Date()): string {
 }
 
 /** E-ink full refresh: ink, paper, ink, paper (≤ 400 ms). Skipped with prefers-reduced-motion. */
-function useFullRefresh(): [boolean | string, () => void] {
-  const [frame, setFrame] = useState<boolean | string>(false);
+function useFullRefresh(): [boolean, () => void] {
+  const [on, setOn] = useState(false);
   const run = useCallback(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const seq = ['#1B1B18', '#F4EFE3', '#1B1B18', '#F4EFE3'];
-    seq.forEach((c, i) => setTimeout(() => setFrame(c), i * 80));
-    setTimeout(() => setFrame(false), seq.length * 80);
+    [true, false, true, false].forEach((v, i) => setTimeout(() => setOn(v), i * 80));
   }, []);
-  return [frame, run];
+  return [on, run];
 }
+
+type Item = PaletteItem & { run: () => void };
 
 export function App() {
   const [link, setLink] = useState<Link>({ state: 'connecting' });
   const [pty, setPty] = useState<PtyInfo | undefined>();
   const [clock, setClock] = useState(dtg());
-  const [view, setView] = useState<(typeof VIEWS)[number]>('TERMINAL');
   const [flash, refresh] = useFullRefresh();
+  const { theme, choice, choose } = useTheme();
+  const [osAlerts, setOsAlerts] = usePref('radome.osNotify', false);
+  const [palette, setPalette] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [splash, setSplash] = useState(false);
+  const [naming, setNaming] = useState(false);
 
   const connect = useCallback(() => {
     setLink({ state: 'connecting' });
     const client = new DaemonClient();
     findDaemon()
       .then((ep) => client.connect(ep))
-      .then((hello) => {
+      .then(async (hello) => {
         client.onClose = (reason) => setLink({ state: 'down', reason: `conexión cerrada: ${reason}` });
-        setLink({ state: 'ready', client, version: hello.version });
+        const ui = await client.call('ui.splash', {}).catch(() => ({ enabled: false }));
+        setLink({ state: 'ready', client, version: hello.version, splash: ui.enabled });
         refresh();
       })
       .catch((e: Error) => setLink({ state: 'down', reason: e.message }));
@@ -60,17 +70,233 @@ export function App() {
     return () => clearInterval(t);
   }, []);
 
-  const onInfo = useCallback((i: PtyInfo) => setPty(i), []);
   const client = link.state === 'ready' ? link.client : undefined;
-  const { sessions, active, error, create, focus, close } = useSessions(client);
-  const [naming, setNaming] = useState(false);
-  const current = sessions.find((s) => s.id === active);
+  const s = useSessions(client);
+  const { agents, loaded, limits, setLimits } = useAgents(client);
+  const current = s.sessions.find((x) => x.id === s.active);
+  const sessionAgents = useMemo(
+    () => agents.filter((a) => a.sessionId === current?.id),
+    [agents, current?.id],
+  );
+  const activeView = current?.views.find((v) => v.id === current.activeView);
+
+  // The splash plays once per window, in the first terminal that opens.
+  const splashUsed = useRef(false);
+  const ticket = useMemo<SplashTicket>(
+    () => ({
+      take: () => {
+        if (splashUsed.current || link.state !== 'ready' || !link.splash) return false;
+        return (splashUsed.current = true);
+      },
+      release: () => {
+        splashUsed.current = false;
+      },
+      fallback: () => setSplash(true),
+    }),
+    [link],
+  );
+
+  // A new session is a full refresh, as on an e-ink panel.
+  const lastSession = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (lastSession.current && s.active && lastSession.current !== s.active) refresh();
+    lastSession.current = s.active;
+  }, [s.active, refresh]);
+
+  const toast = useCallback((t: Omit<Toast, 'id'>) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((l) => [...l.slice(-3), { ...t, id }]);
+    if (t.mark !== 'blocked' && t.mark !== 'waiting' && t.mark !== 'fail')
+      setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), 6000);
+  }, []);
+
+  // Notifications (RF-M0-08): toast, badge in the rail and, if enabled, the system's.
+  const seen = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
+  useEffect(() => {
+    if (!loaded) return;
+    for (const al of alertsFor(seen.current, agents)) {
+      const session = s.sessions.find((x) => x.id === al.agent.sessionId);
+      const text = alertText(al, session?.name ?? al.agent.sessionId);
+      toast({
+        mark: al.kind === 'attention' ? 'blocked' : al.kind === 'failed' ? 'fail' : 'pass',
+        ...text,
+        ...(session && session.id !== s.active
+          ? { action: { label: 'Ir', run: () => s.focus(session.id) } }
+          : {}),
+      });
+      if (osAlerts && al.kind !== 'done')
+        void osNotify(`RADOME · ${text.title}`, text.detail).catch(() => undefined);
+    }
+    seen.current = snapshot(agents);
+    // Only agent changes are news; sessions are read for names.
+  }, [agents, loaded]);
+
+  const newTerminal = useCallback(() => current && s.openView(current.id, 'terminal'), [current, s]);
+  const closeView = useCallback(
+    () => current && activeView && s.closeView(current, activeView),
+    [current, activeView, s],
+  );
+
+  /** Type a `rad` command in the active terminal (or the session's first one). */
+  const typeInTerminal = useCallback(
+    (text: string) => {
+      if (!current) return;
+      const target =
+        activeView?.kind === 'terminal' ? activeView : current.views.find((v) => v.kind === 'terminal');
+      if (!target) return toast({ mark: 'idle', title: 'SIN TERMINAL', detail: 'Abre una con Ctrl+Shift+T' });
+      if (target !== activeView) s.focusView(current, target);
+      setTimeout(() => terminals.get(terminalKey(current.id, target.id))?.type(text), 30);
+    },
+    [current, activeView, s, toast],
+  );
+
+  // Shortcuts (RF-M0-07), caught before xterm sees them.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const sc = matchShortcut(e);
+      if (!sc || !client) return;
+      e.preventDefault();
+      e.stopPropagation();
+      switch (sc.kind) {
+        case 'palette':
+          return setPalette((p) => !p);
+        case 'newSession':
+          return setNaming(true);
+        case 'newTerminal':
+          return newTerminal();
+        case 'closeView':
+          return closeView();
+        case 'session': {
+          const target = s.sessions[sc.index];
+          return target && s.focus(target.id);
+        }
+        case 'view': {
+          const v = current?.views[sc.index];
+          return current && v && s.focusView(current, v);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [client, s, current, newTerminal, closeView]);
+
+  const items = useMemo<Item[]>(() => {
+    if (!current) return [];
+    const list: Item[] = [
+      {
+        id: 'a:new-session',
+        group: 'ACCIONES',
+        label: 'Nueva sesión',
+        keys: SHORTCUT_KEYS.newSession,
+        run: () => setNaming(true),
+      },
+      {
+        id: 'a:new-terminal',
+        group: 'ACCIONES',
+        label: 'Nueva terminal',
+        keys: SHORTCUT_KEYS.newTerminal,
+        run: newTerminal,
+      },
+      ...ViewKind.options
+        .filter((k) => k !== 'terminal' && VIEW_CATALOG[k].ready)
+        .map((k) => ({
+          id: `a:open-${k}`,
+          group: 'ACCIONES',
+          label: `Abrir ${VIEW_CATALOG[k].title}`,
+          hint: VIEW_CATALOG[k].summary,
+          terms: k,
+          run: () => s.openView(current.id, k),
+        })),
+      ...(activeView
+        ? [
+            {
+              id: 'a:close-view',
+              group: 'ACCIONES',
+              label: `Cerrar la pestaña ${activeView.title}`,
+              keys: SHORTCUT_KEYS.closeView,
+              run: closeView,
+            },
+          ]
+        : []),
+      {
+        id: 'a:theme',
+        group: 'ACCIONES',
+        label: theme === 'radome-eink-hc' ? 'Tema: volver a e-ink' : 'Tema: alto contraste',
+        hint: choice === 'auto' ? 'ahora según el sistema' : undefined,
+        terms: 'contraste accesibilidad tema',
+        run: () => choose(theme === 'radome-eink-hc' ? 'radome-eink' : 'radome-eink-hc'),
+      },
+      ...(choice !== 'auto'
+        ? [
+            {
+              id: 'a:theme-auto',
+              group: 'ACCIONES',
+              label: 'Tema: según el sistema',
+              run: () => choose('auto'),
+            },
+          ]
+        : []),
+      {
+        id: 'a:os',
+        group: 'ACCIONES',
+        label: osAlerts
+          ? 'Desactivar las notificaciones del sistema'
+          : 'Activar las notificaciones del sistema',
+        hint: 'agentes bloqueados, a la espera o con fallos',
+        terms: 'avisos',
+        run: () => setOsAlerts(!osAlerts),
+      },
+      {
+        id: 'a:splash',
+        group: 'ACCIONES',
+        label: 'Reproducir el splash',
+        hint: 'rad splash',
+        run: () => typeInTerminal('rad splash\r'),
+      },
+      ...s.sessions.map((x, i) => ({
+        id: `s:${x.id}`,
+        group: 'SESIONES',
+        label: x.name,
+        hint: x.cwd,
+        ...(i < 9 ? { keys: `Ctrl+${i + 1}` } : {}),
+        run: () => s.focus(x.id),
+      })),
+      ...current.views.map((v, i) => ({
+        id: `v:${v.id}`,
+        group: 'VISTAS',
+        label: v.title,
+        hint: v.command?.join(' '),
+        ...(i < 9 ? { keys: `Alt+${i + 1}` } : {}),
+        run: () => s.focusView(current, v),
+      })),
+      ...RAD_COMMANDS.map((c) => ({
+        id: `r:${c.usage}`,
+        group: 'COMANDOS RAD',
+        label: c.usage,
+        hint: c.summary,
+        run: () => typeInTerminal(c.insert),
+      })),
+    ];
+    return list;
+  }, [
+    current,
+    activeView,
+    s,
+    theme,
+    choice,
+    choose,
+    osAlerts,
+    setOsAlerts,
+    newTerminal,
+    closeView,
+    typeInTerminal,
+  ]);
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const name = String(new FormData(e.currentTarget).get('name') ?? '').trim();
     setNaming(false);
-    void create(name || undefined);
+    s.create(name || undefined);
   };
 
   return (
@@ -81,30 +307,19 @@ export function App() {
           <b>RADOME</b>
         </div>
         <ul className="sessions" aria-label="Sesiones">
-          {sessions.map((x) => (
-            <li key={x.id}>
-              <button
-                className={x.id === active ? 'on' : ''}
-                type="button"
-                onClick={() => focus(x.id)}
-                title={x.cwd}
-              >
-                <span className="nm">{x.name}</span>
-                <span className="st">SIN TAREA · {x.id}</span>
-              </button>
-              <button
-                className="x"
-                type="button"
-                aria-label={`Cerrar la sesión ${x.name}`}
-                title="Cerrar la sesión (termina su terminal)"
-                onClick={() => close(x.id)}
-              >
-                ✕
-              </button>
-            </li>
+          {s.sessions.map((x, i) => (
+            <SessionItem
+              key={x.id}
+              session={x}
+              index={i}
+              on={x.id === s.active}
+              agents={agents.filter((a) => a.sessionId === x.id)}
+              onFocus={() => s.focus(x.id)}
+              onClose={() => s.close(x.id)}
+            />
           ))}
         </ul>
-        {error && <p className="rail-err">{error}</p>}
+        {s.error && <p className="rail-err">{s.error}</p>}
         <div className="rail-foot">
           {naming ? (
             <form onSubmit={submit}>
@@ -125,36 +340,65 @@ export function App() {
         </div>
       </aside>
       <main className="main">
-        <nav className="tabs" role="tablist">
-          {VIEWS.map((v, i) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={v === view}
-              className={v === view ? 'on' : ''}
-              disabled={!READY_VIEWS.has(v)}
-              title={READY_VIEWS.has(v) ? undefined : 'Llega en una fase posterior'}
-              onClick={() => setView(v)}
-            >
-              {v}
-              <span className="k">{i + 1}</span>
-            </button>
-          ))}
-          <div className="hud">
-            <span className="mark-wrap">
-              <i
-                className={`mk ${link.state === 'ready' ? 'pass' : link.state === 'down' ? 'fail' : 'wait'}`}
-              />
-              RADOMED {link.state === 'ready' ? link.version : link.state === 'down' ? 'CAÍDO' : '…'}
+        <nav className="tabs" role="tablist" aria-label="Vistas de la sesión">
+          {current?.views.map((v, i) => (
+            <span key={v.id} className={`tab${v.id === activeView?.id ? ' on' : ''}`}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={v.id === activeView?.id}
+                title={v.command ? v.command.join(' ') : undefined}
+                onClick={() => s.focusView(current, v)}
+              >
+                {v.title}
+                {i < 9 ? <span className="k">{i + 1}</span> : null}
+              </button>
+              <button
+                type="button"
+                className="x"
+                aria-label={`Cerrar la pestaña ${v.title}`}
+                onClick={() => s.closeView(current, v)}
+              >
+                ✕
+              </button>
             </span>
-            <span>CTX —</span>
-            <span>AGT 0</span>
-          </div>
+          ))}
+          {current ? (
+            <button
+              type="button"
+              className="tab-new"
+              title={`Nueva terminal (${SHORTCUT_KEYS.newTerminal})`}
+              onClick={newTerminal}
+            >
+              ＋
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="tab-pal"
+            title="Paleta de comandos"
+            onClick={() => setPalette(true)}
+            disabled={!client}
+          >
+            {SHORTCUT_KEYS.palette}
+          </button>
+          <Hud agents={sessionAgents} />
         </nav>
         <section className="view">
           {link.state === 'ready' && current && (
-            <Terminal key={current.id} client={link.client} sessionId={current.id} onInfo={onInfo} />
+            <ViewHost
+              key={current.id}
+              client={link.client}
+              session={current}
+              activeView={activeView}
+              theme={theme}
+              splash={ticket}
+              onInfo={setPty}
+              agents={agents}
+              limits={limits}
+              onLimits={setLimits}
+              onNewTerminal={newTerminal}
+            />
           )}
           {link.state === 'ready' && !current && <div className="notice">Sin sesiones abiertas.</div>}
           {link.state === 'connecting' && <div className="notice">Conectando con radomed…</div>}
@@ -172,78 +416,140 @@ export function App() {
               </button>
             </div>
           )}
+          {splash && <Splash clock={clock} onDone={() => setSplash(false)} />}
         </section>
         <footer className="status">
           <b>{clock}</b>
           <span>MESH {link.state === 'ready' ? '1/1' : '0/1'}</span>
           <span>SES {current ? current.name.toUpperCase() : '—'}</span>
-          <span>KIT F1</span>
-          {pty && (
+          <span>KIT F3</span>
+          {pty && activeView?.kind === 'terminal' && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}
               {pty.exited !== undefined ? ` · FIN ${pty.exited}` : ''}
             </span>
           )}
-          <span className="rm">{flash ? 'REFRESCO COMPLETO' : 'REFRESCO PARCIAL'}</span>
+          <span className="rm">
+            {theme === 'radome-eink-hc' ? 'ALTO CONTRASTE · ' : ''}
+            {flash ? 'REFRESCO COMPLETO' : 'REFRESCO PARCIAL'}
+          </span>
         </footer>
       </main>
-      {flash && <div className="refresh" style={{ background: String(flash) }} />}
+      {palette && <Palette items={items} onRun={(i) => i.run()} onClose={() => setPalette(false)} />}
+      <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((t) => t.id !== id))} />
+      {flash && <div className="refresh" />}
     </div>
   );
 }
 
-/**
- * Sessions are the daemon's: the rail mirrors `session.list` and follows `rad.event`, so
- * `rad session new|switch|close` in any terminal shows up here at once.
- */
-function useSessions(client: DaemonClient | undefined) {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [active, setActive] = useState<string | undefined>();
-  const [error, setError] = useState<string | undefined>();
+function SessionItem({
+  session,
+  index,
+  on,
+  agents,
+  onFocus,
+  onClose,
+}: {
+  session: Session;
+  index: number;
+  on: boolean;
+  agents: readonly { state: Parameters<typeof isWorking>[0] }[];
+  onFocus: () => void;
+  onClose: () => void;
+}) {
+  const working = agents.filter((a) => isWorking(a.state)).length;
+  const attention = agents.filter((a) => needsAttention(a.state)).length;
+  const folder = session.cwd.split(/[\\/]/).filter(Boolean).pop() ?? session.cwd;
+  return (
+    <li>
+      <button
+        className={on ? 'on' : ''}
+        type="button"
+        onClick={onFocus}
+        title={`${session.cwd}${index < 9 ? ` · Ctrl+${index + 1}` : ''}`}
+      >
+        <span className="nm">{session.name}</span>
+        <span className="st">
+          {attention ? <b className="att">▲ ATENCIÓN · </b> : null}
+          {working ? `${working} AGT` : 'SIN AGENTES'} · {folder}
+        </span>
+        <span className={`ct${attention ? ' att' : ''}`} aria-label={`${working} agentes trabajando`}>
+          {working}
+        </span>
+      </button>
+      <button
+        className="x"
+        type="button"
+        aria-label={`Cerrar la sesión ${session.name}`}
+        title="Cerrar la sesión (termina sus terminales)"
+        onClick={onClose}
+      >
+        ✕
+      </button>
+    </li>
+  );
+}
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    let r = await client.call('session.list', {});
-    if (!r.sessions.length) {
-      await client.call('session.create', {});
-      r = await client.call('session.list', {});
-    }
-    setSessions(r.sessions);
-    setActive((prev) => {
-      const ids = new Set(r.sessions.map((s) => s.id));
-      if (r.focused && ids.has(r.focused)) return r.focused;
-      return prev && ids.has(prev) ? prev : r.sessions[0]?.id;
-    });
-  }, [client]);
+const ignore = () => undefined;
 
-  useEffect(() => {
-    if (!client) return;
-    const fail = (e: Error) => setError(e.message);
-    load().catch(fail);
-    return client.on('rad.event', (e) => {
-      if (e.type.startsWith('session.')) load().catch(fail);
-    });
-  }, [client, load]);
-
-  const guard = (p: Promise<unknown>) => {
-    setError(undefined);
-    p.catch((e: Error) => setError(e.message));
-  };
-  return {
-    sessions,
-    active,
-    error,
-    create: (name?: string) =>
-      guard(
-        (async () => {
-          const s = await client!.call('session.create', name ? { name } : {});
-          await client!.call('session.focus', { id: s.id });
-        })(),
-      ),
-    focus: (id: string) => {
-      setActive(id);
-      guard(client!.call('session.focus', { id }));
-    },
-    close: (id: string) => guard(client!.call('session.close', { id })),
-  };
+/** The session's tabs. Terminals stay mounted while hidden, so switching tabs is instant. */
+function ViewHost({
+  client,
+  session,
+  activeView,
+  theme,
+  splash,
+  onInfo,
+  agents,
+  limits,
+  onLimits,
+  onNewTerminal,
+}: {
+  client: DaemonClient;
+  session: Session;
+  activeView: SessionView | undefined;
+  theme: ReturnType<typeof useTheme>['theme'];
+  splash: SplashTicket;
+  onInfo: (i: PtyInfo) => void;
+  agents: Parameters<typeof AgentsView>[0]['agents'];
+  limits: Parameters<typeof AgentsView>[0]['limits'];
+  onLimits: Parameters<typeof AgentsView>[0]['onLimits'];
+  onNewTerminal: () => void;
+}) {
+  if (!session.views.length)
+    return (
+      <div className="notice">
+        <p>Esta sesión no tiene pestañas abiertas.</p>
+        <button className="btn pri" type="button" onClick={onNewTerminal}>
+          Nueva terminal
+        </button>
+      </div>
+    );
+  return (
+    <>
+      {session.views
+        .filter((v) => v.kind === 'terminal')
+        .map((v) => (
+          <Terminal
+            key={v.id}
+            client={client}
+            sessionId={session.id}
+            view={v}
+            visible={v.id === activeView?.id}
+            theme={theme}
+            splash={splash}
+            onInfo={v.id === activeView?.id ? onInfo : ignore}
+          />
+        ))}
+      {activeView?.kind === 'agents' && (
+        <AgentsView
+          client={client}
+          sessionId={session.id}
+          agents={agents}
+          limits={limits}
+          onLimits={onLimits}
+        />
+      )}
+    </>
+  );
 }

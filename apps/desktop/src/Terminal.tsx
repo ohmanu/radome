@@ -1,34 +1,10 @@
+import type { SessionView } from '@radome/protocol';
+import { terminalTheme, type ThemeId } from '@radome/ui';
 import { FitAddon } from '@xterm/addon-fit';
-import { Terminal as XTerm, type ITheme } from '@xterm/xterm';
+import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
-
-/** E-ink terminal palette: ink on cream paper; colour reserved for meaning (olive OK, navy info, signal FAIL). */
-export const EINK_THEME: ITheme = {
-  background: '#F4EFE3',
-  foreground: '#1B1B18',
-  cursor: '#1B1B18',
-  cursorAccent: '#F4EFE3',
-  selectionBackground: '#1B1B18',
-  selectionForeground: '#F4EFE3',
-  black: '#1B1B18',
-  red: '#A3271C',
-  green: '#4E5531',
-  yellow: '#6E5E28',
-  blue: '#1F2E4A',
-  magenta: '#5C3F4F',
-  cyan: '#3F5652',
-  white: '#5E5B53',
-  brightBlack: '#7A776E',
-  brightRed: '#A3271C',
-  brightGreen: '#4E5531',
-  brightYellow: '#6E5E28',
-  brightBlue: '#1F2E4A',
-  brightMagenta: '#5C3F4F',
-  brightCyan: '#3F5652',
-  brightWhite: '#7A776E',
-};
 
 export interface PtyInfo {
   shell: string;
@@ -37,16 +13,48 @@ export interface PtyInfo {
   exited?: number;
 }
 
+/** Live terminals by `session/view`, so the palette can type a `rad` command in the active one. */
+export const terminals = new Map<string, { type(text: string): void; focus(): void }>();
+export const terminalKey = (sessionId: string, viewId: string) => `${sessionId}/${viewId}`;
+
+/**
+ * The start-up splash plays once, in the first terminal that opens (análisis técnico §5, M9).
+ * `take` answers whether this terminal gets it; `fallback` asks for the static version.
+ */
+export interface SplashTicket {
+  take(): boolean;
+  /** Give it back unused (the terminal was unmounted before anyone saw it). */
+  release(): void;
+  fallback(): void;
+}
+
+/**
+ * One tab's terminal. Its shell belongs to radomed: leaving the tab, the session or the app
+ * only detaches; coming back reattaches with the scrollback. Hidden tabs stay mounted.
+ */
 export function Terminal({
   client,
   sessionId,
+  view,
+  visible,
+  theme,
+  splash,
   onInfo,
 }: {
   client: DaemonClient;
   sessionId: string;
+  view: SessionView;
+  visible: boolean;
+  theme: ThemeId;
+  splash: SplashTicket;
   onInfo: (i: PtyInfo) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const api = useRef<{ term: XTerm; fit: () => void } | undefined>(undefined);
+  const info = useRef(onInfo);
+  info.current = onInfo;
+  const splashRef = useRef(splash);
+  const themeRef = useRef(theme);
 
   useEffect(() => {
     const el = host.current;
@@ -57,43 +65,74 @@ export function Terminal({
       lineHeight: 1.25,
       cursorBlink: false, // e-ink: no animation
       cursorStyle: 'block',
-      theme: EINK_THEME,
+      theme: terminalTheme(themeRef.current),
       allowProposedApi: false,
       scrollback: 5000,
     });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
+    const fitAddon = new FitAddon();
+    term.loadAddon(fitAddon);
     term.open(el);
-    fit.fit();
 
     let ptyId: string | undefined;
     let shell = '';
     const off: (() => void)[] = [];
     let disposed = false;
+    const report = (exited?: number) =>
+      info.current({ shell, cols: term.cols, rows: term.rows, ...(exited === undefined ? {} : { exited }) });
+    // Hidden tabs have no size: fit only when there is room, then tell the PTY.
+    const fit = () => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      const [c, r] = [term.cols, term.rows];
+      fitAddon.fit();
+      if (ptyId && (c !== term.cols || r !== term.rows)) {
+        void client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows });
+        report();
+      }
+    };
+    fit();
+    api.current = { term, fit };
+    const key = terminalKey(sessionId, view.id);
 
     void (async () => {
-      // A session's shell lives in the daemon: reattach to it (with its scrollback) or start one.
+      // Reattach to this tab's shell (with its scrollback) or start one.
       const { ptys } = await client.call('pty.list', { sessionId });
-      const existing = ptys[0];
+      // Unmounted meanwhile (React StrictMode mounts twice): leave the splash to the next mount.
+      if (disposed) return;
+      const existing = ptys.find((p) => (p.viewId ?? 'terminal') === view.id);
       let id: string;
-      if (existing) {
-        const a = await client.call('pty.attach', { id: existing.id });
+      // It may have exited since the list: then start a new one.
+      const a = existing
+        ? await client.call('pty.attach', { id: existing.id }).catch(() => undefined)
+        : undefined;
+      if (existing && a) {
         if (disposed) return void client.call('pty.detach', { id: existing.id }).catch(() => undefined);
         id = a.pty.id;
         shell = a.pty.shell;
         term.reset();
         term.write(a.scrollback);
         void client.call('pty.resize', { id, cols: term.cols, rows: term.rows });
+        if (splashRef.current.take()) splashRef.current.fallback();
       } else {
-        const r = await client.call('pty.spawn', { cols: term.cols, rows: term.rows, sessionId });
+        const wantSplash = !view.command && splashRef.current.take();
+        const r = await client.call('pty.spawn', {
+          cols: term.cols,
+          rows: term.rows,
+          sessionId,
+          viewId: view.id,
+          ...(wantSplash ? { splash: true } : {}),
+        });
         // Unmounted while spawning (React remount): nobody has seen this shell yet.
-        if (disposed) return void client.call('pty.kill', { id: r.id }).catch(() => undefined);
+        if (disposed) {
+          if (wantSplash) splashRef.current.release();
+          return void client.call('pty.kill', { id: r.id }).catch(() => undefined);
+        }
+        if (wantSplash && !r.splash) splashRef.current.fallback();
         id = r.id;
         shell = r.shell;
       }
       ptyId = id;
       shell = shell.split(/[\\/]/).pop() ?? shell;
-      onInfo({ shell, cols: term.cols, rows: term.rows });
+      report();
       off.push(
         client.on('pty.data', (p) => {
           if (p.id === ptyId) term.write(p.data);
@@ -101,7 +140,7 @@ export function Terminal({
         client.on('pty.exit', (p) => {
           if (p.id !== ptyId) return;
           term.write(`\r\n\x1b[90m[proceso terminado · código ${p.exitCode}]\x1b[0m\r\n`);
-          onInfo({ shell, cols: term.cols, rows: term.rows, exited: p.exitCode });
+          report(p.exitCode);
           ptyId = undefined;
         }),
       );
@@ -109,27 +148,41 @@ export function Terminal({
         if (ptyId) void client.call('pty.write', { id: ptyId, data: d });
       });
       off.push(() => input.dispose());
-      term.focus();
+      terminals.set(key, {
+        type: (text) => {
+          if (ptyId) void client.call('pty.write', { id: ptyId, data: text });
+          term.focus();
+        },
+        focus: () => term.focus(),
+      });
+      off.push(() => terminals.delete(key));
+      if (el.clientWidth) term.focus();
     })().catch((e: Error) => term.write(`\x1b[31m${e.message}\x1b[0m\r\n`));
 
-    const ro = new ResizeObserver(() => {
-      fit.fit();
-      if (ptyId) {
-        void client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows });
-        onInfo({ shell, cols: term.cols, rows: term.rows });
-      }
-    });
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
 
     return () => {
       disposed = true;
       ro.disconnect();
       off.forEach((f) => f());
-      // Leaving the view (or closing the window) detaches; the shell keeps running in radomed.
+      // Leaving detaches; the shell keeps running in radomed.
       if (ptyId) void client.call('pty.detach', { id: ptyId }).catch(() => undefined);
+      api.current = undefined;
       term.dispose();
     };
-  }, [client, sessionId, onInfo]);
+  }, [client, sessionId, view.id, view.command]);
 
-  return <div className="term-host" ref={host} />;
+  useEffect(() => {
+    themeRef.current = theme;
+    if (api.current) api.current.term.options.theme = terminalTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!visible || !api.current) return;
+    api.current.fit();
+    api.current.term.focus();
+  }, [visible]);
+
+  return <div className={`term-host${visible ? '' : ' hidden'}`} ref={host} />;
 }

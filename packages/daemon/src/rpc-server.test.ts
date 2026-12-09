@@ -375,3 +375,82 @@ describe('projects, doctor and shutdown', () => {
     expect(onShutdown).toHaveBeenCalledOnce();
   });
 });
+
+describe('views (tabs) and terminals per view', () => {
+  it('opens, focuses and closes tabs in the focused session; closing a terminal tab kills its shell', async () => {
+    const { call, notes } = await authed();
+    expect((await call('view.open', {})).error).toMatchObject({ code: -32004 });
+    await call('session.create', { cwd: tmp(), name: 'web' });
+    await call('session.focus', { id: 'web' });
+    const opened = (await call('view.open', { command: ['lazygit', "it's"] })).result!;
+    expect(opened['view']).toEqual({
+      id: 'lazygit',
+      kind: 'terminal',
+      title: 'LAZYGIT',
+      command: ['lazygit', "it's"],
+    });
+    expect(notes('rad.event').at(-1)).toMatchObject({ type: 'view.opened', viewId: 'lazygit' });
+    await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'web', viewId: 'lazygit' });
+    expect(FakePty.last.opts.args).toEqual(['-l', '-Command', "& 'lazygit' 'it''s'"]);
+    expect((await call('pty.list', { sessionId: 'web' })).result!['ptys']).toMatchObject([
+      { viewId: 'lazygit' },
+    ]);
+    expect(
+      (await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'web', viewId: 'x' })).error,
+    ).toMatchObject({
+      code: -32004,
+    });
+    expect((await call('view.open', { sessionId: 'web', kind: 'git' })).error).toMatchObject({
+      code: -32012,
+    });
+    expect((await call('view.focus', { sessionId: 'web', viewId: 'terminal' })).result).toMatchObject({
+      activeView: 'terminal',
+    });
+    const closed = (await call('view.close', { sessionId: 'web', viewId: 'lazygit' })).result!;
+    expect(FakePty.last.killed).toBe(true);
+    expect(closed['views']).toEqual([{ id: 'terminal', kind: 'terminal', title: 'TERMINAL' }]);
+  });
+
+  it('puts the rad shim first on PATH and reports whether a desktop window is connected', async () => {
+    const daemon = makeDaemon({ binDir: 'H:/home/bin', env: () => ({ Path: 'C:/bin' }) });
+    const { call } = await authed(daemon);
+    expect((await call('daemon.status')).result).toMatchObject({ gui: false });
+    const gui = client(daemon);
+    await gui.call('daemon.hello', { token: 'secret', client: 'desktop' });
+    expect((await call('daemon.status')).result).toMatchObject({ gui: true });
+    await call('pty.spawn', { cols: 80, rows: 24 });
+    expect(FakePty.last.opts.env['Path']).toBe('H:/home/bin;C:/bin');
+  });
+
+  it('plays the splash before the prompt when Python is there and the project allows it', async () => {
+    let found: { python: string | undefined; script: string | undefined } = {
+      python: 'C:/py.exe',
+      script: 'C:/s.py',
+    };
+    const { call } = await authed(makeDaemon({ splash: () => found }));
+    const cwd = tmp();
+    await call('session.create', { cwd, name: 'web' });
+    expect((await call('ui.splash')).result).toEqual({ enabled: true, animated: true });
+    const r = await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'web', splash: true });
+    expect(r.result).toMatchObject({ splash: true });
+    expect(FakePty.last.opts.args).toEqual(['-l', '-NoExit', '-Command', "& 'C:/py.exe' 'C:/s.py'"]);
+    found = { python: undefined, script: 'C:/s.py' };
+    expect((await call('ui.splash', { sessionId: 'web' })).result).toEqual({
+      enabled: true,
+      animated: false,
+    });
+    expect(
+      (await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'web', splash: true })).result,
+    ).toMatchObject({
+      splash: false,
+    });
+    expect(FakePty.last.opts.args).toEqual(['-l']);
+    await call('project.init', { dir: cwd, stack: ['node-ts'] });
+    await call('project.configSet', { dir: cwd, key: 'ui.splash', value: 'false' });
+    found = { python: 'C:/py.exe', script: 'C:/s.py' };
+    expect((await call('ui.splash', { sessionId: 'web' })).result).toEqual({
+      enabled: false,
+      animated: false,
+    });
+  }, 30_000);
+});

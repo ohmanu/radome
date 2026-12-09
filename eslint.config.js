@@ -29,7 +29,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/desktop/src/**'],
+    files: ['apps/desktop/src/**', 'packages/ui/src/**'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
@@ -39,6 +39,7 @@ export default tseslint.config(
       'boundaries/elements': [
         { type: 'protocol', pattern: 'packages/protocol/*' },
         { type: 'core', pattern: 'packages/core/*' },
+        { type: 'ui', pattern: 'packages/ui/*' },
         { type: 'service', pattern: 'packages/(config|providers|git|knowledge)/*', capture: ['name'] },
         { type: 'daemon', pattern: 'packages/daemon/*' },
         { type: 'client', pattern: 'apps/*/*', capture: ['app'] },
@@ -55,7 +56,8 @@ export default tseslint.config(
             ['core', ['protocol', 'core']],
             ['service', ['protocol', 'core', 'service']],
             ['daemon', ['protocol', 'core', 'service', 'daemon']],
-            ['client', ['protocol', 'client']],
+            ['ui', ['protocol', 'ui']],
+            ['client', ['protocol', 'ui', 'client']],
           ].map(([from, to]) => ({
             from: { element: { type: from } },
             allow: to.map((t) => ({ to: { element: { type: t } } })),

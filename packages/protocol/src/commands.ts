@@ -1,0 +1,45 @@
+/**
+ * The `rad` commands the desktop palette (Ctrl+K) offers. Choosing one types `insert` in the
+ * active terminal, without running it. apps/cli checks that each one parses.
+ */
+export interface RadCommand {
+  /** What the palette shows, as in `rad --help`. */
+  usage: string;
+  /** What it types. */
+  insert: string;
+  summary: string;
+}
+
+export const RAD_COMMANDS: readonly RadCommand[] = [
+  { usage: 'rad status', insert: 'rad status', summary: 'Daemon, sesión, proyecto y tarea' },
+  { usage: 'rad doctor', insert: 'rad doctor', summary: 'Diagnóstico del entorno' },
+  { usage: 'rad init [--stack a,b]', insert: 'rad init ', summary: 'Prepara el proyecto para RADOME' },
+  { usage: 'rad config show', insert: 'rad config show', summary: 'Configuración del proyecto' },
+  { usage: 'rad config set <clave> <valor>', insert: 'rad config set ', summary: 'Cambia la configuración' },
+  { usage: 'rad session new [nombre]', insert: 'rad session new ', summary: 'Crea una sesión' },
+  { usage: 'rad session list', insert: 'rad session list', summary: 'Lista las sesiones' },
+  { usage: 'rad session switch <sesión>', insert: 'rad session switch ', summary: 'Cambia de sesión' },
+  { usage: 'rad session rename <nombre>', insert: 'rad session rename ', summary: 'Renombra la sesión' },
+  { usage: 'rad session close <sesión>', insert: 'rad session close ', summary: 'Cierra una sesión' },
+  { usage: 'rad open <vista|app>', insert: 'rad open ', summary: 'Abre una vista o una app en una pestaña' },
+  {
+    usage: 'rad ask [--role rol] "<instrucción>"',
+    insert: 'rad ask ',
+    summary: 'Encarga una tarea a un agente',
+  },
+  { usage: 'rad agents', insert: 'rad agents', summary: 'Visor en vivo de los agentes' },
+  { usage: 'rad agent list', insert: 'rad agent list', summary: 'Lista los agentes' },
+  { usage: 'rad agent pause <agente>', insert: 'rad agent pause ', summary: 'Pausa un agente' },
+  { usage: 'rad agent resume <agente>', insert: 'rad agent resume ', summary: 'Reanuda un agente' },
+  { usage: 'rad agent stop <agente>', insert: 'rad agent stop ', summary: 'Detiene un agente' },
+  {
+    usage: 'rad agent reassign <agente> --engine motor',
+    insert: 'rad agent reassign ',
+    summary: 'Pasa un agente a otro motor',
+  },
+  { usage: 'rad engine list', insert: 'rad engine list', summary: 'Motores instalados y sus límites' },
+  { usage: 'rad engine use <motor>', insert: 'rad engine use ', summary: 'Motor por defecto o por rol' },
+  { usage: 'rad engine login <motor>', insert: 'rad engine login ', summary: 'Inicia sesión en un motor' },
+  { usage: 'rad daemon status', insert: 'rad daemon status', summary: 'Estado de radomed' },
+  { usage: 'rad splash', insert: 'rad splash', summary: 'Reproduce la animación de arranque' },
+];

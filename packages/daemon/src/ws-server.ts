@@ -23,6 +23,7 @@ export interface ServerOptions {
   store: EventStore;
   kitDir?: string;
   onShutdown?: () => void;
+  binDir?: string;
 }
 
 export interface RunningServer {
@@ -41,6 +42,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     store: o.store,
     ...(o.kitDir ? { kitDir: o.kitDir } : {}),
     ...(o.onShutdown ? { onShutdown: o.onShutdown } : {}),
+    ...(o.binDir ? { binDir: o.binDir } : {}),
     ptyFactory: o.ptyFactory,
     shell: () => defaultShell(process.env, existsSync),
     cwd: () => process.cwd(),

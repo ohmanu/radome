@@ -236,7 +236,7 @@ Forma canónica: `rad <recurso> [<acción>] [<args>] [--flags]`. Se aceptan flag
 | `rad doctor` | Diagnóstico de entorno. |
 | `rad session new|list|switch|close|rename [nombre]` | Gestión de sesiones. |
 | `rad open <vista|app> [args]` | Abre vista o app en una pestaña de la sesión. |
-| `rad ask [@rol] "<prompt>"` | Prompt a un agente. |
+| `rad ask [--role rol] "<prompt>"` | Prompt a un agente (también `'@rol'`, entre comillas en PowerShell). |
 | `rad run <workflow> <tarea>` | Lanza un workflow (feature, bug, spike, refactor). |
 | `rad status` | Estado de la sesión: tarea, estado del workflow, contexto, agentes. |
 | `rad agents` | Visor de agentes en modo terminal. |

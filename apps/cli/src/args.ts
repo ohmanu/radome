@@ -21,7 +21,18 @@ const SHORT: Record<string, string> = {
 };
 
 /** Flags that take a value (`--stack a,b` or `--stack=a,b`). */
-const VALUED = new Set(['stack', 'engine', 'project', 'cwd', 'name', 'size', 'role', 'model']);
+const VALUED = new Set([
+  'stack',
+  'engine',
+  'project',
+  'cwd',
+  'name',
+  'size',
+  'role',
+  'model',
+  'session',
+  'title',
+]);
 
 /** Resources whose second word is an action, not an argument. */
 export const ACTIONS: Record<string, string[]> = {
@@ -39,6 +50,11 @@ export function parseArgs(argv: string[]): Parsed {
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
+    // `rad open lazygit --debug`: everything after the app belongs to the app.
+    if (words[0] === 'open' && words.length >= 2) {
+      words.push(...argv.slice(i));
+      break;
+    }
     if (a === '--') {
       words.push(...argv.slice(i + 1));
       break;
@@ -54,7 +70,7 @@ export function parseArgs(argv: string[]): Parsed {
       // -agents (resource, if none yet) or -graphic (long flag)
       const [n, v] = splitEq(a.slice(1));
       const isAction = words.length === 1 && v === undefined && (ACTIONS[words[0]!] ?? []).includes(n);
-      if (isAction || (!words.length && v === undefined && !VALUED.has(n))) {
+      if (isAction || (!words.length && v === undefined && (n in ACTIONS || !VALUED.has(n)))) {
         words.push(n);
         continue;
       }

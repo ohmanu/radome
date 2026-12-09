@@ -19,7 +19,11 @@ import {
   planCreate,
   planFocus,
   planRename,
+  planCloseView,
+  planFocusView,
+  planOpenView,
   replay,
+  targetSession,
   type SessionsState,
   AgentError,
   applyAgentEvent,
@@ -43,13 +47,16 @@ import {
   type NotificationParams,
   type RadEvent,
   type RpcError,
+  type Session,
   type StoredEvent,
+  type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
 import { AgentManager, EngineUnavailable } from './agents.ts';
 import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
 import { PtyHub, PtyNotFound, type HubOptions, type PtyFactory, type PtySubscriber } from './pty-hub.ts';
+import { findPython, psCommand, splashArgs, splashScript, withPath } from './terminal.ts';
 
 export type { Disposable, PtyFactory, PtyProcess, SpawnOptions } from './pty-hub.ts';
 
@@ -78,6 +85,10 @@ export interface DaemonOptions {
   launcher?: Launcher;
   /** Installed engines (tests). */
   engines?: () => Promise<EngineInfo[]>;
+  /** Folder with the `rad` shim, put first on the PATH of every terminal. */
+  binDir?: string;
+  /** Python and script for the splash (tests); by default found on PATH and in the checkout. */
+  splash?: () => { python: string | undefined; script: string | undefined };
 }
 
 class RpcFailure extends Error {
@@ -251,6 +262,31 @@ export class Daemon {
     return runDoctor(probe, extra);
   }
 
+  /** Whether the GUI plays the splash: `ui.splash` of the session's project (default on), and Python. */
+  splashFor(session: Session | undefined): { enabled: boolean; python?: string; script?: string } {
+    let enabled = true;
+    if (session)
+      try {
+        enabled = loadProject(session.cwd, this.kit()).config.ui?.splash !== false;
+      } catch {
+        /* no project or no kit: the default */
+      }
+    const found = this.opts.splash?.() ?? {
+      python: findPython({ ...process.env, ...this.opts.env?.() }),
+      script: ((s) => (existsSync(s) ? s : undefined))(splashScript(process.env)),
+    };
+    return {
+      enabled,
+      ...(found.python ? { python: found.python } : {}),
+      ...(found.script ? { script: found.script } : {}),
+    };
+  }
+
+  /** A RADOME Desktop window is connected. */
+  get gui(): boolean {
+    return [...this.connections].some((c) => c.isDesktop);
+  }
+
   shutdown(): void {
     this.agentManager.shutdown();
     this.hub.killAll();
@@ -265,6 +301,10 @@ export class ConnectionHandler implements PtySubscriber {
   private readonly daemon: Daemon;
   private readonly conn: Connection;
   readonly client: { name: string } = { name: '?' };
+
+  get isDesktop(): boolean {
+    return this.authed && this.client.name === 'desktop';
+  }
 
   constructor(daemon: Daemon, conn: Connection) {
     this.daemon = daemon;
@@ -366,6 +406,7 @@ export class ConnectionHandler implements PtySubscriber {
             ptys: d.hub.size,
             agents: d.agentManager.running,
             clients: d.connections.size,
+            gui: d.gui,
           };
         case 'daemon.shutdown':
           return null;
@@ -398,6 +439,33 @@ export class ConnectionHandler implements PtySubscriber {
         }
         case 'session.focus':
           return this.sessionAfter(d.emit(planFocus(d.sessions, str('id'))));
+        case 'view.open': {
+          const session = targetSession(d.sessions, p['sessionId'] as string | undefined);
+          const e = d.emit(
+            planOpenView(session, {
+              kind: p['kind'] as ViewKind | undefined,
+              command: p['command'] as string[] | undefined,
+              title: p['title'] as string | undefined,
+            }),
+          ) as { viewId: string };
+          const after = findSession(d.sessions, session.id);
+          return { session: after, view: after.views.find((v) => v.id === e.viewId) };
+        }
+        case 'view.close': {
+          const session = targetSession(d.sessions, str('sessionId'));
+          const event = planCloseView(session, str('viewId'));
+          d.hub.killView(session.id, str('viewId'));
+          return this.sessionAfter(d.emit(event));
+        }
+        case 'view.focus': {
+          const session = targetSession(d.sessions, str('sessionId'));
+          return this.sessionAfter(d.emit(planFocusView(session, str('viewId'))));
+        }
+        case 'ui.splash': {
+          const id = (p['sessionId'] as string | undefined) ?? d.sessions.focused;
+          const s = d.splashFor(id ? findSession(d.sessions, id) : undefined);
+          return { enabled: s.enabled, animated: s.enabled && !!s.python && !!s.script };
+        }
         case 'events.list':
           return {
             events: o.store.list(
@@ -411,29 +479,47 @@ export class ConnectionHandler implements PtySubscriber {
           const session = sessionId ? findSession(d.sessions, sessionId) : undefined;
           if (session?.state === 'closed')
             throw new RpcFailure(RpcErrorCode.FailedPrecondition, `la sesión «${session.name}» está cerrada`);
+          const viewId = p['viewId'] as string | undefined;
+          const view = viewId ? session?.views.find((v) => v.id === viewId) : undefined;
+          if (viewId && !view)
+            throw new RpcFailure(RpcErrorCode.NotFound, `la sesión no tiene la vista «${viewId}»`);
           const def = o.shell();
           const shell = (p['shell'] as string | undefined) ?? def.shell;
-          const env: Record<string, string> = {
+          let args = p['shell'] ? [] : def.args;
+          let splashed: boolean | undefined;
+          if (!p['shell'] && view?.command) args = [...def.args, '-Command', psCommand(view.command)];
+          else if (p['splash']) {
+            const s = d.splashFor(session);
+            splashed = !p['shell'] && s.enabled && !!s.python && !!s.script;
+            if (splashed) args = [...def.args, ...splashArgs(s.python!, s.script!)];
+          }
+          let env: Record<string, string> = {
             ...(o.env?.() ?? {}),
             RADOME: '1',
             TERM: 'xterm-256color',
             COLORTERM: 'truecolor',
           };
+          if (o.binDir) env = withPath(env, o.binDir);
           if (session) env['RADOME_SESSION'] = session.id;
           const info = d.hub.spawn(
             o.ptyFactory,
             {
               shell,
-              args: p['shell'] ? [] : def.args,
+              args,
               cols: p['cols'] as number,
               rows: p['rows'] as number,
               cwd: (p['cwd'] as string | undefined) ?? session?.cwd ?? o.cwd(),
               env,
             },
-            { shell, sessionId: session?.id },
+            { shell, sessionId: session?.id, viewId: view?.id },
             this,
           );
-          return { id: info.id, shell: info.shell, pid: info.pid };
+          return {
+            id: info.id,
+            shell: info.shell,
+            pid: info.pid,
+            ...(splashed === undefined ? {} : { splash: splashed }),
+          };
         }
         case 'pty.list':
           return { ptys: d.hub.list(p['sessionId'] as string | undefined) };

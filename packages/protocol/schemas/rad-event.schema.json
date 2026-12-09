@@ -107,6 +107,91 @@
         },
         "type": {
           "type": "string",
+          "const": "view.opened"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "viewId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["terminal", "agents", "git", "mr", "docs", "memory", "config"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["type", "sessionId", "viewId", "kind", "title"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "view.closed"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "viewId": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "sessionId", "viewId"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "view.focused"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "viewId": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "sessionId", "viewId"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "agent.started"
         },
         "sessionId": {

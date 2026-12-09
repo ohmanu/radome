@@ -108,7 +108,11 @@ export function AgentsApp({ client }: { client: RadClient }) {
             ` ${pad(contextBar(a.context), 18)} ${(a.error ?? a.lastTool ?? '').slice(0, 50)}`,
           ),
         )
-      : h(Text, { dimColor: true }, '  Nadie trabaja. Lanza un agente con: rad ask [@rol] "<instrucción>"'),
+      : h(
+          Text,
+          { dimColor: true },
+          '  Nadie trabaja. Lanza un agente con: rad ask [--role rol] "<instrucción>"',
+        ),
     h(Text, null, ''),
     h(Text, { bold: true }, 'REGISTRO'),
     ...(log.length ? log : ['  (esperando eventos)']).map((l, i) =>

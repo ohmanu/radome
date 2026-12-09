@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { SqliteEventStore } from './event-store.ts';
 import { isAlive, radomeHome, readInfo, removeInfo, writeInfo } from './info.ts';
 import type { PtyFactory } from './rpc-server.ts';
+import { writeRadShim } from './terminal.ts';
 import { startServer } from './ws-server.ts';
 
 const VERSION = '0.1.0';
@@ -29,7 +30,8 @@ const ptyFactory: PtyFactory = (o) =>
 
 const home = radomeHome();
 const store = new SqliteEventStore(join(home, 'radome.db'));
-const base = { version: VERSION, ptyFactory, home, store, onShutdown: () => void stop() };
+const binDir = writeRadShim(home);
+const base = { version: VERSION, ptyFactory, home, store, binDir, onShutdown: () => void stop() };
 const preferred = Number(process.env['RADOME_DAEMON_PORT'] ?? 47321);
 const server = await startServer({ ...base, port: preferred }).catch((e: NodeJS.ErrnoException) => {
   if (e.code !== 'EADDRINUSE') throw e;

@@ -123,7 +123,9 @@ export async function askCmd(c: RadClient, p: Parsed, env: AgentEnv): Promise<Ag
   const role = words[0]?.startsWith('@') ? parseRole(words.shift()!.slice(1)) : parseRole(flagStr(p, 'role'));
   const prompt = words.join(' ').trim();
   if (!prompt)
-    throw new UsageError('uso: rad ask [@rol] "<instrucción>" [--engine motor] [--model modelo] [--write]');
+    throw new UsageError(
+      'uso: rad ask [--role rol] "<instrucción>" [--engine motor] [--model modelo] [--write]',
+    );
   const engine = parseEngine(flagStr(p, 'engine'));
   const model = flagStr(p, 'model');
   const sessionId = env.env['RADOME_SESSION'];
@@ -197,7 +199,9 @@ export async function agentCmd(c: RadClient, p: Parsed, env: AgentEnv): Promise<
   if (action === 'list') {
     const { agents } = await c.call('agent.list', { all: Boolean(p.flags['all']) });
     if (!agents.length)
-      return ok(['No hay agentes trabajando. Lanza uno con: rad ask [@rol] "<instrucción>"'], { agents });
+      return ok(['No hay agentes trabajando. Lanza uno con: rad ask [--role rol] "<instrucción>"'], {
+        agents,
+      });
     return ok(
       table(
         ['ID', 'MOTOR', 'ESTADO', 'CONTEXTO', 'ÚLTIMO'],

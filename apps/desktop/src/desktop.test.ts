@@ -1,0 +1,75 @@
+import type { AgentRun, AgentState } from '@radome/protocol';
+import { describe, expect, it } from 'vitest';
+import { alertText, alertsFor, snapshot } from './alerts.ts';
+import { matchShortcut, type KeyLike } from './shortcuts.ts';
+
+const key = (code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
+  code,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...mods,
+});
+
+describe('shortcuts (RF-M0-07)', () => {
+  it('maps the documented keys by physical code', () => {
+    expect(matchShortcut(key('KeyK', { ctrlKey: true }))).toEqual({ kind: 'palette' });
+    expect(matchShortcut(key('Digit3', { ctrlKey: true }))).toEqual({ kind: 'session', index: 2 });
+    expect(matchShortcut(key('Numpad1', { altKey: true }))).toEqual({ kind: 'view', index: 0 });
+    expect(matchShortcut(key('KeyT', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'newTerminal' });
+    expect(matchShortcut(key('KeyN', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'newSession' });
+    expect(matchShortcut(key('KeyW', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'closeView' });
+  });
+
+  it('leaves typing alone: AltGr, plain keys, Ctrl+C and the Windows key', () => {
+    expect(matchShortcut(key('Digit2', { ctrlKey: true, altKey: true }))).toBeUndefined();
+    expect(matchShortcut(key('KeyK'))).toBeUndefined();
+    expect(matchShortcut(key('KeyC', { ctrlKey: true }))).toBeUndefined();
+    expect(matchShortcut(key('Digit0', { ctrlKey: true }))).toBeUndefined();
+    expect(matchShortcut(key('KeyK', { ctrlKey: true, metaKey: true }))).toBeUndefined();
+  });
+});
+
+const agent = (id: string, state: AgentState, error?: string): AgentRun =>
+  ({ id, state, engine: 'claude', ...(error ? { error } : {}) }) as AgentRun;
+
+describe('alerts (RF-M0-08)', () => {
+  it('reports what changed, never the first snapshot', () => {
+    const before = [
+      agent('a', 'thinking'),
+      agent('b', 'tool'),
+      agent('c', 'thinking'),
+      agent('d', 'blocked'),
+    ];
+    expect(alertsFor(undefined, before)).toEqual([]);
+    const after = [
+      agent('a', 'blocked'),
+      agent('b', 'done'),
+      agent('c', 'failed', 'sin cuota'),
+      agent('d', 'waiting'),
+      agent('e', 'waiting'),
+    ];
+    expect(alertsFor(snapshot(before), after).map((x) => [x.kind, x.agent.id])).toEqual([
+      ['attention', 'a'],
+      ['done', 'b'],
+      ['failed', 'c'],
+      ['attention', 'e'],
+    ]);
+    expect(alertsFor(snapshot(after), after)).toEqual([]);
+  });
+
+  it('words each alert', () => {
+    expect(alertText({ kind: 'attention', agent: agent('a', 'blocked') }, 'web').title).toBe('▲ a BLOQUEADO');
+    expect(alertText({ kind: 'attention', agent: agent('a', 'waiting') }, 'web').title).toContain(
+      'APROBACIÓN',
+    );
+    expect(alertText({ kind: 'failed', agent: agent('c', 'failed', 'sin cuota') }, 'web').detail).toBe(
+      'sin cuota · sesión web',
+    );
+    expect(alertText({ kind: 'done', agent: agent('b', 'done') }, 'web')).toEqual({
+      title: 'b HECHO',
+      detail: 'b · claude · sesión web',
+    });
+  });
+});

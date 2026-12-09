@@ -25,12 +25,21 @@ module.exports = {
       to: { path: '^packages/daemon/|^apps/' },
     },
     {
+      name: 'ui-is-presentational',
+      comment: 'ui holds tokens and components: only protocol types, no services, daemon or Node IO.',
+      severity: 'error',
+      from: { path: pkg('ui'), pathNot: '\.test\.tsx?$' },
+      to: {
+        path: '^packages/(?!(ui|protocol)/)|^(fs|node:fs|child_process|node:child_process|net|node:net|os|node:os)$',
+      },
+    },
+    {
       name: 'clients-only-talk-protocol',
       comment:
-        'desktop and cli never import the daemon or services: they speak protocol over RPC. Tests may run an in-process daemon.',
+        'desktop and cli never import the daemon or services: they speak protocol over RPC (and use ui). Tests may run an in-process daemon.',
       severity: 'error',
       from: { path: '^apps/', pathNot: '\.test\.tsx?$' },
-      to: { path: '^packages/(?!protocol/)' },
+      to: { path: '^packages/(?!(protocol|ui)/)' },
     },
     {
       name: 'no-unresolvable',

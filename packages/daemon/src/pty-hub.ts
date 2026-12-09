@@ -74,7 +74,7 @@ export class PtyHub {
   spawn(
     factory: PtyFactory,
     o: SpawnOptions,
-    meta: { shell: string; sessionId?: string | undefined },
+    meta: { shell: string; sessionId?: string | undefined; viewId?: string | undefined },
     owner: PtySubscriber,
   ): PtyInfo {
     const proc = factory(o);
@@ -87,6 +87,7 @@ export class PtyHub {
       cols: o.cols,
       rows: o.rows,
       ...(meta.sessionId ? { sessionId: meta.sessionId } : {}),
+      ...(meta.viewId ? { viewId: meta.viewId } : {}),
     };
     const e: Entry = {
       info,
@@ -155,6 +156,15 @@ export class PtyHub {
 
   killSession(sessionId: string): number {
     const ids = this.list(sessionId).map((p) => p.id);
+    ids.forEach((id) => this.kill(id));
+    return ids.length;
+  }
+
+  /** Terminals of one tab. PTYs from before views existed belong to the first terminal. */
+  killView(sessionId: string, viewId: string): number {
+    const ids = this.list(sessionId)
+      .filter((p) => (p.viewId ?? 'terminal') === viewId)
+      .map((p) => p.id);
     ids.forEach((id) => this.kill(id));
     return ids.length;
   }

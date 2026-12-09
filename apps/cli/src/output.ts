@@ -42,9 +42,12 @@ SESIONES
   rad session switch|close <sesión>
   rad session rename [<sesión>] <nombre>
   rad status                      daemon, sesión, proyecto y tarea
+  rad open [<vista>|<app> [args]] [--session s] [--title t]
+                                  pestaña nueva: terminal, agents o una app (rad open lazygit)
 
 AGENTES Y MOTORES
-  rad ask [@rol] "<instrucción>" [--engine motor] [--model modelo] [--write] [--detach]
+  rad ask [--role rol] "<instrucción>" [--engine motor] [--model modelo] [--write] [--detach]
+                                  también rad ask '@rol' "…" (en PowerShell, @rol sin comillas no llega)
   rad agents                      visor en vivo (q para salir)
   rad agent [list|pause|resume|stop] <agente>
   rad agent reassign <agente> --engine motor [--model modelo]

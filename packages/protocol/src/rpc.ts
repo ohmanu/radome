@@ -4,6 +4,7 @@ import { Engine, Role } from './common.ts';
 import { RadEvent } from './events.ts';
 import { RadomeConfig } from './kit.ts';
 import { DoctorCheck, PtyInfo, Session } from './session.ts';
+import { SessionView, ViewKind } from './view.ts';
 
 /**
  * JSON-RPC 2.0 over a loopback WebSocket (ADR-0001). Clients authenticate with the
@@ -82,6 +83,8 @@ export const Methods = {
       ptys: z.number().int(),
       agents: z.number().int(),
       clients: z.number().int(),
+      /** A RADOME Desktop window is connected (`rad open` needs one). */
+      gui: z.boolean(),
     }),
   },
   'daemon.shutdown': { params: z.object({}).optional(), result: z.null() },
@@ -102,6 +105,23 @@ export const Methods = {
   },
   'session.close': { params: z.object({ id: z.string() }), result: Session },
   'session.focus': { params: z.object({ id: z.string() }), result: Session },
+  /** Open a tab in a session (default: the focused one). Native views open once and are focused after. */
+  'view.open': {
+    params: z.object({
+      sessionId: z.string().optional(),
+      kind: ViewKind.optional(),
+      command: z.array(z.string().min(1)).min(1).optional(),
+      title: z.string().min(1).max(32).optional(),
+    }),
+    result: z.object({ session: Session, view: SessionView }),
+  },
+  'view.close': { params: z.object({ sessionId: z.string(), viewId: z.string() }), result: Session },
+  'view.focus': { params: z.object({ sessionId: z.string(), viewId: z.string() }), result: Session },
+  /** Whether the GUI plays the start-up splash, and with what (análisis técnico §5, M9). */
+  'ui.splash': {
+    params: z.object({ sessionId: z.string().optional() }).optional(),
+    result: z.object({ enabled: z.boolean(), animated: z.boolean() }),
+  },
   'events.list': {
     params: z
       .object({
@@ -119,8 +139,17 @@ export const Methods = {
       cwd: z.string().optional(),
       shell: z.string().optional(),
       sessionId: z.string().optional(),
+      /** The terminal view it belongs to; a view opened with a command runs that command. */
+      viewId: z.string().optional(),
+      /** Play the splash before the prompt (needs Python; see `ui.splash`). */
+      splash: z.boolean().optional(),
     }),
-    result: z.object({ id: z.string(), shell: z.string(), pid: z.number().int() }),
+    result: z.object({
+      id: z.string(),
+      shell: z.string(),
+      pid: z.number().int(),
+      splash: z.boolean().optional(),
+    }),
   },
   'pty.list': {
     params: z.object({ sessionId: z.string().optional() }).optional(),

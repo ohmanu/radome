@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AgentState, TokenUsage } from './agent.ts';
 import { ArtifactKind, Engine, GateStatus, Role } from './common.ts';
+import { ViewKind } from './view.ts';
 
 const base = { seq: z.number().int().nonnegative().optional(), ts: z.string().optional() };
 
@@ -23,6 +24,17 @@ export const RadEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('session.renamed'), sessionId: z.string(), name: z.string() }),
   z.object({ ...base, type: z.literal('session.closed'), sessionId: z.string() }),
   z.object({ ...base, type: z.literal('session.focused'), sessionId: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal('view.opened'),
+    sessionId: z.string(),
+    viewId: z.string(),
+    kind: ViewKind,
+    title: z.string(),
+    command: z.array(z.string()).optional(),
+  }),
+  z.object({ ...base, type: z.literal('view.closed'), sessionId: z.string(), viewId: z.string() }),
+  z.object({ ...base, type: z.literal('view.focused'), sessionId: z.string(), viewId: z.string() }),
   z.object({
     ...base,
     type: z.literal('agent.started'),

@@ -3,16 +3,21 @@ import { describe, expect, it } from 'vitest';
 import type { SessionError } from './sessions.ts';
 import {
   applyEvent,
+  commandTitle,
   emptySessions,
   findSession,
   listSessions,
   nextSessionId,
   planClose,
+  planCloseView,
   planCreate,
   planFocus,
+  planFocusView,
+  planOpenView,
   planRename,
   replay,
   slugify,
+  targetSession,
   type SessionsState,
 } from './sessions.ts';
 
@@ -107,5 +112,91 @@ describe('session lifecycle', () => {
       s = applyEvent(s, e);
     }
     expect(replay(events)).toEqual(s);
+  });
+});
+
+describe('views (tabs of a session)', () => {
+  const fresh = () => {
+    let s = emptySessions();
+    s = run(s, planCreate(s, { name: 'web', cwd: '/w' }));
+    return s;
+  };
+  const web = (s: SessionsState) => findSession(s, 'web');
+
+  it('starts every session with one terminal', () => {
+    expect(web(fresh())).toMatchObject({
+      views: [{ id: 'terminal', kind: 'terminal', title: 'TERMINAL' }],
+      activeView: 'terminal',
+    });
+  });
+
+  it('opens terminals and commands with free ids, and native views once', () => {
+    let s = fresh();
+    s = run(s, planOpenView(web(s), {}));
+    s = run(s, planOpenView(web(s), { command: ['C:/tools/lazygit.exe', '--debug'] }));
+    s = run(s, planOpenView(web(s), { command: ['lazygit'], title: '  git tui ' }));
+    s = run(s, planOpenView(web(s), { kind: 'agents' }));
+    expect(web(s).views.map((v) => [v.id, v.title])).toEqual([
+      ['terminal', 'TERMINAL'],
+      ['terminal-2', 'TERMINAL'],
+      ['lazygit', 'LAZYGIT'],
+      ['lazygit-2', 'git tui'],
+      ['agents', 'AGENTES'],
+    ]);
+    expect(web(s).views[2]).toMatchObject({ command: ['C:/tools/lazygit.exe', '--debug'] });
+    expect(web(s).activeView).toBe('agents');
+    s = run(s, planFocusView(web(s), 'terminal'));
+    expect(planOpenView(web(s), { kind: 'agents' })).toEqual({
+      type: 'view.focused',
+      sessionId: 'web',
+      viewId: 'agents',
+    });
+    expect(commandTitle([])).toBe('APP');
+    expect(commandTitle(['run.cmd'])).toBe('RUN');
+  });
+
+  it('refuses later-phase views, commands outside terminals and unknown tabs', () => {
+    const s = fresh();
+    expect(kind(() => planOpenView(web(s), { kind: 'git' }))).toBe('invalid_state');
+    expect(() => planOpenView(web(s), { kind: 'memory' })).toThrow('llega en F4');
+    expect(kind(() => planOpenView(web(s), { kind: 'agents', command: ['x'] }))).toBe('invalid_name');
+    expect(kind(() => planCloseView(web(s), 'nope'))).toBe('not_found');
+    expect(kind(() => planFocusView(web(s), 'nope'))).toBe('not_found');
+  });
+
+  it('closing the active tab focuses its neighbour; the last one leaves none', () => {
+    let s = fresh();
+    s = run(s, planOpenView(web(s), {}));
+    s = run(s, planOpenView(web(s), { kind: 'agents' }));
+    s = run(s, planFocusView(web(s), 'terminal-2'));
+    s = run(s, planCloseView(web(s), 'terminal-2'));
+    expect(web(s).activeView).toBe('agents');
+    s = run(s, planCloseView(web(s), 'agents'));
+    expect(web(s).activeView).toBe('terminal');
+    s = run(s, planOpenView(web(s), {}));
+    s = run(s, planCloseView(web(s), 'terminal'));
+    expect(web(s).activeView).toBe('terminal-2');
+    s = run(s, planCloseView(web(s), 'terminal-2'));
+    expect(web(s).views).toEqual([]);
+    expect(web(s).activeView).toBeUndefined();
+  });
+
+  it('ignores view events for unknown sessions, duplicates and missing tabs', () => {
+    const s = fresh();
+    const same = (e: RadEvent) => expect(run(s, e)).toBe(s);
+    same({ type: 'view.opened', sessionId: 'nope', viewId: 'x', kind: 'terminal', title: 'X' });
+    same({ type: 'view.opened', sessionId: 'web', viewId: 'terminal', kind: 'terminal', title: 'X' });
+    same({ type: 'view.closed', sessionId: 'web', viewId: 'x' });
+    same({ type: 'view.focused', sessionId: 'web', viewId: 'x' });
+  });
+
+  it('targets the given session or the focused one', () => {
+    let s = fresh();
+    expect(kind(() => targetSession(s, undefined))).toBe('not_found');
+    s = run(s, planFocus(s, 'web'));
+    expect(targetSession(s, undefined).id).toBe('web');
+    expect(targetSession(s, 'web').id).toBe('web');
+    s = run(s, planClose(s, 'web'));
+    expect(kind(() => targetSession(s, 'web'))).toBe('invalid_state');
   });
 });

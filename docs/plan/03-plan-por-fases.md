@@ -101,7 +101,7 @@ gantt
 | Entregable | Estado |
 |---|---|
 | `packages/providers` | Hecho. Adaptadores de Claude Code, Codex CLI y Copilot CLI con una interfaz común y un *fake engine*. Tests de contrato contra salidas reales saneadas de Claude 2.1.330, Copilot 1.0.105 y Codex 0.175.0. Sin shell: los `.cmd` de npm se abren como `node script.js`. Los agentes son de solo lectura salvo `--write` |
-| Comandos | Hecho: `rad engine list/status/use/login`, `rad ask [@rol]` (en streaming, Ctrl+C lo detiene, `--detach`) y `rad agent pause/resume/stop/reassign`. Pausar detiene el proceso; reanudar lo relanza sobre la misma sesión del motor; reasignar pasa la tarea y la última respuesta a otro motor |
+| Comandos | Hecho: `rad engine list/status/use/login`, `rad ask [--role rol]` (en streaming, Ctrl+C lo detiene, `--detach`) y `rad agent pause/resume/stop/reassign`. Pausar detiene el proceso; reanudar lo relanza sobre la misma sesión del motor; reasignar pasa la tarea y la última respuesta a otro motor |
 | Telemetría | Hecho. Eventos `agent.*` normalizados y guardados en el registro de eventos; contexto real o estimado («~»); uso de tokens acumulado; ventanas de 5 h y 7 días de Claude (`engine.limits`); *premium requests* de Copilot |
 | `rad agents` | Hecho. Vista en vivo con Ink: tabla, barras de contexto, uso de la suscripción y registro de eventos; teclas para pausar, reanudar y detener. Fuera de un terminal imprime la tabla |
 | Asignación por rol | Hecho. `engines.roles` en `radome.yaml` (`rad engine use <motor> --role <rol>`); el objetivo del rol sale de `kit/roles.yaml` |
@@ -120,6 +120,18 @@ gantt
 | `rad open` | Abrir vistas/apps en pestañas de la sesión. |
 
 **Criterio de salida**: uso diario posible: varias sesiones con terminales, HUD en vivo, `rad agents` en una pestaña.
+
+**Estado (2026-12-09)**: **criterio de salida cumplido en la vista web de la app** (Vite + radomed reales). Se probó con dos sesiones, cada una con sus terminales. Desde la terminal se lanzaron agentes con `rad ask` y el HUD y el rail los siguieron en vivo. La vista AGENTES se abrió desde la paleta y `rad open git log` abrió una pestaña. También se probaron el splash animado y el estático, el alto contraste y los avisos de agente terminado. La ventana nativa de Tauri compila (`cargo check`) pero no se ha abierto en esta fase. `pnpm check` pasa.
+
+| Entregable | Estado |
+|---|---|
+| `apps/desktop` | Hecho. Las pestañas de cada sesión (terminales y vistas propias) viven en el daemon como eventos `view.opened/closed/focused`: sobreviven a reinicios y `rad open` las crea desde cualquier terminal. Cada terminal tiene su shell; al cambiar de pestaña sigue montada, al cambiar de sesión se reengancha con su historial. Las terminales de RADOME tienen `rad` en el PATH (`~/.radome/bin/rad.cmd`) |
+| HUD | Hecho. `CTX` del agente con más contexto de la sesión, barra sólida/rayada/`signal` por umbral (60 %, 85 %), `AGT` con los que trabajan y los que piden atención, e insignias de motor; al pasar el ratón, el desglose por agente. Por encima del 85 % recomienda pausar y reanudar; `rad compact` no existe aún |
+| Design system | Hecho. `packages/ui`: tokens de marca (CSS y TypeScript, con un test que los mantiene iguales), tema `radome-eink` y alto contraste `radome-eink-hc` (≥ 7:1, también con `prefers-contrast: more`), marcas de estado, barra de contexto, insignias de motor, avisos y paleta. Solo depende de `protocol` (regla de arquitectura nueva) |
+| Splash | Hecho. La primera terminal de la ventana ejecuta `splash/radome_splash.py` antes del prompt; si no hay Python, o la shell ya estaba en marcha, sale la versión estática. `ui.splash: false` lo desactiva |
+| Paleta | Hecho. `Ctrl+K` con acciones, sesiones, vistas y los comandos `rad` (los escribe en la terminal). Atajos `Ctrl+1…9`, `Alt+1…9`, `Ctrl+Shift+N/T/W`. Avisos de agente bloqueado, a la espera, fallido o terminado, con marca en el rail y notificación del sistema opcional (plugin de Tauri). Los atajos aún no son configurables |
+| `rad open` | Hecho. `rad open agents`, `rad open` (terminal nueva) y `rad open <app> [args]` (la app en una pestaña nueva). Sin ventana de RADOME abierta, la app se ejecuta en la terminal actual |
+| Pendiente | La rama git en el rail (F5, con `packages/git`); vistas desacoplables y paneles divididos (RF-M0-09, opcional); comprobar la ventana nativa y las notificaciones del sistema |
 
 ## F4 · Memoria compartida (3 sem, en paralelo con F3)
 
@@ -179,7 +191,7 @@ gantt
 
 ## F9 · Endurecimiento y 1.0 (2 sem)
 
-- Rendimiento (RNF-01/02), pruebas E2E en los tres SO, instaladores firmados y auto-update.
+- Rendimiento (RNF-01/02), pruebas E2E en Windows, instaladores firmados y auto-update.
 - Evals de skills con casos de `kit/evals` y umbrales.
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
@@ -188,7 +200,7 @@ gantt
 
 ## Definición de "hecho" (todas las fases)
 
-- Requisitos de la fase con tests; CI verde en los tres SO.
+- Requisitos de la fase con tests; CI verde (Windows).
 - Sin infracciones de arquitectura nuevas; cobertura de `core` ≥ 90 %.
 - ADR para cada decisión transversal.
 - Demo grabada y notas de versión (Changesets).

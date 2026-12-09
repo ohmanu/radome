@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Daemon, SqliteEventStore } from '@radome/daemon';
 import { afterEach, describe, expect, it } from 'vitest';
-import { UsageError, parseArgs } from './args.ts';
+import { RAD_COMMANDS } from '@radome/protocol';
+import { ACTIONS, UsageError, parseArgs } from './args.ts';
 import type { RadClient } from './client.ts';
 import { DaemonUnavailable, RpcCallError } from './client.ts';
-import { Exit, exitFor, getPath, run, type Env } from './commands.ts';
+import { Exit, exitFor, getPath, run, viewKind, type Env } from './commands.ts';
 import { completionScript } from './completion.ts';
-import { mark, table } from './output.ts';
+import { HELP, mark, table } from './output.ts';
 
 describe('parseArgs (ADR-0006)', () => {
   it('reads resource, action, args and flags', () => {
@@ -182,5 +183,64 @@ describe('rad commands', () => {
     const out = await run(parseArgs(['doctor']), { ...env, connect: async () => fakeClient(daemon) });
     expect(out.code).toBe(Exit.Invalid);
     expect(out.data).toMatchObject({ ok: false });
+  });
+});
+
+describe('rad open (RF-M1-03)', () => {
+  it('keeps the app and its arguments together and knows views by id or tab title', () => {
+    expect(parseArgs(['open', '--session', 's', 'lazygit', '--debug', '-v'])).toMatchObject({
+      resource: 'open',
+      args: ['lazygit', '--debug', '-v'],
+      flags: { session: 's' },
+    });
+    expect(parseArgs(['open', 'x', '--', 'y'])).toMatchObject({ args: ['x', '--', 'y'] });
+    expect(['agents', 'AGENTES', 'memoria', 'lazygit'].map(viewKind)).toEqual([
+      'agents',
+      'agents',
+      'memory',
+      undefined,
+    ]);
+  });
+
+  it('opens tabs in the session of the terminal when a RADOME window is connected', async () => {
+    const { rad, env, daemon } = setup();
+    await rad('session', 'new', 'web');
+    env.env['RADOME_SESSION'] = 'web';
+    const gui = daemon.connect({ send: () => {}, close: () => {} });
+    await gui.onMessage(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'daemon.hello',
+        params: { token: 't', client: 'desktop' },
+      }),
+    );
+    expect((await rad('open', 'lazygit', '--debug')).data).toMatchObject({
+      view: { id: 'lazygit', command: ['lazygit', '--debug'] },
+    });
+    expect((await rad('open', '--title', 'Agentes', 'AGENTES')).lines[0]).toContain(
+      'Agentes · pestaña de la sesión web',
+    );
+    expect((await rad('open')).data).toMatchObject({ view: { id: 'terminal-2', kind: 'terminal' } });
+    expect((await rad('open', 'git')).lines[0]).toBe('la vista GIT llega en F5');
+  });
+
+  it('runs the app right here without a RADOME window', async () => {
+    const { rad, env } = setup();
+    const runs: string[][] = [];
+    env.interactive = (cmd, args) => (runs.push([cmd, ...args]), 7);
+    expect((await rad('open', 'git', 'log', "it's")).code).toBe(7);
+    expect(runs[0]).toEqual(['powershell.exe', '-NoLogo', '-NoProfile', '-Command', "& 'git' 'log' 'it''s'"]);
+    expect((await rad('open')).code).toBe(Exit.Invalid);
+    expect((await rad('open', 'agents')).lines[0]).toContain('No hay agentes');
+  });
+
+  it('every palette command parses as a rad command', () => {
+    for (const c of RAD_COMMANDS) {
+      const p = parseArgs(c.insert.trim().split(/\s+/).slice(1));
+      expect(completionScript()).toContain(`'${p.resource}'`);
+      if (p.action) expect(ACTIONS[p.resource!]).toContain(p.action);
+      expect(HELP).toContain(`rad ${p.resource}`);
+    }
   });
 });

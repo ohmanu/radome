@@ -182,7 +182,7 @@ class Panel:
         rule = "-" if self.ascii else "─"
         self.put(buf, 1, 1, rule * (self.cols - 2), ASH, PAPER, False, inv)
         self.put(buf, self.rows - 2, 1, rule * (self.cols - 2), ASH, PAPER, False, inv)
-        left = "RAD 0.1 - F0" if self.ascii else "RAD 0.1 · F0"
+        left = "RAD 0.1"
         right = "ANY KEY TO CONTINUE"
         self.put(buf, self.rows - 1, 2, left, GRAPHITE, PAPER, False, inv)
         self.put(buf, self.rows - 1, self.cols - len(right) - 2, right, GRAPHITE, PAPER, False, inv)

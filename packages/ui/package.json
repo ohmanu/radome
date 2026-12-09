@@ -1,0 +1,26 @@
+{
+  "name": "@radome/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de diseño de RADOME: tokens de marca, tema radome-eink (y alto contraste) y componentes base.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./eink.css": "./src/eink.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/protocol": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

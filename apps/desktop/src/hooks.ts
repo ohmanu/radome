@@ -1,0 +1,160 @@
+import type { AgentRun, EngineLimit, Session, SessionView, ViewKind } from '@radome/protocol';
+import type { ThemeId } from '@radome/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DaemonClient } from './daemon-client.ts';
+
+/**
+ * Sessions and their tabs are the daemon's: the GUI mirrors `session.list` and follows
+ * `rad.event`, so `rad session …` and `rad open …` in any terminal show up here at once.
+ */
+export function useSessions(client: DaemonClient | undefined) {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [active, setActive] = useState<string | undefined>();
+  const [error, setError] = useState<string | undefined>();
+
+  const load = useCallback(async () => {
+    if (!client) return;
+    let r = await client.call('session.list', {});
+    if (!r.sessions.length) {
+      await client.call('session.create', {});
+      r = await client.call('session.list', {});
+    }
+    setSessions(r.sessions);
+    setActive((prev) => {
+      const ids = new Set(r.sessions.map((s) => s.id));
+      if (r.focused && ids.has(r.focused)) return r.focused;
+      return prev && ids.has(prev) ? prev : r.sessions[0]?.id;
+    });
+  }, [client]);
+
+  useEffect(() => {
+    if (!client) return;
+    const fail = (e: Error) => setError(e.message);
+    load().catch(fail);
+    return client.on('rad.event', (e) => {
+      if (e.type.startsWith('session.') || e.type.startsWith('view.')) load().catch(fail);
+    });
+  }, [client, load]);
+
+  const guard = useCallback((p: Promise<unknown>) => {
+    setError(undefined);
+    p.catch((e: Error) => setError(e.message));
+  }, []);
+
+  return {
+    sessions,
+    active,
+    error,
+    create: (name?: string) =>
+      guard(
+        (async () => {
+          const s = await client!.call('session.create', name ? { name } : {});
+          await client!.call('session.focus', { id: s.id });
+        })(),
+      ),
+    focus: (id: string) => {
+      setActive(id);
+      guard(client!.call('session.focus', { id }));
+    },
+    close: (id: string) => guard(client!.call('session.close', { id })),
+    openView: (sessionId: string, kind: ViewKind, command?: string[]) =>
+      guard(client!.call('view.open', { sessionId, kind, ...(command ? { command } : {}) })),
+    focusView: (s: Session, v: SessionView) => {
+      // Optimistic: the tab switches at once (< 100 ms, RNF-01); the event confirms it.
+      setSessions((list) => list.map((x) => (x.id === s.id ? { ...x, activeView: v.id } : x)));
+      guard(client!.call('view.focus', { sessionId: s.id, viewId: v.id }));
+    },
+    closeView: (s: Session, v: SessionView) =>
+      guard(client!.call('view.close', { sessionId: s.id, viewId: v.id })),
+  };
+}
+
+/** Every agent (all sessions) and the engines' usage windows, live from `rad.event`. */
+export function useAgents(client: DaemonClient | undefined) {
+  const [agents, setAgents] = useState<AgentRun[]>([]);
+  const [limits, setLimits] = useState<EngineLimit[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const load = () =>
+      client
+        .call('agent.list', { all: true })
+        .then((r) => {
+          if (!live) return;
+          setAgents(r.agents);
+          setLoaded(true);
+        })
+        .catch(() => undefined);
+    void load();
+    const off = client.on('rad.event', (e) => {
+      if (e.type === 'engine.limits')
+        setLimits((l) => [
+          ...l.filter((x) => !(x.engine === e.engine && x.window === e.window)),
+          {
+            engine: e.engine,
+            window: e.window,
+            utilization: e.utilization,
+            ...(e.resetsAt ? { resetsAt: e.resetsAt } : {}),
+          },
+        ]);
+      // Agents stream many events: refresh at most every 150 ms (HUD ≤ 500 ms, RNF-01).
+      if (e.type.startsWith('agent.'))
+        timer.current ??= setTimeout(() => ((timer.current = undefined), void load()), 150);
+    });
+    return () => {
+      live = false;
+      off();
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    };
+  }, [client]);
+
+  return { agents, loaded, limits, setLimits };
+}
+
+const THEME_KEY = 'radome.theme';
+export type ThemeChoice = ThemeId | 'auto';
+
+/** radome-eink or high contrast (RNF-11): the user's choice, else `prefers-contrast: more`. */
+export function useTheme(): { theme: ThemeId; choice: ThemeChoice; choose: (c: ThemeChoice) => void } {
+  const [choice, setChoice] = useState<ThemeChoice>(
+    () => (localStorage.getItem(THEME_KEY) as ThemeChoice) ?? 'auto',
+  );
+  const query = useMemo(() => matchMedia('(prefers-contrast: more)'), []);
+  const [more, setMore] = useState(query.matches);
+  useEffect(() => {
+    const on = (e: MediaQueryListEvent) => setMore(e.matches);
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
+  }, [query]);
+  const theme: ThemeId = choice === 'auto' ? (more ? 'radome-eink-hc' : 'radome-eink') : choice;
+  useEffect(() => {
+    document.documentElement.dataset['theme'] = theme;
+  }, [theme]);
+  return {
+    theme,
+    choice,
+    choose: (c) => {
+      localStorage.setItem(THEME_KEY, c);
+      setChoice(c);
+    },
+  };
+}
+
+/** A boolean preference kept in localStorage. */
+export function usePref(key: string, initial: boolean): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => {
+    const s = localStorage.getItem(key);
+    return s === null ? initial : s === '1';
+  });
+  return [
+    v,
+    (x) => {
+      localStorage.setItem(key, x ? '1' : '0');
+      setV(x);
+    },
+  ];
+}
