@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "project": {
+      "type": "string"
+    },
+    "stack": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["github", "gitlab", "none"]
+        },
+        "branch_pattern": {
+          "default": "{type}/{issue}-{slug}",
+          "type": "string"
+        }
+      },
+      "required": ["provider"],
+      "additionalProperties": false
+    },
+    "engines": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string",
+          "enum": ["claude", "codex", "copilot"]
+        },
+        "roles": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "orchestrator",
+              "analyst",
+              "architect",
+              "frontend",
+              "backend",
+              "data-integration",
+              "verifier",
+              "reviewer",
+              "skill-maintainer"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": "string",
+                "enum": ["claude", "codex", "copilot"]
+              },
+              "model": {
+                "type": "string"
+              }
+            },
+            "required": ["engine"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["default"],
+      "additionalProperties": false
+    },
+    "autonomy": {
+      "default": "L1",
+      "type": "string",
+      "enum": ["L0", "L1", "L2", "L3", "L4"]
+    },
+    "skills": {
+      "type": "object",
+      "properties": {
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "include": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["source", "ref"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["packs"],
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "string"
+    },
+    "memory": {
+      "type": "object",
+      "properties": {
+        "embeddings": {
+          "type": "string",
+          "enum": ["local", "off"]
+        },
+        "model": {
+          "type": "string"
+        }
+      },
+      "required": ["embeddings"],
+      "additionalProperties": false
+    },
+    "ui": {
+      "type": "object",
+      "properties": {
+        "splash": {
+          "default": true,
+          "type": "boolean"
+        },
+        "theme": {
+          "default": "radome-eink",
+          "type": "string"
+        },
+        "locale": {
+          "default": "es",
+          "type": "string",
+          "enum": ["es", "en"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["version", "project", "stack"],
+  "additionalProperties": false
+}

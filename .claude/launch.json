@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "docs",
+      "runtimeExecutable": "C:/Users/casas/AppData/Local/Programs/Python/Python312/python.exe",
+      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "docs"],
+      "port": 8765
+    },
+    {
+      "name": "radomed",
+      "runtimeExecutable": "C:/Program Files/nodejs/node.exe",
+      "runtimeArgs": ["packages/daemon/src/main.ts"],
+      "port": 47321
+    },
+    {
+      "name": "desktop-web",
+      "runtimeExecutable": "C:/Program Files/nodejs/node.exe",
+      "runtimeArgs": ["apps/desktop/node_modules/vite/bin/vite.js", "apps/desktop"],
+      "port": 1420
+    }
+  ]
+}

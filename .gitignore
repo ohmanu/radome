@@ -11,3 +11,6 @@ __pycache__/
 .radome/index/
 .radome/worktrees/
 splash/_preview.html
+coverage/
+src-tauri/gen/
+.claude/settings.local.json

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "context_budget": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "on_missing_precondition": {
+          "type": "string",
+          "enum": ["BLOCKED", "FAILED"]
+        },
+        "memory_tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["engine", "context_budget", "on_missing_precondition", "memory_tools"],
+      "additionalProperties": false
+    },
+    "roles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "orchestrator",
+          "analyst",
+          "architect",
+          "frontend",
+          "backend",
+          "data-integration",
+          "verifier",
+          "reviewer",
+          "skill-maintainer"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "string",
+            "minLength": 1
+          },
+          "output": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([a-z0-9-]+:)?[a-z0-9-]+$"
+            }
+          },
+          "skills_if_stack_has_ui": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([a-z0-9-]+:)?[a-z0-9-]+$"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "forbids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "memory_tools": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "on_demand": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "fallback_role": {
+            "type": "string",
+            "enum": [
+              "orchestrator",
+              "analyst",
+              "architect",
+              "frontend",
+              "backend",
+              "data-integration",
+              "verifier",
+              "reviewer",
+              "skill-maintainer"
+            ]
+          },
+          "independent": {
+            "type": "boolean"
+          }
+        },
+        "required": ["goal", "output", "skills", "permissions", "forbids"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["version", "defaults", "roles"],
+  "additionalProperties": false
+}

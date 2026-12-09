@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "packs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "pattern": "^(github|local):.+"
+          },
+          "path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "license_check": {
+            "type": "string",
+            "enum": ["required", "done"]
+          }
+        },
+        "required": ["source"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["packs"],
+  "additionalProperties": false
+}

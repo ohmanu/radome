@@ -1,0 +1,22 @@
+{
+  "name": "@radome/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carga y validación del kit y de .radome/ (perfiles de stack, roles, workflows).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "radome-config": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/core": "workspace:*",
+    "@radome/protocol": "workspace:*",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@radome/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dominio puro de RADOME: evidencia, workflows y gates. Sin IO.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/protocol": "workspace:*"
+  }
+}
