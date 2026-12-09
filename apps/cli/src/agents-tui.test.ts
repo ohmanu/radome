@@ -88,6 +88,8 @@ describe('rad agents (Ink)', () => {
       stdout: stdout as never,
       stdin: stdin as never,
       exitOnCtrlC: false,
+      // CI=true would make Ink paint only the final frame
+      interactive: true,
       patchConsole: false,
     });
     await tick();
