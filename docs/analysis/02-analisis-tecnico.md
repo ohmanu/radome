@@ -331,7 +331,7 @@ Detalle de perfiles y roles en [docs/agentic](../agentic/README.md).
 
 ### M9 · Splash
 
-- `splash/radome_splash.py`, solo stdlib, ANSI truecolor; el logotipo de terminal (versión de tinta de `docs/logos/radome-logo.png`, preconvertida a `splash/radome_logo.bin` y `splash/radome_logo_term.png`) se muestra como imagen en tinta electrónica, a la resolución de la pantalla, en las terminales de RADOME (OSC 1337) y, en las demás, con medios bloques en tonos de tinta truecolor o braille, ver [identidad de marca](../brand/04-identidad-marca.md).
+- `splash/radome_splash.py`, solo stdlib: en las terminales de RADOME muestra el águila de tinta (`splash/radome_logo_term.png`, preconvertida de `docs/logos/radome-logo-ink.png`) como imagen a la resolución de la pantalla (OSC 1337), con el lema y las comprobaciones, y un resplandor que late en el ojo; en las demás imprime una línea. Ver [identidad de marca](../brand/04-identidad-marca.md).
 - La GUI la ejecuta en la primera terminal al arrancar; si Python no está, muestra un fotograma estático equivalente.
 
 ---

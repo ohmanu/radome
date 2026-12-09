@@ -32,13 +32,13 @@ export function splashScript(env: Env): string {
 }
 
 /**
- * Shell arguments that play the splash and then stay as an interactive shell. Only RADOME's
- * window asks for it, and its terminal shows inline images: the logo goes out as one.
+ * Shell arguments that play the splash and then stay as an interactive shell. The splash
+ * knows a RADOME terminal by its env (`RADOME`, `RADOME_CELL_RATIO`).
  */
-export const splashArgs = (python: string, script: string, cellRatio?: number): string[] => [
+export const splashArgs = (python: string, script: string): string[] => [
   '-NoExit',
   '-Command',
-  psCommand([python, script, '--inline-image', ...(cellRatio ? ['--cell-ratio', cellRatio.toFixed(3)] : [])]),
+  psCommand([python, script]),
 ];
 
 /**

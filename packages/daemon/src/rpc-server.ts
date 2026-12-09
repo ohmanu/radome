@@ -554,8 +554,7 @@ export class ConnectionHandler implements PtySubscriber {
           else if (p['splash']) {
             const s = d.splashFor(session);
             splashed = !p['shell'] && s.enabled && !!s.python && !!s.script;
-            if (splashed)
-              args = [...def.args, ...splashArgs(s.python!, s.script!, p['cellRatio'] as number | undefined)];
+            if (splashed) args = [...def.args, ...splashArgs(s.python!, s.script!)];
           }
           let env: Record<string, string> = {
             ...(o.env?.() ?? {}),
@@ -565,7 +564,7 @@ export class ConnectionHandler implements PtySubscriber {
           };
           if (o.binDir) env = withPath(env, o.binDir);
           if (session) env['RADOME_SESSION'] = session.id;
-          // RADOME's terminals (xterm.js) show inline images: `rad splash` uses them with this.
+          // RADOME's terminals (xterm.js) show inline images: the splash sizes its logo with this.
           if (p['cellRatio']) env['RADOME_CELL_RATIO'] = (p['cellRatio'] as number).toFixed(3);
           const info = d.hub.spawn(
             o.ptyFactory,

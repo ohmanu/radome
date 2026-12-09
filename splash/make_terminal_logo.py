@@ -1,42 +1,42 @@
-"""Build the terminal splash logos, e-ink style, from the master logo.
+"""Build the splash images from docs/logos/radome-logo-ink.png (the master logo in ink).
 
     py splash/make_terminal_logo.py
 
-The source is docs/logos/radome-logo-ink.png (the master as pure ink, see make_logos.py)
-laid on the splash paper, so the splash shows ink on paper, never colour. The splash must
-start instantly with the standard library only, so the PNG is decoded and resized once here:
+The splash starts instantly with the standard library only, so the PNG is decoded once here:
 
-  * splash/radome_logo.bin: MAX_W pixels wide, as b"RDL2", width (u16), height (u16),
-    zlib(RGB bytes): the tones between ink and paper. Half blocks and braille are drawn from
-    it in any terminal.
-  * splash/radome_logo_term.png: the same crop at the master's full resolution, in the 16
-    tones of an e-ink panel, from the splash's ink to its paper (Floyd-Steinberg dithering). RADOME's own terminals (xterm.js with the image addon) show it as an
-    inline image (OSC 1337), at the screen's real resolution.
+  * splash/radome_logo_term.png: the logo at the master's full resolution, laid on the
+    splash paper in the 16 tones of an e-ink panel (ink to paper, Floyd-Steinberg
+    dithering). RADOME's terminals show it as an inline image (OSC 1337).
+  * splash/radome_eye.bin: the pixels around the eagle's eye, for the glow animation, as
+    b"RDE1", region x, y, width, height, eye x, eye y (u16 each), zlib(RGB bytes).
+  * apps/desktop/public/radome-splash.png: a copy of the logo for the GUI's static splash.
 """
+import shutil
 import struct
 import sys
 import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_logos import crop, on_paper, read_png_rgba, resize, write_png_rgba  # noqa: E402
+from make_logos import crop, on_paper, read_png_rgba, write_png_rgba  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "docs" / "logos" / "radome-logo-ink.png"
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "radome_logo.bin"
 IMG = HERE / "radome_logo_term.png"
+EYE = HERE / "radome_eye.bin"
+WEB = ROOT / "apps" / "desktop" / "public" / "radome-splash.png"
 INK, PAPER = (27, 27, 24), (244, 239, 227)    # radome_splash.INK_RGB / PAPER_RGB
-MAX_W = 480
 LEVELS = 16                                   # grey levels of an e-ink panel
+EYE_XY = (789, 631)                           # centre of the eye in radome_logo_term.png
+EYE_REGION = 320                              # side of the square kept around it
 
 
 def eink(w, h, rgb):
     """RGB in LEVELS tones from the splash's ink to its paper, with error diffusion."""
-    lo = sum(INK) / 3
-    hi = sum(PAPER) / 3
-    v = [((rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3 - lo) / (hi - lo) * (LEVELS - 1) for i in range(w * h)]
+    lo, hi = sum(INK) / 3, sum(PAPER) / 3
     tones = [bytes(round(i + (p - i) * q / (LEVELS - 1)) for i, p in zip(INK, PAPER)) for q in range(LEVELS)]
+    v = [((rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3 - lo) / (hi - lo) * (LEVELS - 1) for i in range(w * h)]
     out = bytearray(w * h * 3)
     for y in range(h):
         for x in range(w):
@@ -59,13 +59,17 @@ def eink(w, h, rgb):
 def main():
     w, h, px = read_png_rgba(SRC)
     cw, ch, art = crop(w, h, px, pad=12)
-    ow, oh = MAX_W, round(ch * MAX_W / cw)
-    rgb = on_paper(ow, oh, resize(cw, ch, art, ow, oh), PAPER)
-    OUT.write_bytes(b"RDL2" + struct.pack(">HH", ow, oh) + zlib.compress(bytes(rgb), 9))
-    print(f"{OUT.name}: {ow}x{oh}, {OUT.stat().st_size // 1024} KB")
-    full = on_paper(cw, ch, art, PAPER)
-    write_png_rgba(IMG, cw, ch, eink(cw, ch, full), channels=3)
-    print(f"{IMG.name}: {cw}x{ch}, {LEVELS} greys, {IMG.stat().st_size // 1024} KB")
+    rgb = eink(cw, ch, on_paper(cw, ch, art, PAPER))
+    write_png_rgba(IMG, cw, ch, rgb, channels=3)
+    print(f"{IMG.name}: {cw}x{ch}, {LEVELS} tones, {IMG.stat().st_size // 1024} KB")
+    ex, ey = EYE_XY
+    x0, y0 = max(0, ex - EYE_REGION // 2), max(0, ey - EYE_REGION // 2)
+    rw, rh = min(EYE_REGION, cw - x0), min(EYE_REGION, ch - y0)
+    region = b"".join(rgb[((y0 + y) * cw + x0) * 3:((y0 + y) * cw + x0 + rw) * 3] for y in range(rh))
+    EYE.write_bytes(b"RDE1" + struct.pack(">6H", x0, y0, rw, rh, ex, ey) + zlib.compress(region, 9))
+    print(f"{EYE.name}: {rw}x{rh} around ({ex}, {ey}), {EYE.stat().st_size // 1024} KB")
+    shutil.copyfile(IMG, WEB)
+    print(f"{WEB.name}: copy for the GUI")
 
 
 if __name__ == "__main__":

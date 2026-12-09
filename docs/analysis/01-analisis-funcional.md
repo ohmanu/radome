@@ -219,8 +219,8 @@ Basada en la guía optimizada de [docs/agentic](../agentic/README.md).
 
 | ID | Requisito | Prio |
 |---|---|---|
-| RF-M9-01 | Al arrancar, animación ASCII (programa Python) de un águila alzando el vuelo hasta planear; queda estática con **RADOME** debajo. | M |
-| RF-M9-02 | Saltable con cualquier tecla; desactivable (`splash: false`); se adapta al tamaño de la terminal; respeta `NO_COLOR`. | M |
+| RF-M9-01 | Al arrancar, el águila de tinta con **RADOME** (programa Python), el lema y las comprobaciones, con un resplandor que late en el ojo del águila. | M |
+| RF-M9-02 | Saltable con cualquier tecla; desactivable (`splash: false`); se adapta al tamaño de la terminal. | M |
 | RF-M9-03 | `rad splash` la reproduce bajo demanda. | S |
 
 ---

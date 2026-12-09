@@ -26,7 +26,7 @@ const FLAGS: Record<string, string[]> = {
   engine: ['--role', '--model'],
   agents: ['--graphic', '--cute', '--skins'],
   memory: ['--limit', '--scope', '--kind', '--evidence', '--force'],
-  splash: ['--static', '--fast', '--braille', '--ascii', '--no-color', '--size'],
+  splash: ['--static'],
 };
 const GLOBAL = ['--json', '--help', '--version'];
 

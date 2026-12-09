@@ -27,7 +27,6 @@ const VALUED = new Set([
   'project',
   'cwd',
   'name',
-  'size',
   'role',
   'model',
   'session',

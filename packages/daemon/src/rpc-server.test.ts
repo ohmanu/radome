@@ -436,12 +436,7 @@ describe('views (tabs) and terminals per view', () => {
     expect((await call('ui.splash')).result).toEqual({ enabled: true, animated: true });
     const r = await call('pty.spawn', { cols: 80, rows: 24, sessionId: 'web', splash: true });
     expect(r.result).toMatchObject({ splash: true });
-    expect(FakePty.last.opts.args).toEqual([
-      '-l',
-      '-NoExit',
-      '-Command',
-      "& 'C:/py.exe' 'C:/s.py' '--inline-image'",
-    ]);
+    expect(FakePty.last.opts.args).toEqual(['-l', '-NoExit', '-Command', "& 'C:/py.exe' 'C:/s.py'"]);
     found = { python: undefined, script: 'C:/s.py' };
     expect((await call('ui.splash', { sessionId: 'web' })).result).toEqual({
       enabled: true,

@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 
 /**
- * Static splash (análisis técnico §5, M9): what the GUI shows when the animated one cannot
- * play (no Python, or the shell was already running). Any key or click dismisses it.
+ * Static splash (análisis técnico §5, M9): what the GUI shows when the terminal one cannot
+ * play (no Python, or the shell was already running). The same picture: the eagle in ink,
+ * the motto, the checks and the glow in the eye. Any key or click dismisses it.
  */
-export function Splash({ clock, onDone }: { clock: string; onDone: () => void }) {
+export function Splash({ onDone }: { onDone: () => void }) {
   useEffect(() => {
-    const t = setTimeout(onDone, 2200);
+    const t = setTimeout(onDone, 2600);
     const key = () => onDone();
     window.addEventListener('keydown', key, { capture: true, once: true });
     return () => {
@@ -17,12 +18,10 @@ export function Splash({ clock, onDone }: { clock: string; onDone: () => void })
 
   return (
     <div className="splash" onClick={onDone} role="presentation">
-      <div className="splash-band">
-        <b>RADOME C2</b>
-        <span>UNCLASSIFIED // FOR DEVELOPMENT USE</span>
-        <span>{clock}</span>
+      <div className="splash-logo">
+        <img src="/radome-splash.png" alt="RADOME" />
+        <i className="splash-eye" />
       </div>
-      <img src="/radome-logo-ink.png" alt="RADOME" />
       <p className="splash-motto">COMMAND THE SWARM</p>
       <p className="splash-checks">
         {['COMMS', 'AGENT MESH', 'MEMORY', 'KIT'].map((c) => (

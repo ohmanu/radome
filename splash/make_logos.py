@@ -8,8 +8,8 @@ docs/logos/radome-logo.png (master: colour engraving on transparent, from the de
                                        so the white head and tail become the surface they
                                        sit on, as on an e-ink screen
 
-The terminal map (splash/radome_logo.bin) is built from the same master by
-make_terminal_logo.py.
+The splash images (splash/radome_logo_term.png, radome_eye.bin) are built from the ink
+version by make_terminal_logo.py.
 """
 import struct
 import zlib

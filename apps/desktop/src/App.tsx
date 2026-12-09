@@ -435,7 +435,7 @@ export function App() {
               </button>
             </div>
           )}
-          {splash && <Splash clock={clock} onDone={() => setSplash(false)} />}
+          {splash && <Splash onDone={() => setSplash(false)} />}
         </section>
         <footer className="status">
           <b>{clock}</b>

@@ -1,482 +1,246 @@
 #!/usr/bin/env python3
-"""RADOME splash: an e-ink panel wakes up and prints the RADOME logo.
+"""RADOME splash: the eagle in ink on paper, the motto and the checks, and a glow that
+pulses in the eagle's eye.
 
-The logo is docs/logos/radome-logo-ink.png (ink on paper, e-ink style), pre-converted to a compact map
-(splash/radome_logo.bin) and an inline image (splash/radome_logo_term.png); regenerate
-both with `py splash/make_terminal_logo.py`. The map is resampled to the terminal size
-with area averaging and a light unsharp mask, then printed at the terminal's highest
-useful resolution:
+RADOME's terminals (xterm.js with the image addon, which radomed marks with RADOME=1) show
+the logo as an inline image (iTerm2 protocol, OSC 1337) at the screen's resolution. The
+glow redraws only a small tile around the eye. Other terminals get the motto in one line.
 
-  * inline image (--inline-image, RADOME's own terminals): the logo itself, at the
-    screen's resolution, over the last frame (iTerm2 protocol, OSC 1337);
-  * half blocks (default with colour): one square pixel per half cell, each in its own
-    truecolor tone between ink and cream paper;
-  * braille (--braille, and the fallback without colour): 2x4 dots per cell, ordered
-    dither, the finest line work a terminal can show;
-  * ASCII (--ascii): a ten-step density ramp.
+Images: splash/radome_logo_term.png and splash/radome_eye.bin, built by
+`py splash/make_terminal_logo.py`. Standard library only. Any key skips the animation.
 
-Sequence (about 3 s): full-refresh flashes, header, the logo printed in partial-refresh
-bands (each band flashes inverted before settling), motto, system checks, a last
-cleaning flash. Any key skips to the final frame.
-
-Standard library only. Python 3.9+.
-
-    python radome_splash.py [--fast] [--static] [--inline-image] [--braille] [--no-color] [--ascii] [--size CxR]
+    python radome_splash.py [--static] [--cell-ratio R]
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import math
 import os
 import shutil
-import sys
 import struct
+import sys
 import time
 import zlib
-from array import array
-from datetime import datetime, timezone
 from pathlib import Path
 
-LOGO = Path(__file__).resolve().parent / "radome_logo.bin"
-LOGO_IMG = Path(__file__).resolve().parent / "radome_logo_term.png"
+HERE = Path(__file__).resolve().parent
+LOGO = HERE / "radome_logo_term.png"
+EYE = HERE / "radome_eye.bin"
 
-# Cell height / width, to size the inline image: measured by RADOME's window (--cell-ratio),
-# else IBM Plex Mono (0.6 em wide) with line height 1.25, as RADOME's terminal uses.
-CELL_RATIO = 1.25 / 0.6
-# RADOME's terminals say who they are (RADOME=1) and their cell shape: there the splash shows
-# the logo as an image without being asked (`rad splash` in a RADOME terminal).
-IN_RADOME = os.environ.get("RADOME") == "1"
-try:
-    CELL_RATIO = float(os.environ.get("RADOME_CELL_RATIO") or CELL_RATIO)
-except ValueError:
-    pass
-
-
-def load_logo():
-    """RGB bytes of the logo on the splash paper."""
-    data = LOGO.read_bytes()
-    assert data[:4] == b"RDL2", "radome_logo.bin: bad header"
-    w, h = struct.unpack(">HH", data[4:8])
-    return w, h, zlib.decompress(data[8:])
-
-
-LOGO_W, LOGO_H, LOGO_PX = load_logo()
-
-# --------------------------------------------------------------------------- palette
-INK_RGB, PAPER_RGB = (27, 27, 24), (244, 239, 227)
-INK, GRAPHITE, ASH, PAPER = 0.0, 0.42, 0.72, 1.0
-
-
-def rgb(t):
-    """A tone (0 ink .. 1 paper) or an RGB colour of the logo, as RGB."""
-    if isinstance(t, tuple):
-        return t
-    t = 0.0 if t < 0 else 1.0 if t > 1 else t
-    return tuple(int(i + (p - i) * t) for i, p in zip(INK_RGB, PAPER_RGB))
-
-
-def inv(t):
-    """Inverted, as an e-ink band before it settles."""
-    return tuple(255 - c for c in t) if isinstance(t, tuple) else 1 - t
-
-
-CHECKS = [("COMMS", "OK"), ("AGENT MESH", "OK"), ("MEMORY", "OK"), ("KIT", "OK")]
+PAPER = (244, 239, 227)
+INK = (27, 27, 24)
+GRAPHITE = (118, 116, 109)
+GLOW = (255, 252, 240)               # the light of the glow, a little warmer than white
 MOTTO = "COMMAND THE SWARM"
-RAMP = " .:-=+*#%@"[::-1]          # dark -> light
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
-BRAILLE_BITS = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]]
+CHECKS = ["COMMS", "AGENT MESH", "MEMORY", "KIT"]
+
+# Height / width of the terminal's cells: radomed passes the one RADOME's window measured;
+# else IBM Plex Mono (0.6 em wide) with line height 1.25, as RADOME's terminal uses.
+try:
+    CELL_RATIO = float(os.environ.get("RADOME_CELL_RATIO") or 1.25 / 0.6)
+except ValueError:
+    CELL_RATIO = 1.25 / 0.6
+
+# Glow: intensity over time (seconds) and its shape around the eye (source pixels).
+PULSES = [(0.0, 0.9, 1.0), (0.9, 1.7, 0.55)]   # (start, end, peak)
+CORE, HALO = 15.0, 42.0                        # gaussian radii: bright core, soft halo
+REACH = 64                                     # pixels around the eye the tile covers
+FPS = 15
 
 
-# --------------------------------------------------------------------------- raster
-class Raster:
-    """The logo resampled to pw x ph square pixels, centred: RGB colours and grey tones
-    (0 ink .. 1 paper)."""
-
-    def __init__(self, pw, ph, pa=1.0):
-        """pa: height / width of an output pixel on screen (a half block is cell_ratio / 2)."""
-        self.pw, self.ph = pw, ph
-        sw, sh, src = LOGO_W, LOGO_H, LOGO_PX
-        k = max(sw / pw, sh / (ph * pa))               # source pixels per output pixel (wide)
-        ky = k * pa                                    # ... and tall
-        ox, oy = (pw * k - sw) / 2, (ph * ky - sh) / 2
-        chans = [array("f", [p]) * (pw * ph) for p in PAPER_RGB]
-        for y in range(ph):
-            fy0, fy1 = y * ky - oy, (y + 1) * ky - oy
-            y0, y1 = max(0, int(fy0)), min(sh, max(int(fy0) + 1, int(fy1 + 0.999)))
-            if y1 <= y0:
-                continue
-            for x in range(pw):
-                fx0, fx1 = x * k - ox, (x + 1) * k - ox
-                x0, x1 = max(0, int(fx0)), min(sw, max(int(fx0) + 1, int(fx1 + 0.999)))
-                if x1 <= x0:
-                    continue
-                n = (y1 - y0) * (x1 - x0)
-                for c in range(3):
-                    acc = 0
-                    for yy in range(y0, y1):
-                        b = (yy * sw) * 3 + c
-                        acc += sum(src[b + x0 * 3:b + x1 * 3:3])
-                    chans[c][y * pw + x] = acc / n
-        # unsharp mask: keeps outlines and feather strokes crisp once averaged into pixels
-        self.chans = []
-        for px in chans:
-            sharp = array("f", px)
-            for y in range(ph):
-                for x in range(pw):
-                    acc, n = 0.0, 0
-                    for yy in (y - 1, y, y + 1):
-                        if 0 <= yy < ph:
-                            for xx in (x - 1, x, x + 1):
-                                if 0 <= xx < pw:
-                                    acc += px[yy * pw + xx]
-                                    n += 1
-                    v = px[y * pw + x]
-                    v += 0.5 * (v - acc / n)
-                    sharp[y * pw + x] = 0.0 if v < 0 else 255.0 if v > 255 else v
-            self.chans.append(sharp)
-
-    def color(self, x, y):
-        i = y * self.pw + x
-        return tuple(int(c[i]) for c in self.chans)
-
-    def at(self, x, y):
-        """Grey tone, 0 ink .. 1 paper."""
-        r, g, b = self.color(x, y)
-        lum = (r * 299 + g * 587 + b * 114) / 1000
-        v = (lum - 30) / (236 - 30)
-        return 0.0 if v < 0 else 1.0 if v > 1 else v
+def sgr(fg=INK, bg=PAPER, bold=False):
+    return f"\x1b[{'1' if bold else '22'};38;2;{fg[0]};{fg[1]};{fg[2]};48;2;{bg[0]};{bg[1]};{bg[2]}m"
 
 
-class Insignia:
-    """The raster turned into terminal cells: (char, fg_tone, bg_tone)."""
+def png(w, h, rgb):
+    """RGB bytes as a PNG (no filter: the tiles are small)."""
+    rows = b"".join(b"\x00" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
 
-    def __init__(self, cols, rows, mode, cell_ratio=2.0):
-        self.cols, self.rows, self.mode = cols, rows, mode
-        if mode == "half":
-            r = Raster(cols, rows * 2, cell_ratio / 2)
-            self.cells = [[("▀", r.color(c, 2 * y), r.color(c, 2 * y + 1)) for c in range(cols)] for y in range(rows)]
-        elif mode == "braille":
-            r = Raster(cols * 2, rows * 4, cell_ratio / 2)
-            self.cells = []
-            for y in range(rows):
-                line = []
-                for c in range(cols):
-                    bits = 0
-                    for dy in range(4):
-                        for dx in range(2):
-                            v = r.at(2 * c + dx, 4 * y + dy)
-                            if v < (BAYER[(4 * y + dy) % 4][(2 * c + dx) % 4] + 0.5) / 16:
-                                bits |= BRAILLE_BITS[dy][dx]
-                    line.append((chr(0x2800 + bits) if bits else " ", INK, PAPER))
-                self.cells.append(line)
-        else:                                           # ascii ramp
-            r = Raster(cols, rows, cell_ratio)
-            self.cells = [[(RAMP[min(9, int(r.at(c, y) * 10))], INK, PAPER) for c in range(cols)] for y in range(rows)]
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
+def image(data, cols, rows):
+    """OSC 1337: the image stretched to exactly cols x rows cells, at the cursor."""
+    return (f"\x1b]1337;File=inline=1;size={len(data)};width={cols};height={rows};preserveAspectRatio=0:"
+            + base64.b64encode(data).decode("ascii") + "\x07")
 
-# --------------------------------------------------------------------------- scene
-class Panel:
-    """Composes the e-ink screen: header, insignia, motto, checks, footer."""
 
-    def __init__(self, cols, rows, color=True, mode="half", image=False, cell_ratio=CELL_RATIO):
+def intensity(t):
+    for start, end, peak in PULSES:
+        if start <= t < end:
+            return peak * math.sin(math.pi * (t - start) / (end - start)) ** 2
+    return 0.0
+
+
+class Layout:
+    """Where everything goes: the logo as large as fits, the motto and checks below it."""
+
+    def __init__(self, cols, rows, ratio, iw, ih):
         self.cols, self.rows = cols, rows
-        self.image, self.cell_ratio = image, cell_ratio
-        self.color, self.mode = color, mode
-        self.ascii = mode == "ascii"
-        avail_r = rows - 8                         # header(2) + gap + motto + checks + gap + footer(2)
-        aspect = LOGO_W / LOGO_H
-        er = avail_r
-        ec = int(er * cell_ratio * aspect + 0.5)   # a cell is ~2x as tall as wide
-        if ec > cols - 4:
-            ec = cols - 4
-            er = int(ec / (cell_ratio * aspect) + 0.5)
-        self.ins = Insignia(ec, er, mode, cell_ratio)
-        self.ec, self.er = ec, er
-        self.ex = (cols - ec) // 2
-        self.ey = 2 + max(0, (avail_r - er) // 2)
-        self.motto_r = self.ey + er + 1
-        self.check_r = self.motto_r + 1
-        now = datetime.now(timezone.utc)
-        self.dtg = f"{now:%d%H%M}Z {now:%b}".upper() + f" {now:%y}"
-
-    def blank(self, tone=PAPER):
-        return [[(" ", INK, tone, False) for _ in range(self.cols)] for _ in range(self.rows)]
-
-    def put(self, buf, r, c, text, fg=INK, bg=PAPER, bold=False, inv=False):
-        if not 0 <= r < self.rows:
-            return
-        if inv:
-            fg, bg = 1 - fg, 1 - bg
-        for i, ch in enumerate(text):
-            if 0 <= c + i < self.cols:
-                buf[r][c + i] = (ch, fg, bg, bold)
-
-    def header(self, buf, inv=False):
-        label = " RADOME C2 "
-        self.put(buf, 0, 1, label, PAPER, INK, True, inv)
-        cls = "UNCLASSIFIED // FOR DEVELOPMENT USE"
-        if len(label) + len(cls) + len(self.dtg) + 8 <= self.cols:
-            self.put(buf, 0, (self.cols - len(cls)) // 2, cls, GRAPHITE, PAPER, False, inv)
-        self.put(buf, 0, self.cols - len(self.dtg) - 2, self.dtg, INK, PAPER, False, inv)
-        rule = "-" if self.ascii else "─"
-        self.put(buf, 1, 1, rule * (self.cols - 2), ASH, PAPER, False, inv)
-        self.put(buf, self.rows - 2, 1, rule * (self.cols - 2), ASH, PAPER, False, inv)
-        left = "RAD 0.1"
-        right = "ANY KEY TO CONTINUE"
-        self.put(buf, self.rows - 1, 2, left, GRAPHITE, PAPER, False, inv)
-        self.put(buf, self.rows - 1, self.cols - len(right) - 2, right, GRAPHITE, PAPER, False, inv)
-
-    def insignia(self, buf, upto_row=None, inv_rows=()):
-        ins = self.ins
-        last = ins.rows if upto_row is None else min(upto_row, ins.rows)
-        for r in range(last):
-            inv = r in inv_rows
-            row = buf[self.ey + r]
-            for c, (ch, fg, bg) in enumerate(ins.cells[r]):
-                if inv:
-                    fg, bg = globals()["inv"](fg), globals()["inv"](bg)
-                row[self.ex + c] = (ch, fg, bg, False)
-
-    def motto(self, buf, inv=False):
-        text = " ".join(MOTTO)
-        if len(text) > self.cols - 4:
-            text = MOTTO
-        self.put(buf, self.motto_r, (self.cols - len(text)) // 2, text, GRAPHITE, PAPER, False, inv)
-
-    def checks(self, buf, n, inv_last=False):
-        mark = "#" if self.ascii else "■"
-        items = [f"{name} {mark} {st}" for name, st in CHECKS]
-        sep = "   "
-        line = sep.join(items)
-        if len(line) > self.cols - 4:
-            items = [f"{name.split()[0]} {st}" for name, st in CHECKS]
-            line = sep.join(items)
-        c = (self.cols - len(line)) // 2
-        for i, it in enumerate(items[:n]):
-            self.put(buf, self.check_r, c, it, INK, PAPER, False, inv_last and i == n - 1)
-            c += len(it) + len(sep)
-
-    def frame(self, t):
-        """Screen buffer at time t (seconds). Returns (buf, done)."""
-        flashes = [(0.00, INK), (0.12, PAPER), (0.22, INK), (0.32, PAPER)]
-        if t < 0.42:
-            tone = PAPER
-            for t0, tn in flashes:
-                if t >= t0:
-                    tone = tn
-            return self.blank(tone), False
-
-        buf = self.blank()
-        self.header(buf, inv=t < 0.50)
-        t_ins = t - 0.55
-        band, step, hold = 2, 0.04, 0.07
-        if t_ins >= 0:
-            n_bands = (self.er + band - 1) // band
-            drawn = min(n_bands, int(t_ins / step) + 1)
-            inv_rows = set()
-            for b in range(drawn):
-                if t_ins - b * step < hold:
-                    inv_rows.update(range(b * band, b * band + band))
-            self.insignia(buf, drawn * band, inv_rows)
-            t_after = t_ins - n_bands * step - 0.15
-            if t_after >= 0:
-                self.motto(buf, inv=t_after < 0.08)
-                t_chk = t_after - 0.3
-                if t_chk >= 0:
-                    n = min(len(CHECKS), int(t_chk / 0.18) + 1)
-                    self.checks(buf, n, inv_last=t_chk - (n - 1) * 0.18 < 0.07)
-                    t_end = t_chk - len(CHECKS) * 0.18 - 0.25
-                    if 0 <= t_end < 0.08:
-                        return [[(ch, inv(fg), inv(bg), b) for ch, fg, bg, b in row] for row in buf], False
-                    if t_end >= 0.08:
-                        return buf, True
-        return buf, False
-
-    def final(self):
-        buf = self.blank()
-        self.header(buf)
-        self.insignia(buf)
-        self.motto(buf)
-        self.checks(buf, len(CHECKS))
-        return buf
-
-    def emit(self, buf):
-        out = []
-        for row in buf:
-            parts, cur = [], None
-            for ch, fg, bg, bold in row:
-                if self.color:
-                    key = (fg if isinstance(fg, tuple) else round(fg, 2), bg if isinstance(bg, tuple) else round(bg, 2), bold)
-                    if key != cur:
-                        f, b = rgb(fg), rgb(bg)
-                        parts.append(f"\x1b[{'1' if bold else '22'};38;2;{f[0]};{f[1]};{f[2]};48;2;{b[0]};{b[1]};{b[2]}m")
-                        cur = key
-                else:                              # terminal colours; dark background = reverse video
-                    key = (bg < 0.5, bold)
-                    if key != cur:
-                        parts.append(f"\x1b[0{';7' if key[0] else ''}{';1' if bold else ''}m")
-                        cur = key
-                parts.append(ch)
-            out.append("".join(parts))
-        return "\x1b[0m\n".join(out) + "\x1b[0m"
-
-    def inline_image(self, out):
-        """The logo itself over the insignia's cells (OSC 1337); the cursor ends on the last row.
-
-        On Windows the frame goes through ConPTY, which repaints changed cells at its own pace
-        but passes the image straight through: each step waits for the previous one to be on
-        screen, or the image lands elsewhere or is painted over.
-        """
-        if not self.image or not LOGO_IMG.exists():
-            return
-        data = LOGO_IMG.read_bytes()
-        # The image's box in cells, centred in the insignia's: as wide as the logo's aspect
-        # allows with RADOME's terminal cells (self.cell_ratio tall per wide).
-        iw, ih = struct.unpack(">II", data[16:24])          # PNG IHDR
         aspect = iw / ih
-        w = min(self.ec, round(self.er * self.cell_ratio * aspect))
-        h = min(self.er, round(w / (self.cell_ratio * aspect)))
-        row, col = self.ey + (self.er - h) // 2, self.ex + (self.ec - w) // 2
-        # Paper where the half blocks were, so nothing shows around the image.
-        blank = "\x1b[0;48;2;{};{};{}m".format(*PAPER_RGB) + " " * self.ec + "\x1b[0m"
-        out.write("".join(f"\x1b[{self.ey + 1 + r};{self.ex + 1}H{blank}" for r in range(self.er)))
-        out.flush()
-        time.sleep(0.12)
-        # ConPTY only sends a cursor move when the cursor is visible.
-        out.write(f"\x1b[{row + 1};{col + 1}H\x1b[?25h")
-        out.flush()
-        time.sleep(0.08)
-        out.write(
-            f"\x1b]1337;File=inline=1;size={len(data)};width={w};height={h};preserveAspectRatio=1:"
-            + base64.b64encode(data).decode("ascii")
-            + "\x07"
-        )
-        out.flush()
-        time.sleep(0.08)
-        out.write(f"\x1b[?25l\x1b[{self.rows};1H")
-        out.flush()
+        h = max(4, rows - 6)                               # 1 margin, logo, gap, motto, checks, margin
+        w = round(h * ratio * aspect)
+        if w > cols - 4:
+            w = cols - 4
+            h = max(4, round(w / (ratio * aspect)))
+        self.w, self.h = w, h
+        self.top = max(0, (rows - (h + 3)) // 2)
+        self.left = (cols - w) // 2
+        self.motto_r, self.checks_r = self.top + h + 1, self.top + h + 2
+        self.sx, self.sy = iw / w, ih / h                  # source pixels per cell
 
 
-# --------------------------------------------------------------------------- terminal
-class Terminal:
+class Eye:
+    """The tile of cells around the eye, redrawn with the glow."""
+
+    def __init__(self, lay):
+        data = EYE.read_bytes()
+        assert data[:4] == b"RDE1", "radome_eye.bin: bad header"
+        x0, y0, rw, rh, ex, ey = struct.unpack(">6H", data[4:16])
+        region = zlib.decompress(data[16:])
+        c0, c1 = math.floor((ex - REACH) / lay.sx), math.ceil((ex + REACH) / lay.sx)
+        r0, r1 = math.floor((ey - REACH) / lay.sy), math.ceil((ey + REACH) / lay.sy)
+        py0, py1 = round(r0 * lay.sy), round(r1 * lay.sy)
+
+        def light(c):
+            """How light the tile's last pixel column would be with its right edge at cell c."""
+            x = round(c * lay.sx) - 1
+            if not (x0 <= x < x0 + rw and y0 <= py0 and py1 <= y0 + rh):
+                return -1
+            return sum(sum(region[((y - y0) * rw + x - x0) * 3:((y - y0) * rw + x - x0) * 3 + 3]) for y in range(py0, py1))
+
+        # A cell is not a whole number of pixels: the tile's right edge blends with the paper
+        # behind it. Put that edge on the lightest column within reach, where it cannot show.
+        c1 = max(range(c1, c1 + 6), key=light)
+        px0, px1 = round(c0 * lay.sx), round(c1 * lay.sx)
+        self.ok = x0 <= px0 and px1 <= x0 + rw and y0 <= py0 and py1 <= y0 + rh
+        if not self.ok:                                    # a tiny terminal: no glow
+            return
+        self.col, self.row = lay.left + c0, lay.top + r0   # 0-based cells
+        self.cols, self.rows = c1 - c0, r1 - r0
+        self.w, self.h = px1 - px0, py1 - py0
+        self.base = bytearray(self.w * self.h * 3)
+        self.mask = [0.0] * (self.w * self.h)
+        for y in range(self.h):
+            s = ((py0 + y - y0) * rw + px0 - x0) * 3
+            self.base[y * self.w * 3:(y + 1) * self.w * 3] = region[s:s + self.w * 3]
+            for x in range(self.w):
+                d2 = (px0 + x - ex) ** 2 + (py0 + y - ey) ** 2
+                self.mask[y * self.w + x] = 0.9 * math.exp(-d2 / CORE ** 2) + 0.35 * math.exp(-d2 / HALO ** 2)
+
+    def frame(self, a):
+        if a <= 0.004:
+            return png(self.w, self.h, bytes(self.base))
+        out = bytearray(self.base)
+        for i, m in enumerate(self.mask):
+            k = a * m
+            if k > 0.004:
+                for c in range(3):
+                    v = out[i * 3 + c]
+                    out[i * 3 + c] = min(255, int(v + (GLOW[c] - v) * min(1.0, k)))
+        return png(self.w, self.h, bytes(out))
+
+
+class Keys:
+    """Any key ends the animation (Windows console or a POSIX tty)."""
+
     def __init__(self):
         self.win = os.name == "nt"
-        self._old = None
 
-    def __enter__(self):
-        if self.win:
-            try:
-                import ctypes
-                k32 = ctypes.windll.kernel32
-                h = k32.GetStdHandle(-11)
-                mode = ctypes.c_uint32()
-                if k32.GetConsoleMode(h, ctypes.byref(mode)):
-                    k32.SetConsoleMode(h, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-            except Exception:
-                pass
-        elif sys.stdin.isatty():
-            try:
-                import termios
-                import tty
-                self._old = termios.tcgetattr(sys.stdin.fileno())
-                tty.setcbreak(sys.stdin.fileno())
-            except Exception:
-                self._old = None
-        sys.stdout.write("\x1b[?25l\x1b[2J\x1b[H")
-        sys.stdout.flush()
-        return self
-
-    def key_pressed(self):
+    def pressed(self):
         try:
             if self.win:
                 import msvcrt
-                if msvcrt.kbhit():
-                    while msvcrt.kbhit():
-                        msvcrt.getwch()
-                    return True
-                return False
+                hit = False
+                while msvcrt.kbhit():
+                    msvcrt.getwch()
+                    hit = True
+                return hit
             import select
-            if select.select([sys.stdin], [], [], 0)[0]:
-                os.read(sys.stdin.fileno(), 64)
-                return True
+            return bool(select.select([sys.stdin], [], [], 0)[0]) and bool(os.read(sys.stdin.fileno(), 64))
         except Exception:
-            pass
-        return False
+            return False
 
-    def __exit__(self, *exc):
-        sys.stdout.write("\x1b[0m\x1b[?25h")
-        sys.stdout.flush()
-        if self._old is not None:
-            import termios
-            termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, self._old)
-        return False
+
+def wait(seconds, keys):
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end:
+        if keys.pressed():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def place(out, row, col, seq, park):
+    """Send an image at a cell (0-based) through ConPTY.
+
+    ConPTY repaints text at its own pace but passes images straight through, and only sends
+    a cursor move when the cursor is visible and its position changed: so the cursor stays
+    visible (painted the colour of the paper) and goes back to `park` after each image.
+    """
+    out.write(f"\x1b[{row + 1};{col + 1}H")
+    out.flush()
+    time.sleep(0.025)
+    out.write(seq + f"\x1b[{park[0] + 1};{park[1] + 1}H")
+    out.flush()
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="RADOME e-ink splash")
-    ap.add_argument("--fast", action="store_true", help="play at double speed")
-    ap.add_argument("--static", action="store_true", help="print only the final frame")
-    ap.add_argument("--inline-image", action="store_true", help="show the logo as an image (iTerm2 protocol) at the end")
+    ap = argparse.ArgumentParser(description="RADOME splash")
+    ap.add_argument("--static", action="store_true", help="no glow animation")
     ap.add_argument("--cell-ratio", type=float, default=CELL_RATIO, help="terminal cell height / width")
-    ap.add_argument("--braille", action="store_true", help="2x4 braille dots per cell (finest line work)")
-    ap.add_argument("--no-color", action="store_true", help="use the terminal's own colours (implies braille)")
-    ap.add_argument("--ascii", action="store_true", help="ASCII only")
-    ap.add_argument("--size", help="force COLSxROWS, e.g. 120x40")
     a = ap.parse_args(argv)
-
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
-        a.ascii = True
-    color = not a.no_color and "NO_COLOR" not in os.environ
-    mode = "ascii" if a.ascii else "braille" if (a.braille or not color) else "half"
-    def size():
-        if a.size:
-            return tuple(int(v) for v in a.size.lower().split("x"))
-        ts = shutil.get_terminal_size((100, 32))
-        return min(ts.columns, 240), min(ts.lines - 1, 80)
-
-    def make(cols, rows):
-        return Panel(cols, rows, color=color, mode=mode, image=(a.inline_image or IN_RADOME) and mode == "half", cell_ratio=a.cell_ratio)
-
-    cols, rows = size()
-    if cols < 40 or rows < 18:
-        print("RADOME // COMMAND THE SWARM")
-        return 0
-    panel = make(cols, rows)
-
-    if a.static or not sys.stdout.isatty():
-        sys.stdout.write(panel.emit(panel.final()) + "\n")
+        pass
+    ts = shutil.get_terminal_size((100, 32))
+    cols, rows = min(ts.columns, 400), ts.lines - 1
+    if os.environ.get("RADOME") != "1" or not sys.stdout.isatty() or not LOGO.exists() or cols < 30 or rows < 12:
+        print(f"RADOME // {MOTTO}")
         return 0
 
-    speed = 2.0 if a.fast else 1.0
-    with Terminal() as term:
-        start = time.perf_counter()
-        try:
-            while True:
-                now = time.perf_counter()
-                # The window may still be settling its size: follow it.
-                if size() != (cols, rows) and min(size()) >= 18 and size()[0] >= 40:
-                    cols, rows = size()
-                    panel = make(cols, rows)
-                    sys.stdout.write("[0m[2J")
-                buf, done = panel.frame((now - start) * speed)
-                if done or term.key_pressed():
+    out, keys = sys.stdout, Keys()
+    data = LOGO.read_bytes()
+    lay = Layout(cols, rows, a.cell_ratio, *struct.unpack(">II", data[16:24]))
+    motto = " ".join(MOTTO)
+    checks = "   ".join(f"{c} ■ OK" for c in CHECKS)
+    park = (lay.checks_r, min(cols - 1, (cols + len(checks)) // 2 + 1))
+
+    # Paper, motto and checks; the cursor painted as paper, a thin bar, until the end.
+    out.write("\x1b[?25l" + sgr() + "\x1b[2J\x1b[H")
+    out.write(f"\x1b[{lay.motto_r + 1};{(cols - len(motto)) // 2 + 1}H" + sgr(GRAPHITE) + motto)
+    out.write(f"\x1b[{lay.checks_r + 1};{(cols - len(checks)) // 2 + 1}H" + sgr() + checks + "\x1b[0m")
+    out.write("\x1b]12;#{:02x}{:02x}{:02x}\x07\x1b[6 q\x1b[?25h".format(*PAPER))
+    out.flush()
+    time.sleep(0.12)
+    try:
+        place(out, lay.top, lay.left, image(data, lay.w, lay.h), park)
+        eye = Eye(lay)
+        if eye.ok and not a.static:
+            time.sleep(0.15)
+            start, skipped = time.perf_counter(), False
+            end = PULSES[-1][1]
+            while not skipped:
+                t = time.perf_counter() - start
+                if t >= end:
                     break
-                sys.stdout.write("\x1b[H" + panel.emit(buf))
-                sys.stdout.flush()
-                spare = 1 / 30 - (time.perf_counter() - now)
-                if spare > 0:
-                    time.sleep(spare)
-            hold = time.perf_counter()
-            sys.stdout.write("\x1b[H" + panel.emit(panel.final()))
-            panel.inline_image(sys.stdout)
-            while time.perf_counter() - hold < 1.2 and not term.key_pressed():
-                time.sleep(0.02)
-        except KeyboardInterrupt:
-            pass
-        sys.stdout.write("\n")
+                place(out, eye.row, eye.col, image(eye.frame(intensity(t)), eye.cols, eye.rows), park)
+                skipped = wait(max(0.0, 1 / FPS - (time.perf_counter() - start - t)), keys)
+            place(out, eye.row, eye.col, image(eye.frame(0), eye.cols, eye.rows), park)
+            if not skipped:
+                wait(0.6, keys)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        # The user's cursor back, below everything.
+        out.write(f"\x1b]112\x07\x1b[0 q\x1b[{rows};1H\x1b[0m\n")
+        out.flush()
     return 0
 
 

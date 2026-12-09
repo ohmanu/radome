@@ -451,7 +451,7 @@ function splash(p: Parsed, env: Env): Outcome {
   const script = splashScript(env.env);
   if (!existsSync(script)) return { code: Exit.NotFound, lines: [`no se encuentra el splash en ${script}`] };
   const passthrough = Object.entries(p.flags)
-    .filter(([k]) => ['static', 'fast', 'braille', 'ascii', 'no-color', 'size'].includes(k))
+    .filter(([k]) => k === 'static')
     .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, v]));
   for (const py of ['python', 'py']) {
     const r = spawnSync(py, [script, ...passthrough], { stdio: 'inherit', windowsHide: false });

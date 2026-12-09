@@ -49,8 +49,8 @@ jobs:
           python-version: '3.11'
       - name: Validador de evidencia de referencia
         run: python -m unittest discover -s kit/tests -v
-      - name: Splash (fotograma estático)
-        run: python splash/radome_splash.py --static --no-color --size 80x24
+      - name: Splash
+        run: python -m unittest discover -s splash -v
 
   rust:
     name: desktop (rust)

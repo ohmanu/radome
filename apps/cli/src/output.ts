@@ -67,7 +67,7 @@ DAEMON
   rad daemon [status|start|stop|restart]
 
 OTROS
-  rad splash [--static|--fast|--braille|--ascii|--no-color|--size WxH]
+  rad splash [--static]           el arranque: el águila con el resplandor en el ojo
   rad completion powershell       autocompletado (añádelo a tu $PROFILE)
 
 OPCIONES GLOBALES
