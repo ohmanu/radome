@@ -158,3 +158,41 @@ export function usePref(key: string, initial: boolean): [boolean, (v: boolean) =
     },
   ];
 }
+
+/**
+ * The branch of every session's folder for the rail (RF-M0-01): asked on session and branch
+ * events and every 10 s, since commits and switches happen in the terminals.
+ */
+export function useBranches(client: DaemonClient | undefined, sessions: readonly Session[]) {
+  const [map, setMap] = useState<Record<string, { branch: string; dirty: number }>>({});
+  const key = sessions.map((s) => `${s.id}:${s.cwd}`).join('|');
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const load = () =>
+      void Promise.all(
+        sessions.map((s) =>
+          client
+            .call('git.status', { sessionId: s.id })
+            .then(
+              (r) => [s.id, { branch: r.branch ?? `HEAD ${r.head.slice(0, 7)}`, dirty: r.dirty }] as const,
+            )
+            .catch(() => undefined),
+        ),
+      ).then((list) => {
+        if (live) setMap(Object.fromEntries(list.filter((x) => x !== undefined)));
+      });
+    load();
+    const t = setInterval(load, 10_000);
+    const off = client.on('rad.event', (e) => {
+      if (e.type === 'branch.created' || e.type === 'mr.created' || e.type === 'session.task') load();
+    });
+    return () => {
+      live = false;
+      clearInterval(t);
+      off();
+    };
+    // `key` stands for the sessions and their folders.
+  }, [client, key]);
+  return map;
+}

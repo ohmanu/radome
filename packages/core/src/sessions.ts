@@ -61,6 +61,13 @@ export function applyEvent(state: SessionsState, e: StoredEvent): SessionsState 
     }
     case 'session.focused':
       return sessions.has(e.sessionId) ? { sessions, focused: e.sessionId } : state;
+    case 'session.task': {
+      const s = sessions.get(e.sessionId);
+      if (!s) return state;
+      const { task: _old, ...rest } = s;
+      sessions.set(e.sessionId, { ...rest, ...(e.task ? { task: e.task } : {}), updatedAt: e.ts });
+      return { sessions, focused: state.focused };
+    }
     default:
       return state;
   }

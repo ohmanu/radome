@@ -3,6 +3,7 @@ export * from './commands.ts';
 export * from './common.ts';
 export * from './evidence.ts';
 export * from './events.ts';
+export * from './git.ts';
 export * from './kit.ts';
 export * from './memory.ts';
 export * from './rpc.ts';

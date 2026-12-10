@@ -1,0 +1,252 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Daemon, SqliteEventStore } from '@radome/daemon';
+import { realExec, type Exec } from '@radome/git';
+import { FakeEngine } from '@radome/providers';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parseArgs } from './args.ts';
+import { RpcCallError, type RadClient } from './client.ts';
+import { run, type Env } from './commands.ts';
+
+const dirs: string[] = [];
+const daemons: Daemon[] = [];
+afterEach(() => {
+  for (const d of daemons.splice(0)) d.memory.close();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const tmp = () => {
+  const d = mkdtempSync(join(tmpdir(), 'radome-cw-'));
+  dirs.push(d);
+  return d;
+};
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+/** In-process daemon behind a RadClient that also delivers `rad.event`. */
+function client(daemon: Daemon): RadClient {
+  const handlers = new Set<(e: unknown) => void>();
+  const pending = new Map<
+    number,
+    (m: { result?: unknown; error?: { code: number; message: string } }) => void
+  >();
+  const h = daemon.connect({
+    send: (t) => {
+      const m = JSON.parse(t);
+      if (m.method === 'rad.event') for (const f of handlers) f(m.params);
+      else if (m.id !== undefined) pending.get(m.id)?.(m);
+    },
+    close: () => {},
+  });
+  let id = 0;
+  const raw = (method: string, params?: unknown) =>
+    new Promise<unknown>((resolve, reject) => {
+      const n = ++id;
+      pending.set(n, (m) => (m.error ? reject(new RpcCallError(m.error)) : resolve(m.result)));
+      void h.onMessage(
+        JSON.stringify({ jsonrpc: '2.0', id: n, method, ...(params === undefined ? {} : { params }) }),
+      );
+    });
+  const hello = raw('daemon.hello', { token: 't', client: 'test' });
+  return {
+    call: async (m: string, p?: unknown) => (await hello, raw(m, p)),
+    on: (_n: string, f: (e: unknown) => void) => (handlers.add(f), () => handlers.delete(f)),
+    close: () => h.onClose(),
+  } as unknown as RadClient;
+}
+
+const issue = {
+  number: 12,
+  title: 'Login',
+  body: 'b',
+  labels: [],
+  assignees: [],
+  state: 'OPEN',
+  url: 'https://github.com/o/r/issues/12',
+};
+
+function gh() {
+  const prs: Record<string, unknown>[] = [];
+  const ok = (v: unknown) => ({ code: 0, stdout: JSON.stringify(v), stderr: '' });
+  const exec: Exec = async (cmd, args, o) => {
+    if (cmd !== 'gh') return realExec(cmd, args, o);
+    const [a, b, c] = args;
+    if (a === 'issue' && b === 'list') return ok([issue]);
+    if (a === 'issue' && b === 'view')
+      return c === '12' ? ok(issue) : { code: 1, stdout: '', stderr: 'not found' };
+    if (a === 'pr' && b === 'list') return ok(prs);
+    if (a === 'pr' && b === 'view') return ok(prs[0]);
+    if (a === 'pr' && b === 'comment')
+      return { code: 0, stdout: 'https://github.com/o/r/pull/1#c\n', stderr: '' };
+    if (a === 'pr' && b === 'create') {
+      const head = args[args.indexOf('--head') + 1];
+      prs.push({
+        number: 1,
+        title: args[args.indexOf('--title') + 1],
+        url: 'https://github.com/o/r/pull/1',
+        state: 'OPEN',
+        isDraft: args.includes('--draft'),
+        headRefName: head,
+        baseRefName: 'main',
+        headRefOid: git(o.cwd, 'rev-parse', `refs/remotes/origin/${head}`),
+        reviewDecision: '',
+        mergeable: 'MERGEABLE',
+        statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      });
+      return { code: 0, stdout: 'https://github.com/o/r/pull/1\n', stderr: '' };
+    }
+    return { code: 1, stdout: '', stderr: 'unexpected' };
+  };
+  return { exec, prs };
+}
+
+async function setup() {
+  const home = tmp();
+  const fake = new FakeEngine();
+  const forge = gh();
+  const daemon = new Daemon({
+    token: 't',
+    version: '1',
+    home,
+    store: new SqliteEventStore(':memory:'),
+    ptyFactory: () => undefined as never,
+    shell: () => ({ shell: 'x', args: [] }),
+    cwd: () => home,
+    launcher: fake.launcher,
+    engines: async () => [
+      {
+        id: 'claude',
+        label: 'Claude Code',
+        installed: true,
+        path: 'C:/bin/claude.exe',
+        auth: 'ok',
+        login: [],
+        install: '',
+      },
+    ],
+    memory: { embedder: null, watch: false, git: () => undefined },
+    work: { exec: forge.exec },
+  });
+  daemons.push(daemon);
+  const dir = tmp();
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.email', 'r@x');
+  git(dir, 'config', 'user.name', 'R');
+  mkdirSync(join(dir, 'src'));
+  writeFileSync(join(dir, 'src', 'a.ts'), 'a\n');
+  writeFileSync(join(dir, 'package.json'), '{}');
+  const c = client(daemon);
+  await c.call('project.init', { dir, stack: ['node-ts'] });
+  await c.call('project.configSet', { dir, key: 'git', value: '{provider: github}' });
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'inicio');
+  const origin = tmp();
+  git(origin, 'init', '-q', '--bare', '-b', 'main');
+  git(dir, 'remote', 'add', 'origin', origin);
+  git(dir, 'push', '-q', '-u', 'origin', 'main');
+  const written: string[] = [];
+  const answers: string[] = [];
+  const asked: string[] = [];
+  const base: Env = {
+    cwd: dir,
+    env: {},
+    style: { color: false },
+    connect: async () => client(daemon),
+    write: (l) => written.push(l),
+    onInterrupt: () => () => {},
+    ask: async (q) => (asked.push(q), answers.shift()),
+  };
+  const rad = (over: Partial<Env>, ...argv: string[]) => run(parseArgs(argv), { ...base, ...over });
+  return { dir, daemon, fake, forge, rad, written, answers, asked };
+}
+
+describe('rad task, branch, analyze and mr', () => {
+  it('walks a task to a validated MR from the terminal', { timeout: 60_000 }, async () => {
+    const { dir, rad, fake, forge, written, answers, asked } = await setup();
+
+    expect(
+      (await rad({}, 'task', 'new', 'Ordenar', '--type', 'refactor', '--label', 'ui')).lines[0],
+    ).toContain('tarea L1 · Ordenar');
+    const list = await rad({}, 'task');
+    expect(list.lines[0]).toMatch(/^ID\s+TIPO\s+TÍTULO/);
+    expect(list.lines.join('\n')).toMatch(/L1\s+refactor\s+Ordenar\s+ui/);
+    expect(list.lines.join('\n')).toMatch(/#12\s+feat\s+Login/);
+    await expect(rad({}, 'task', '--state', 'nope')).rejects.toThrow('--state');
+    await expect(rad({}, 'task', 'new', 'x', '--type', 'magia')).rejects.toThrow('--type');
+
+    // Pick by number from the list, in a RADOME session.
+    const s = await rad({}, 'session', 'new', 'trabajo');
+    const sid = (s.data as { id: string }).id;
+    answers.push('2');
+    const pick = await rad({ env: { RADOME_SESSION: sid } }, 'task', 'pick');
+    expect(asked[0]).toContain('Número');
+    expect(pick.lines[0]).toContain('#12 · Login');
+    expect((await rad({ env: { RADOME_SESSION: sid } }, 'status')).lines.join('\n')).toMatch(
+      /TAREA\s+#12 · Login/,
+    );
+
+    const br = await rad({}, 'branch', 'new', '12');
+    expect(br.lines[0]).toContain('rama feat/12-login desde main');
+    const wt = (br.data as { worktree: string }).worktree;
+    expect((await rad({ cwd: wt }, 'task', 'show', '12')).lines.join('\n')).toContain(
+      'rama     feat/12-login',
+    );
+    expect((await rad({}, 'branch')).lines.join('\n')).toMatch(/feat\/12-login\s+sin subir/);
+
+    // Analysis in the background.
+    const an = await rad({ cwd: wt }, 'analyze', '12', '--detach');
+    expect(an.lines[0]).toContain('analyst-1 trabajando');
+    fake.last.play({ kind: 'done' });
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'b\n');
+    git(wt, 'commit', '-q', '-am', 'feat: login');
+    expect((await rad({}, 'branch', 'graph')).lines.join('\n')).toContain('feat: login');
+
+    // MR: answering no publishes nothing; JSON without --yes asks for approval; --yes opens it.
+    answers.push('n');
+    expect((await rad({ cwd: wt }, 'mr', 'create')).lines).toEqual(['No se ha publicado nada.']);
+    expect(written.join('\n')).toContain('Se abrirá la MR en borrador «feat: Login (#12)»');
+    expect(forge.prs).toHaveLength(0);
+    expect((await rad({ cwd: wt, json: true }, 'mr', 'create')).code).toBe(7);
+    const mr = await rad({ cwd: wt }, 'mr', 'create', '--yes');
+    expect(mr.lines[0]).toContain('MR 1 · feat: Login (#12)');
+    expect((await rad({ cwd: wt }, 'mr', 'create')).lines[0]).toContain('ya hay una MR abierta');
+    expect((await rad({ cwd: wt }, 'mr')).lines.join('\n')).toContain('CI ci ■');
+
+    const v = await rad({ cwd: wt }, 'mr', 'validate');
+    expect(v.code).toBe(3);
+    expect(v.lines.join('\n')).toMatch(/evidence\s+BLOCKED/);
+    expect(v.lines.at(-1)).toContain('siguiente: evidence');
+
+    // Review, followed live, then published with --yes.
+    const runs = fake.runs.length;
+    const p = rad({ cwd: wt }, 'mr', 'review', '--publish', '--yes');
+    while (fake.runs.length === runs) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 50));
+    fake.last.play({ kind: 'text', text: '- [MENOR] x\nVEREDICTO: APTO' }, { kind: 'done' });
+    const rv = await p;
+    expect(rv.code).toBe(0);
+    expect(rv.lines.at(-1)).toContain('publicada · https://github.com/o/r/pull/1#c');
+    expect(written.join('\n')).toContain('VEREDICTO: APTO');
+    void dir;
+  });
+
+  it('explains usage mistakes', async () => {
+    const { rad } = await setup();
+    for (const argv of [
+      ['task', 'show'],
+      ['task', 'new'],
+      ['branch', 'new'],
+      ['analyze'],
+      ['mr', 'status', 'abc'],
+      ['task', '--source', 'x'],
+      ['analyze', '1', '--engine', 'x'],
+    ])
+      await expect(rad({}, ...argv)).rejects.toThrow();
+    await expect(rad({ ask: async () => undefined }, 'task', 'pick')).rejects.toThrow(
+      'sin terminal interactiva',
+    );
+    expect((await rad({}, 'mr', 'status')).lines[0]).toContain('No hay MR para main');
+  });
+});

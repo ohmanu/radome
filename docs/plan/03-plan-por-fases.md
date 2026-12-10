@@ -131,7 +131,7 @@ gantt
 | Splash | Hecho. La primera terminal de la ventana ejecuta `splash/radome_splash.py` antes del prompt; si no hay Python, o la shell ya estaba en marcha, sale la versión estática. `ui.splash: false` lo desactiva |
 | Paleta | Hecho. `Ctrl+K` con acciones, sesiones, vistas y los comandos `rad` (los escribe en la terminal). Atajos `Ctrl+1…9`, `Alt+1…9`, `Ctrl+Shift+N/T/W`. Avisos de agente bloqueado, a la espera, fallido o terminado, con marca en el rail y notificación del sistema opcional (plugin de Tauri). Los atajos aún no son configurables |
 | `rad open` | Hecho. `rad open agents`, `rad open` (terminal nueva) y `rad open <app> [args]` (la app en una pestaña nueva). Sin ventana de RADOME abierta, la app se ejecuta en la terminal actual |
-| Pendiente | La rama git en el rail (F5, con `packages/git`); vistas desacoplables y paneles divididos (RF-M0-09, opcional); ver las notificaciones con el nombre de RADOME, con la app instalada (F9, instaladores) |
+| Pendiente | ~~La rama git en el rail~~ (hecho en F5); vistas desacoplables y paneles divididos (RF-M0-09, opcional); ver las notificaciones con el nombre de RADOME, con la app instalada (F9, instaladores) |
 
 ## F4 · Memoria compartida (3 sem, en paralelo con F3)
 
@@ -169,6 +169,17 @@ gantt
 | MR | `rad mr create` con plantilla y evidencia; `rad mr validate` paso a paso (workflow `mr-validate`); `rad mr review`. |
 
 **Criterio de salida**: de issue a MR en borrador en el propio repo de RADOME sin salir de la aplicación.
+
+**Estado (2026-12-10)**: **construida; falta el recorrido sobre el repo real.** El flujo completo (issue → rama con worktree y sesión → análisis → MR en borrador → revisión → validación lista para fusionar) pasa en los tests del daemon y de la CLI con git real, un `origin` local y `gh` simulado. Las vistas TAREAS, GIT y MR se probaron en la vista web contra el repo de RADOME: grafo en carriles con los merges reales, rama en el rail y la negativa a abrir una MR desde `main`. Para cerrar el criterio falta publicar una MR en borrador de verdad en GitHub, que requiere la confirmación de la persona. `pnpm check` pasa con 248 tests; `core` tiene un 99,6 % de cobertura de líneas y `git` un 97 %. Decisión en [ADR-0007](../adr/0007-forjas-gh-glab-worktrees.md).
+
+| Entregable | Estado |
+|---|---|
+| `packages/git` | Hecho. `GitRepo` (estado por porcelain v2, ramas con ahead/behind y remota borrada, worktrees, log topológico, `merge-tree` para conflictos, diff y push) y adaptadores `gh`/`glab` normalizados a `Task`, `MergeRequest` y `CheckRun`. Tareas locales en `.radome/tasks/L<n>/task.md`. `glab` solo se ha probado con respuestas grabadas |
+| Vista Git | Hecho. Grafo en canvas por carriles (`layoutGraph` en `core`), ramas con ahead/behind y su MR, worktrees, remotas opcionales. La rama y la tarea de cada sesión se ven en el rail. `rad branch graph` dibuja el mismo grafo en texto |
+| Selector de tareas | Hecho. Vista TAREAS con filtros (búsqueda, etiqueta, hito, persona, estado, origen) y `rad task list|show|new|pick`; `pick` sin argumento pregunta en la terminal. La tarea de la sesión sale en `rad status` |
+| Rama y análisis | Hecho. `rad branch new` (rama `tipo/<id>-<slug>`, worktree en `.radome/worktrees/`, sesión) y `rad analyze` (Analyst con escritura; `--architect` lo encadena). Los artefactos se registran al terminar |
+| MR | Hecho. `rad mr create` con plantilla, tarea enlazada y evidencia; vista previa y publicación solo con confirmación (`--yes`, el botón o la respuesta). `rad mr validate` emite un `gate.result` por paso; `rad mr review` lanza un revisor de solo lectura y deja `review.md` atado al commit; `--publish` lo comenta en la MR. Código de salida 7: necesita tu aprobación |
+| Pendiente | El recorrido real issue → MR en borrador en GitHub (criterio de salida); fallback de motor (RF-M2-07) con el orquestador de F6 |
 
 ## F6 · Orquestación completa (3 sem)
 

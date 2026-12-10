@@ -5,7 +5,7 @@ import { z } from 'zod';
  * modules. They belong to the session in the daemon, so they survive restarts and
  * `rad open` can add one from any terminal.
  */
-export const ViewKind = z.enum(['terminal', 'agents', 'git', 'mr', 'docs', 'memory', 'config']);
+export const ViewKind = z.enum(['terminal', 'agents', 'tasks', 'git', 'mr', 'docs', 'memory', 'config']);
 export type ViewKind = z.infer<typeof ViewKind>;
 
 export interface ViewSpec {
@@ -28,8 +28,15 @@ export const VIEW_CATALOG: Record<ViewKind, ViewSpec> = {
     single: true,
     summary: 'Agentes de la sesión con su contexto',
   },
-  git: { title: 'GIT', phase: 'F5', ready: false, single: true, summary: 'Rama, cambios y worktrees' },
-  mr: { title: 'MR', phase: 'F5', ready: false, single: true, summary: 'Validación de la merge request' },
+  tasks: {
+    title: 'TAREAS',
+    phase: 'F5',
+    ready: true,
+    single: true,
+    summary: 'Issues y tareas locales: rama, sesión y análisis',
+  },
+  git: { title: 'GIT', phase: 'F5', ready: true, single: true, summary: 'Grafo de ramas, worktrees y MR' },
+  mr: { title: 'MR', phase: 'F5', ready: true, single: true, summary: 'Crear y validar la merge request' },
   docs: { title: 'DOCS', phase: 'F7', ready: false, single: true, summary: 'Documentación del proyecto' },
   memory: { title: 'MEMORIA', phase: 'F4', ready: true, single: true, summary: 'Memoria compartida' },
   config: {

@@ -48,13 +48,18 @@ import {
   type RadEvent,
   type RpcError,
   type Session,
+  type StepWorkflowFile,
+  type TaskFilter,
+  type TaskType,
   type StoredEvent,
   type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
 import { estimateTokens } from '@radome/core';
 import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@radome/knowledge';
+import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
+import { WorkError, WorkService } from './work.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
@@ -94,6 +99,8 @@ export interface DaemonOptions {
   splash?: () => { python: string | undefined; script: string | undefined };
   /** Shared memory (tests: a fake embedder or `null`, no watcher, no git). */
   memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
+  /** How git, gh and glab run (tests: a fake for the forges). */
+  work?: { exec?: Exec };
 }
 
 class RpcFailure extends Error {
@@ -133,6 +140,32 @@ function toFailure(e: unknown): RpcFailure {
     );
   if (e instanceof EngineUnavailable) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
   if (e instanceof NoProject) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
+  if (e instanceof WorkError)
+    return new RpcFailure(
+      e.kind === 'not_found'
+        ? RpcErrorCode.NotFound
+        : e.kind === 'invalid'
+          ? RpcErrorCode.InvalidParams
+          : RpcErrorCode.FailedPrecondition,
+      e.message,
+    );
+  if (e instanceof GitError)
+    return new RpcFailure(
+      e.kind === 'exists'
+        ? RpcErrorCode.Conflict
+        : e.kind === 'not_found'
+          ? RpcErrorCode.NotFound
+          : RpcErrorCode.FailedPrecondition,
+      e.message,
+    );
+  if (e instanceof ForgeError)
+    return new RpcFailure(
+      e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.FailedPrecondition,
+      e.message,
+      {
+        kind: e.kind,
+      },
+    );
   if (e instanceof MemoryError)
     return new RpcFailure(
       e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.InvalidParams,
@@ -151,6 +184,7 @@ export class Daemon {
   readonly connections = new Set<ConnectionHandler>();
   readonly agentManager: AgentManager;
   readonly memory: MemoryHub;
+  readonly work: WorkService;
   private state: SessionsState;
   private agentsState: AgentsState;
   private readonly started: number;
@@ -221,6 +255,62 @@ export class Daemon {
       },
     });
     this.agentManager.recover();
+    this.work = new WorkService({
+      emit: (e) => this.emit(e),
+      config: (root) => this.projectConfig(root),
+      mrWorkflow: () => {
+        const wf = this.kit().workflows['mr-validate'];
+        if (!wf || !('steps' in wf))
+          throw new RpcFailure(RpcErrorCode.FailedPrecondition, 'el kit no tiene el workflow mr-validate');
+        return wf as StepWorkflowFile;
+      },
+      environment: () => {
+        try {
+          return this.kit().policy?.execution.environment ?? 'isolated-test';
+        } catch {
+          return 'isolated-test';
+        }
+      },
+      sessionIn: (cwd, name) => this.sessionIn(cwd, name),
+      ask: (a) =>
+        this.ask({ ...a, sessionId: a.sessionId ?? this.sessionIn(a.cwd, basename(a.cwd) || 'tarea') }),
+      exec: opts.work?.exec,
+    });
+  }
+
+  /** An open session in `cwd` (focused), or a new one with a free name. */
+  sessionIn(cwd: string, name: string): string {
+    const dir = resolve(cwd).toLowerCase();
+    const open = listSessions(this.state).find((s) => resolve(s.cwd).toLowerCase() === dir);
+    if (open) {
+      this.emit(planFocus(this.state, open.id));
+      return open.id;
+    }
+    const taken = new Set(listSessions(this.state).map((s) => s.name.toLowerCase()));
+    let free = name.trim().slice(0, 64);
+    for (let i = 2; taken.has(free.toLowerCase()); i++) free = `${name.trim().slice(0, 60)} ${i}`;
+    const e = this.emit(planCreate(this.state, { name: free, cwd: resolve(cwd) })) as { sessionId: string };
+    this.emit(planFocus(this.state, e.sessionId));
+    return e.sessionId;
+  }
+
+  /** `rad ask` and the agents RADOME starts itself (analysis, review). */
+  ask(a: {
+    prompt: string;
+    role: Role;
+    sessionId: string;
+    cwd: string;
+    engine?: Engine | undefined;
+    model?: string | undefined;
+    write: boolean;
+  }) {
+    let config: RadomeConfig | undefined;
+    try {
+      config = loadProject(a.cwd, this.kit()).config;
+    } catch {
+      /* no .radome/: engine defaults */
+    }
+    return this.agentManager.ask({ ...a, config });
   }
 
   get agents(): AgentsState {
@@ -258,6 +348,8 @@ export class Daemon {
     const stored = this.opts.store.append(e);
     this.state = applyEvent(this.state, stored);
     this.agentsState = applyAgentEvent(this.agentsState, stored);
+    // The work service is built after the first events (session recovery) can be emitted.
+    (this.work as WorkService | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
   }
@@ -654,18 +746,11 @@ export class ConnectionHandler implements PtySubscriber {
             p['cwd'] as string | undefined,
           );
           const cwd = resolve((p['cwd'] as string | undefined) ?? session.cwd);
-          let config: RadomeConfig | undefined;
-          try {
-            config = loadProject(cwd, d.kit()).config;
-          } catch {
-            /* no .radome/: engine defaults */
-          }
-          return d.agentManager.ask({
+          return d.ask({
             prompt: str('prompt'),
             role: (p['role'] as Role | undefined) ?? 'orchestrator',
             sessionId: session.id,
             cwd,
-            config,
             engine: p['engine'] as Engine | undefined,
             model: p['model'] as string | undefined,
             write: p['write'] === true,
@@ -811,6 +896,81 @@ export class ConnectionHandler implements PtySubscriber {
         case 'memory.map':
           return (await this.memoryScope(p)).k.map();
 
+        case 'git.status':
+          return d.work.status(this.memoryDir(p));
+        case 'git.branches':
+          return d.work.branches(this.memoryDir(p), p['remote'] !== false);
+        case 'git.graph':
+          return d.work.graph(
+            this.memoryDir(p),
+            (p['limit'] as number | undefined) ?? 300,
+            p['all'] !== false,
+          );
+        case 'task.list':
+          return d.work.listTasks(
+            this.memoryDir(p),
+            (p['filter'] as TaskFilter | undefined) ?? {},
+            (p['limit'] as number | undefined) ?? 50,
+          );
+        case 'task.show':
+          return d.work.showTask(this.memoryDir(p), str('ref'));
+        case 'task.new':
+          return d.work.newTask(this.memoryDir(p), {
+            title: str('title'),
+            ...(p['body'] ? { body: str('body') } : {}),
+            ...(p['type'] ? { type: p['type'] as TaskType } : {}),
+            ...(p['labels'] ? { labels: p['labels'] as string[] } : {}),
+          });
+        case 'task.pick': {
+          const session = targetSession(d.sessions, p['sessionId'] as string | undefined);
+          const task = await d.work.pick(
+            (p['dir'] as string | undefined) ?? session.cwd,
+            str('ref'),
+            session.id,
+          );
+          return { task, sessionId: session.id };
+        }
+        case 'branch.new':
+          return d.work.branchNew(this.memoryDir(p), str('ref'), {
+            base: p['base'] as string | undefined,
+            here: p['here'] === true,
+            noSession: p['noSession'] === true,
+          });
+        case 'task.analyze':
+          return d.work.analyze(this.memoryDir(p), str('ref'), {
+            sessionId: p['sessionId'] as string | undefined,
+            architect: p['architect'] === true,
+            engine: p['engine'] as Engine | undefined,
+            model: p['model'] as string | undefined,
+          });
+        case 'mr.create':
+          return d.work.mrCreate(this.memoryDir(p), {
+            ref: p['ref'] as string | undefined,
+            taskHint: this.sessionTask(p),
+            base: p['base'] as string | undefined,
+            title: p['title'] as string | undefined,
+            draft: p['draft'] as boolean | undefined,
+            confirm: p['confirm'] === true,
+          });
+        case 'mr.status':
+          return d.work.mrStatus(this.memoryDir(p), p['number'] as number | undefined);
+        case 'mr.validate':
+          return d.work.mrValidate(this.memoryDir(p), p['number'] as number | undefined, this.sessionTask(p));
+        case 'mr.review':
+          return d.work.mrReview(this.memoryDir(p), {
+            number: p['number'] as number | undefined,
+            sessionId: p['sessionId'] as string | undefined,
+            engine: p['engine'] as Engine | undefined,
+            model: p['model'] as string | undefined,
+          });
+        case 'mr.comment':
+          return d.work.mrComment(
+            this.memoryDir(p),
+            p['number'] as number,
+            str('body'),
+            p['confirm'] === true,
+          );
+
         case 'doctor.run':
           return { checks: await d.doctor(p['dir'] as string | undefined) };
       }
@@ -818,7 +978,18 @@ export class ConnectionHandler implements PtySubscriber {
     return result as MethodResult<M>;
   }
 
-  /** The folder a memory call is about: `dir`, the agent's, the session's or the focused session's. */
+  /** The task linked to the call's session, if it names one. */
+  private sessionTask(p: Record<string, unknown>): string | undefined {
+    const id = p['sessionId'] as string | undefined;
+    if (!id) return undefined;
+    try {
+      return findSession(this.daemon.sessions, id).task?.id;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The folder a memory, git or task call is about: `dir`, the agent's, the session's or the focused session's. */
   private memoryDir(p: Record<string, unknown>): string {
     const d = this.daemon;
     if (p['dir']) return p['dir'] as string;

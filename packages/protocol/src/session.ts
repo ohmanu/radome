@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionTask } from './git.ts';
 import { SessionView } from './view.ts';
 
 /** Session ids are slugs: stable, typeable, usable as env values and folder names. */
@@ -15,6 +16,8 @@ export const Session = z.object({
   /** Tabs of the session, in order; terminals and native views. */
   views: z.array(SessionView),
   activeView: z.string().optional(),
+  /** The task this session works on (`rad task pick`, `rad branch new`). */
+  task: SessionTask.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

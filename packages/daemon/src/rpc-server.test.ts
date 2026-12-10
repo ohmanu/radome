@@ -403,7 +403,7 @@ describe('views (tabs) and terminals per view', () => {
     ).toMatchObject({
       code: -32004,
     });
-    expect((await call('view.open', { sessionId: 'web', kind: 'git' })).error).toMatchObject({
+    expect((await call('view.open', { sessionId: 'web', kind: 'docs' })).error).toMatchObject({
       code: -32012,
     });
     expect((await call('view.focus', { sessionId: 'web', viewId: 'terminal' })).result).toMatchObject({

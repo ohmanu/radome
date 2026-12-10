@@ -1,0 +1,18 @@
+{
+  "name": "@radome/git",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Git, worktrees y forjas (M4): git, gh y glab con la sesión de la persona; tareas locales en .radome/tasks/.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/core": "workspace:*",
+    "@radome/protocol": "workspace:*",
+    "yaml": "^2.9.1"
+  }
+}

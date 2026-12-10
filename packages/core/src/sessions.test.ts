@@ -93,9 +93,22 @@ describe('session lifecycle', () => {
       { type: 'session.renamed', sessionId: 'x', name: 'y' },
       { type: 'session.closed', sessionId: 'x' },
       { type: 'session.focused', sessionId: 'x' },
+      { type: 'session.task', sessionId: 'x', task: null },
       { type: 'approval.requested', taskId: 't', reason: 'r' },
     ] as RadEvent[])
       expect(run(s, e)).toBe(s);
+  });
+
+  it('links a task to a session and unlinks it', () => {
+    let s = run(emptySessions(), planCreate(emptySessions(), { name: 'w', cwd: '/w' }));
+    s = run(s, {
+      type: 'session.task',
+      sessionId: 'w',
+      task: { id: '12', title: 'Login', branch: 'feat/12-login' },
+    });
+    expect(findSession(s, 'w').task).toEqual({ id: '12', title: 'Login', branch: 'feat/12-login' });
+    s = run(s, { type: 'session.task', sessionId: 'w', task: null });
+    expect(findSession(s, 'w')).not.toHaveProperty('task');
   });
 
   it('rebuilds the same state from the stored events', () => {
@@ -157,7 +170,7 @@ describe('views (tabs of a session)', () => {
 
   it('refuses later-phase views, commands outside terminals and unknown tabs', () => {
     const s = fresh();
-    expect(kind(() => planOpenView(web(s), { kind: 'git' }))).toBe('invalid_state');
+    expect(kind(() => planOpenView(web(s), { kind: 'docs' }))).toBe('invalid_state');
     expect(() => planOpenView(web(s), { kind: 'docs' })).toThrow('llega en F7');
     expect(kind(() => planOpenView(web(s), { kind: 'agents', command: ['x'] }))).toBe('invalid_name');
     expect(kind(() => planCloseView(web(s), 'nope'))).toBe('not_found');

@@ -54,6 +54,24 @@ AGENTES Y MOTORES
   rad engine [list|status [motor]|login <motor>]
   rad engine use <motor> [--role rol] [--model modelo]
 
+TAREAS, RAMAS Y MR
+  rad task [list] [--label l] [--milestone m] [--assignee a] [--state open|closed|all] [--search s]
+  rad task show <tarea>           12, #12 o L1 (tarea local)
+  rad task new "<título>" [--type feat|fix|docs|refactor|chore|spike] [--label a,b] [--body texto]
+  rad task pick [<tarea>]         la sesión trabaja en ella (sin tarea: elige de la lista)
+  rad branch [list] [--all]       ramas, remotas, MR y worktrees
+  rad branch graph [--limit n]    grafo de ramas en carriles
+  rad branch new <tarea> [--base rama] [--here] [--no-session]
+                                  rama + worktree en .radome/worktrees/ + sesión
+  rad analyze <tarea> [--architect] [--engine motor] [--detach]
+                                  brief, manifiesto y plan en .radome/tasks/<tarea>/
+  rad mr create [<tarea>] [--base rama] [--title t] [--ready] [--yes]
+                                  MR en borrador con plantilla y evidencia (pide confirmación)
+  rad mr status [n]               estado y checks de CI
+  rad mr validate [n]             paso a paso: conflictos, CI, evidencia, revisión, alcance, secretos, aprobación
+  rad mr review [n] [--engine motor] [--publish] [--yes]
+                                  revisión independiente; --publish la comenta en la MR
+
 MEMORIA DEL PROYECTO
   rad memory search "<consulta>" [--limit n] [--scope ruta/] [--kind doc|symbol|file]
   rad memory show <ref>           lee una sección (ruta#ancla)
@@ -76,4 +94,4 @@ OPCIONES GLOBALES
 CÓDIGOS DE SALIDA
   0 OK · 1 uso incorrecto · 2 daemon no disponible · 3 validación o diagnóstico fallidos
   4 no encontrado · 5 conflicto o estado no válido · 6 el agente falló o se detuvo
-  10 error interno`;
+  7 necesita tu aprobación (repite con --yes) · 10 error interno`;

@@ -2,6 +2,19 @@ import { z } from 'zod';
 import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, Role } from './common.ts';
 import { RadEvent } from './events.ts';
+import {
+  Branch,
+  Forge,
+  GraphRow,
+  MergeRequest,
+  MrStep,
+  RepoStatus,
+  Task,
+  TaskArtifact,
+  TaskFilter,
+  TaskType,
+  Worktree,
+} from './git.ts';
 import { RadomeConfig } from './kit.ts';
 import { MemoryFact, MemoryHit, MemorySection, MemoryStats, MemoryTool } from './memory.ts';
 import { DoctorCheck, PtyInfo, Session } from './session.ts';
@@ -60,6 +73,9 @@ const MemoryScope = z.object({
   /** MCP tools the caller's role may use (the radome-memory server sends them). */
   tools: z.array(MemoryTool).optional(),
 });
+
+/** The repository a git, task or MR call is about: `dir`, else the session's folder (or the focused one's). */
+const RepoScope = z.object({ dir: z.string().optional(), sessionId: z.string().optional() });
 
 const Cols = z.number().int().min(2).max(1000);
 const Rows = z.number().int().min(2).max(500);
@@ -305,6 +321,153 @@ export const Methods = {
   'memory.map': {
     params: MemoryScope.optional(),
     result: z.object({ path: z.string(), text: z.string(), tokens: z.number().int().nonnegative() }),
+  },
+
+  /** Git, tasks and MR (M4, ADR-0007). */
+  'git.status': { params: RepoScope.optional(), result: RepoStatus },
+  'git.branches': {
+    params: RepoScope.extend({ remote: z.boolean().optional() }).optional(),
+    /** `mrs`: false when the forge could not be asked (no CLI or no sign-in). */
+    result: z.object({ branches: z.array(Branch), worktrees: z.array(Worktree), mrs: z.boolean() }),
+  },
+  'git.graph': {
+    params: RepoScope.extend({
+      limit: z.number().int().min(1).max(2000).optional(),
+      /** Every branch (default) or only HEAD's history. */
+      all: z.boolean().optional(),
+    }).optional(),
+    result: z.object({ rows: z.array(GraphRow), lanes: z.number().int().nonnegative(), more: z.boolean() }),
+  },
+  'task.list': {
+    params: RepoScope.extend({
+      filter: TaskFilter.optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    }).optional(),
+    result: z.object({
+      tasks: z.array(Task),
+      forge: Forge,
+      /** Why the forge's issues are missing (CLI not installed, not signed in…). */
+      warnings: z.array(z.string()),
+    }),
+  },
+  'task.show': {
+    params: RepoScope.extend({ ref: z.string().min(1) }),
+    result: z.object({
+      task: Task,
+      /** Branch named after the task, if one exists. */
+      branch: z.string().optional(),
+      worktree: z.string().optional(),
+      artifacts: z.array(TaskArtifact),
+      mr: MergeRequest.optional(),
+    }),
+  },
+  'task.new': {
+    params: RepoScope.extend({
+      title: z.string().min(1).max(200),
+      body: z.string().max(20_000).optional(),
+      type: TaskType.optional(),
+      labels: z.array(z.string()).optional(),
+    }),
+    result: Task,
+  },
+  /** Link a task to a session (default: the focused one). */
+  'task.pick': {
+    params: z.object({
+      ref: z.string().min(1),
+      sessionId: z.string().optional(),
+      dir: z.string().optional(),
+    }),
+    result: z.object({ task: Task, sessionId: z.string() }),
+  },
+  /** Branch from a task (RF-M4-04): its worktree in `.radome/worktrees/` and a session in it. */
+  'branch.new': {
+    params: RepoScope.extend({
+      ref: z.string().min(1),
+      base: z.string().optional(),
+      /** Check it out in the current folder instead of a worktree of its own. */
+      here: z.boolean().optional(),
+      /** Open no session for it. */
+      noSession: z.boolean().optional(),
+    }),
+    result: z.object({
+      task: Task,
+      branch: z.string(),
+      base: z.string(),
+      worktree: z.string().optional(),
+      sessionId: z.string().optional(),
+      /** The branch already existed. */
+      existed: z.boolean(),
+    }),
+  },
+  /** Analyst (and Architect, if asked) write brief, criteria and plan in `.radome/tasks/<id>/` (RF-M4-05). */
+  'task.analyze': {
+    params: RepoScope.extend({
+      ref: z.string().min(1),
+      architect: z.boolean().optional(),
+      engine: Engine.optional(),
+      model: z.string().optional(),
+    }),
+    result: z.object({ agents: z.array(AgentRun), dir: z.string() }),
+  },
+  /**
+   * Open a merge request for the session's branch (RF-M4-06). Publishing needs `confirm`
+   * (policy: mr_create); without it the answer is the preview, nothing is pushed.
+   */
+  'mr.create': {
+    params: RepoScope.extend({
+      ref: z.string().optional(),
+      base: z.string().optional(),
+      title: z.string().min(1).max(200).optional(),
+      draft: z.boolean().optional(),
+      confirm: z.boolean().optional(),
+    }),
+    result: z.object({
+      created: z.boolean(),
+      title: z.string(),
+      body: z.string(),
+      branch: z.string(),
+      base: z.string(),
+      /** The branch must be pushed first. */
+      push: z.boolean(),
+      mr: MergeRequest.optional(),
+    }),
+  },
+  'mr.status': {
+    params: RepoScope.extend({ number: z.number().int().positive().optional() }),
+    result: z.object({ mr: MergeRequest.nullable(), branch: z.string() }),
+  },
+  /** Step by step (RF-M4-07): conflicts → ci → evidence → review → scope → secrets → approvals. */
+  'mr.validate': {
+    params: RepoScope.extend({ number: z.number().int().positive().optional() }),
+    result: z.object({
+      mr: MergeRequest.nullable(),
+      branch: z.string(),
+      sha: z.string(),
+      taskId: z.string().optional(),
+      steps: z.array(MrStep),
+      ready: z.boolean(),
+      /** `READY_TO_MERGE_BY_HUMAN` once every step passes; RADOME never merges. */
+      result: z.string().optional(),
+      next: MrStep.optional(),
+    }),
+  },
+  /** An independent Reviewer agent on a merge request, yours or someone else's (RF-M4-08). */
+  'mr.review': {
+    params: RepoScope.extend({
+      number: z.number().int().positive().optional(),
+      engine: Engine.optional(),
+      model: z.string().optional(),
+    }),
+    result: z.object({ agent: AgentRun, mr: MergeRequest.nullable(), diffTokens: z.number().int() }),
+  },
+  /** Publish a review comment (policy: mr_comment_publish needs `confirm`). */
+  'mr.comment': {
+    params: RepoScope.extend({
+      number: z.number().int().positive(),
+      body: z.string().min(1).max(60_000),
+      confirm: z.boolean().optional(),
+    }),
+    result: z.object({ published: z.boolean(), url: z.string().optional() }),
   },
 
   'doctor.run': {

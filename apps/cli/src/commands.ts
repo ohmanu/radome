@@ -30,13 +30,14 @@ import {
 } from './agent-commands.ts';
 import { completionScript } from './completion.ts';
 import { memoryCmd } from './memory-commands.ts';
+import { EXIT_APPROVAL, analyzeCmd, branchCmd, mrCmd, taskCmd, type WorkEnv } from './work-commands.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
 /**
  * Exit codes (ADR-0006):
  * 0 OK · 1 incorrect usage · 2 daemon unavailable · 3 validation or diagnosis failed ·
  * 4 not found · 5 conflict or invalid state · 6 the agent failed or was stopped ·
- * 10 internal error.
+ * 7 needs the person's approval (repeat with --yes) · 10 internal error.
  */
 export const Exit = {
   OK: 0,
@@ -46,6 +47,7 @@ export const Exit = {
   NotFound: 4,
   Conflict: 5,
   AgentFailed: EXIT_AGENT_FAILED,
+  Approval: EXIT_APPROVAL,
   Internal: 10,
 } as const;
 
@@ -67,6 +69,12 @@ export interface Env {
   interactive?: (cmd: string, args: string[]) => number;
   /** Live viewer for `rad agents` (Ink); undefined when stdout is not a terminal. */
   tui?: ((c: RadClient) => Promise<void>) | undefined;
+  /** A question to the person in this terminal; undefined without one (no TTY). */
+  ask?: ((question: string) => Promise<string | undefined>) | undefined;
+}
+
+function workEnv(env: Env): WorkEnv {
+  return { ...agentEnv(env), ask: env.ask ?? (async () => undefined) };
 }
 
 function agentEnv(env: Env): AgentEnv {
@@ -150,6 +158,14 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await open(client, p, env);
       case 'memory':
         return await memoryCmd(client, p, env);
+      case 'task':
+        return await taskCmd(client, p, workEnv(env));
+      case 'branch':
+        return await branchCmd(client, p, workEnv(env));
+      case 'analyze':
+        return await analyzeCmd(client, p, workEnv(env));
+      case 'mr':
+        return await mrCmd(client, p, workEnv(env));
       case 'agents':
         if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
           return {
@@ -221,13 +237,16 @@ async function status(c: RadClient, env: Env): Promise<Outcome> {
   const current = env.env['RADOME_SESSION'];
   const session = current ? await c.call('session.get', { id: current }).catch(() => undefined) : undefined;
   const project = await c.call('project.config', { dir: env.cwd }).catch(() => undefined);
-  const data = { daemon: d, session: session ?? null, project: project ?? null };
+  const repo = await c.call('git.status', { dir: env.cwd }).catch(() => undefined);
+  const data = { daemon: d, session: session ?? null, project: project ?? null, git: repo ?? null };
+  const task = session?.task;
   return ok(
     [
       `RADOMED  ${d.version} · pid ${d.pid} · ${Math.round(d.uptimeMs / 1000)} s · ${d.sessions} sesiones · ${d.ptys} terminales · ${d.clients} clientes`,
       `SESIÓN   ${session ? `${session.name} (${session.id}) · ${session.cwd}` : 'ninguna (fuera de una terminal de RADOME)'}`,
       `PROYECTO ${project ? `${project.config.project} · ${project.config.stack.join(', ')} · autonomía ${project.config.autonomy} · motor ${project.config.engines?.default ?? '—'}` : 'sin .radome/ (rad init)'}`,
-      'TAREA    — (llega en F5)',
+      `GIT      ${repo ? `${repo.branch ?? `HEAD ${repo.head.slice(0, 7)}`}${repo.upstream ? ` ↑${repo.ahead} ↓${repo.behind}` : ''}${repo.dirty ? ` · ${repo.dirty} cambios` : ''}${repo.worktree ? ' · worktree' : ''} · ${repo.forge === 'none' ? 'sin forja' : `${repo.forge} ${repo.remote ?? ''}`.trim()}` : 'no es un repositorio git'}`,
+      `TAREA    ${task ? `${/^L/.test(task.id) ? task.id : `#${task.id}`} · ${task.title}${task.branch ? ` · ${task.branch}` : ''}` : '— (rad task pick)'}`,
     ],
     data,
   );

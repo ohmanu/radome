@@ -8,5 +8,6 @@
 | [0004](0004-memoria-hibrida-mcp.md) | Memoria: índice híbrido SQLite servido por MCP | Propuesta |
 | [0005](0005-fuente-canonica-kit.md) | Fuente canónica de instrucciones y perfiles de stack | Propuesta |
 | [0006](0006-gramatica-rad.md) | Gramática del comando `rad` | Propuesta |
+| [0007](0007-forjas-gh-glab-worktrees.md) | Forjas vía `gh`/`glab`, worktrees y publicar con confirmación | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

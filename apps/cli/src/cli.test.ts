@@ -226,7 +226,7 @@ describe('rad open (RF-M1-03)', () => {
       'Agentes · pestaña de la sesión web',
     );
     expect((await rad('open')).data).toMatchObject({ view: { id: 'terminal-2', kind: 'terminal' } });
-    expect((await rad('open', 'git')).lines[0]).toBe('la vista GIT llega en F5');
+    expect((await rad('open', 'docs')).lines[0]).toBe('la vista DOCS llega en F7');
   });
 
   it('runs the app right here without a RADOME window', async () => {

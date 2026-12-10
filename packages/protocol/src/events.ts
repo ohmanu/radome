@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MemoryFact } from './memory.ts';
 import { AgentState, TokenUsage } from './agent.ts';
 import { ArtifactKind, Engine, GateStatus, Role } from './common.ts';
+import { MrStep, SessionTask, TaskSource } from './git.ts';
 import { ViewKind } from './view.ts';
 
 const base = { seq: z.number().int().nonnegative().optional(), ts: z.string().optional() };
@@ -25,6 +26,13 @@ export const RadEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('session.renamed'), sessionId: z.string(), name: z.string() }),
   z.object({ ...base, type: z.literal('session.closed'), sessionId: z.string() }),
   z.object({ ...base, type: z.literal('session.focused'), sessionId: z.string() }),
+  /** The session works on a task (none: it was unlinked). */
+  z.object({
+    ...base,
+    type: z.literal('session.task'),
+    sessionId: z.string(),
+    task: SessionTask.nullable(),
+  }),
   z.object({
     ...base,
     type: z.literal('view.opened'),
@@ -151,6 +159,50 @@ export const RadEvent = z.discriminatedUnion('type', [
     status: GateStatus,
   }),
   z.object({ ...base, type: z.literal('approval.requested'), taskId: z.string(), reason: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal('task.created'),
+    taskId: z.string(),
+    source: TaskSource,
+    title: z.string(),
+    root: z.string(),
+  }),
+  /** `rad branch new`: a branch and its worktree for a task. */
+  z.object({
+    ...base,
+    type: z.literal('branch.created'),
+    taskId: z.string(),
+    branch: z.string(),
+    base: z.string(),
+    worktree: z.string().optional(),
+    sessionId: z.string().optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('mr.created'),
+    taskId: z.string().optional(),
+    number: z.number().int().positive(),
+    url: z.string(),
+    branch: z.string(),
+    draft: z.boolean(),
+  }),
+  /** `rad mr validate`: every step, and whether a human may merge. */
+  z.object({
+    ...base,
+    type: z.literal('mr.validated'),
+    taskId: z.string().optional(),
+    number: z.number().int().positive().optional(),
+    branch: z.string(),
+    sha: z.string(),
+    steps: z.array(MrStep),
+    ready: z.boolean(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('mr.commented'),
+    number: z.number().int().positive(),
+    url: z.string(),
+  }),
 ]);
 export type RadEvent = z.infer<typeof RadEvent>;
 export type RadEventType = RadEvent['type'];

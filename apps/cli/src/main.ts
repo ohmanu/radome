@@ -17,6 +17,17 @@ try {
     json,
     // Ink only when someone is looking: piped output gets the plain table.
     tui: tty ? async (c) => (await import('./agents-tui.ts')).agentsTui(c) : undefined,
+    ask: tty
+      ? async (q) => {
+          const { createInterface } = await import('node:readline/promises');
+          const rl = createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            return await rl.question(q);
+          } finally {
+            rl.close();
+          }
+        }
+      : undefined,
   });
   if (json) process.stdout.write(`${JSON.stringify(out.data ?? null, null, 2)}\n`);
   else if (out.lines.length) process.stdout.write(`${out.lines.join('\n')}\n`);

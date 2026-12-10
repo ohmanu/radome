@@ -6,7 +6,8 @@ import { AgentsView } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
 import { Hud } from './Hud.tsx';
 import { MemoryView } from './MemoryView.tsx';
-import { useAgents, usePref, useSessions, useTheme } from './hooks.ts';
+import { GitView, MrView, TasksView } from './WorkViews.tsx';
+import { useAgents, useBranches, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
 import { Splash } from './Splash.tsx';
 import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } from './Terminal.tsx';
@@ -74,6 +75,7 @@ export function App() {
   const client = link.state === 'ready' ? link.client : undefined;
   const s = useSessions(client);
   const { agents, loaded, limits, setLimits } = useAgents(client);
+  const branches = useBranches(client, s.sessions);
   const current = s.sessions.find((x) => x.id === s.active);
   const sessionAgents = useMemo(
     () => agents.filter((a) => a.sessionId === current?.id),
@@ -333,6 +335,7 @@ export function App() {
               index={i}
               on={x.id === s.active}
               agents={agents.filter((a) => a.sessionId === x.id)}
+              branch={branches[x.id]}
               onFocus={() => s.focus(x.id)}
               onClose={() => s.close(x.id)}
             />
@@ -441,7 +444,7 @@ export function App() {
           <b>{clock}</b>
           <span>MESH {link.state === 'ready' ? '1/1' : '0/1'}</span>
           <span>SES {current ? current.name.toUpperCase() : '—'}</span>
-          <span>KIT F3</span>
+          <span>KIT F5</span>
           {pty && activeView?.kind === 'terminal' && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}
@@ -466,12 +469,14 @@ function SessionItem({
   index,
   on,
   agents,
+  branch,
   onFocus,
   onClose,
 }: {
   session: Session;
   index: number;
   on: boolean;
+  branch?: { branch: string; dirty: number } | undefined;
   agents: readonly { state: Parameters<typeof isWorking>[0] }[];
   onFocus: () => void;
   onClose: () => void;
@@ -488,6 +493,16 @@ function SessionItem({
         title={`${session.cwd}${index < 9 ? ` · Ctrl+${index + 1}` : ''}`}
       >
         <span className="nm">{session.name}</span>
+        {branch || session.task ? (
+          <span
+            className="br"
+            title={session.task ? `${session.task.id} · ${session.task.title}` : undefined}
+          >
+            {session.task ? `${/^L/.test(session.task.id) ? session.task.id : `#${session.task.id}`} · ` : ''}
+            ⎇ {branch?.branch ?? session.task?.branch ?? '—'}
+            {branch?.dirty ? ` ±${branch.dirty}` : ''}
+          </span>
+        ) : null}
         <span className="st">
           {attention ? <b className="att">▲ ATENCIÓN · </b> : null}
           {working ? `${working} AGT` : 'SIN AGENTES'} · {folder}
@@ -570,6 +585,9 @@ function ViewHost({
         />
       )}
       {activeView?.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
+      {activeView?.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
+      {activeView?.kind === 'git' && <GitView client={client} sessionId={session.id} />}
+      {activeView?.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
     </>
   );
 }

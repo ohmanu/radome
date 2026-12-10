@@ -18,6 +18,7 @@ const SHORT: Record<string, string> = {
   h: 'help',
   j: 'json',
   v: 'version',
+  y: 'yes',
 };
 
 /** Flags that take a value (`--stack a,b` or `--stack=a,b`). */
@@ -35,6 +36,15 @@ const VALUED = new Set([
   'scope',
   'kind',
   'evidence',
+  'label',
+  'milestone',
+  'assignee',
+  'state',
+  'source',
+  'search',
+  'type',
+  'body',
+  'base',
 ]);
 
 /** Resources whose second word is an action, not an argument. */
@@ -44,6 +54,9 @@ export const ACTIONS: Record<string, string[]> = {
   daemon: ['start', 'stop', 'status', 'restart'],
   engine: ['list', 'status', 'use', 'login'],
   agent: ['list', 'pause', 'resume', 'stop', 'reassign'],
+  task: ['list', 'show', 'new', 'pick'],
+  branch: ['list', 'graph', 'new'],
+  mr: ['create', 'status', 'validate', 'review'],
   memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 

@@ -130,63 +130,91 @@ export async function askCmd(c: RadClient, p: Parsed, env: AgentEnv): Promise<Ag
   const model = flagStr(p, 'model');
   const sessionId = env.env['RADOME_SESSION'];
 
-  // Subscribe first: the engine may answer before agent.ask does.
+  const r = await followAgent(
+    c,
+    () =>
+      c.call('agent.ask', {
+        prompt,
+        cwd: env.cwd,
+        ...(role ? { role } : {}),
+        ...(engine ? { engine } : {}),
+        ...(model ? { model } : {}),
+        ...(sessionId ? { sessionId } : {}),
+        ...(p.flags['write'] ? { write: true } : {}),
+      }),
+    env,
+    Boolean(p.flags['detach']),
+  );
+  return agentOutcome(r.run, env, r.detached);
+}
+
+/** The last line of `rad ask`: done with its usage, or why it failed. */
+export function agentOutcome(final: AgentRun, env: AgentEnv, detached = false): AgentOutcome {
+  if (detached)
+    return ok(
+      [`${mark('ok', env.style)} ${final.id} trabajando en ${engineModel(final)} · rad agents para seguirlo`],
+      final,
+    );
+  const failed = final.state !== 'done';
+  const summary = usageLine(final);
+  return {
+    code: failed ? EXIT_AGENT_FAILED : 0,
+    data: final,
+    lines: [
+      failed
+        ? `${mark('fail', env.style)} ${final.id} ${STATE_LABEL[final.state]}${final.error ? `: ${final.error}` : ''}`
+        : `${mark('ok', env.style)} ${final.id} hecho${summary ? ` · ${summary}` : ''}`,
+    ],
+  };
+}
+
+/**
+ * Start an agent and stream what it does until it finishes (Ctrl+C stops it). Returns the
+ * final run and its whole last answer (the run keeps only the first 4 000 characters).
+ */
+export async function followAgent(
+  c: RadClient,
+  start: () => Promise<AgentRun>,
+  env: AgentEnv,
+  detach = false,
+): Promise<{ run: AgentRun; text: string; detached: boolean }> {
+  // Subscribe first: the engine may answer before the call does.
   const seen: StoredEvent[] = [];
-  let id: string | undefined;
   let wake: (() => void) | undefined;
   const off = c.on('rad.event', (e) => {
     seen.push(e as StoredEvent);
     wake?.();
   });
   try {
-    const a = await c.call('agent.ask', {
-      prompt,
-      cwd: env.cwd,
-      ...(role ? { role } : {}),
-      ...(engine ? { engine } : {}),
-      ...(model ? { model } : {}),
-      ...(sessionId ? { sessionId } : {}),
-      ...(p.flags['write'] ? { write: true } : {}),
-    });
-    id = a.id;
-    if (p.flags['detach'])
-      return ok(
-        [`${mark('ok', env.style)} ${a.id} trabajando en ${engineModel(a)} · rad agents para seguirlo`],
-        a,
-      );
+    const a = await start();
+    if (detach) return { run: a, text: '', detached: true };
     if (!env.json)
       env.write(`▸ ${a.id} · ${engineModel(a)} · ${a.cwd}${a.write ? ' · puede editar' : ' · solo lectura'}`);
-
+    let text = '';
     const stopOnCtrlC = env.onInterrupt(() => void c.call('agent.stop', { id: a.id }).catch(() => undefined));
     try {
       let i = 0;
       for (;;) {
         for (; i < seen.length; i++) {
           const e = seen[i]!;
-          if (!('agentRunId' in e) || e.agentRunId !== id || env.json) continue;
+          if (!('agentRunId' in e) || e.agentRunId !== a.id) continue;
+          if (e.type === 'agent.message') text = e.text;
+          if (env.json) continue;
           if (e.type === 'agent.tool') env.write(`  · ${e.tool}${e.target ? ` ${e.target}` : ''}`);
-          if (e.type === 'agent.message') env.write(`\n${e.text}\n`);
+          if (e.type === 'agent.message')
+            env.write(`
+${e.text}
+`);
           if (e.type === 'agent.session' && e.model) env.write(`  modelo ${e.model}`);
         }
-        const last = seen.findLast((e) => e.type === 'agent.state' && e.agentRunId === id);
+        const last = seen.findLast((e) => e.type === 'agent.state' && e.agentRunId === a.id);
         if (last && last.type === 'agent.state' && FINISHED_STATES.includes(last.state)) break;
         await new Promise<void>((r) => (wake = r));
       }
     } finally {
       stopOnCtrlC();
     }
-    const final = AgentRun.parse(await c.call('agent.get', { id: a.id }));
-    const failed = final.state !== 'done';
-    const summary = usageLine(final);
-    return {
-      code: failed ? EXIT_AGENT_FAILED : 0,
-      data: final,
-      lines: [
-        failed
-          ? `${mark('fail', env.style)} ${final.id} ${STATE_LABEL[final.state]}${final.error ? `: ${final.error}` : ''}`
-          : `${mark('ok', env.style)} ${final.id} hecho${summary ? ` · ${summary}` : ''}`,
-      ],
-    };
+    return { run: AgentRun.parse(await c.call('agent.get', { id: a.id })), text, detached: false };
   } finally {
     off();
   }

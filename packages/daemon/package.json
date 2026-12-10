@@ -21,6 +21,7 @@
   "dependencies": {
     "@radome/config": "workspace:*",
     "@radome/core": "workspace:*",
+    "@radome/git": "workspace:*",
     "@radome/knowledge": "workspace:*",
     "@radome/mcp-memory": "workspace:*",
     "@radome/protocol": "workspace:*",

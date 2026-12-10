@@ -243,6 +243,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@radome/git':
+        specifier: workspace:*
+        version: link:../../packages/git
       '@radome/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -331,6 +334,9 @@ importers:
       '@radome/core':
         specifier: workspace:*
         version: link:../core
+      '@radome/git':
+        specifier: workspace:*
+        version: link:../git
       '@radome/knowledge':
         specifier: workspace:*
         version: link:../knowledge
@@ -353,6 +359,18 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+
+  packages/git:
+    dependencies:
+      '@radome/core':
+        specifier: workspace:*
+        version: link:../core
+      '@radome/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/knowledge:
     dependencies:
