@@ -31,11 +31,31 @@ fn daemon_info() -> Result<DaemonEndpoint, String> {
     parse_info(&text)
 }
 
+/// Only web and mail links leave the app: no files, no other protocols, nothing odd inside.
+pub fn web_url(url: &str) -> Result<&str, String> {
+    let lower = url.to_ascii_lowercase();
+    let scheme = ["https://", "http://", "mailto:"].iter().any(|p| lower.starts_with(p));
+    let clean = url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"');
+    if scheme && clean { Ok(url) } else { Err(format!("enlace no permitido: {url}")) }
+}
+
+/// Open a link in the person's default browser (the webview ignores `target="_blank"`).
+/// `url.dll` takes the URL as data: no shell parses it.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let url = web_url(&url)?;
+    std::process::Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("no se pudo abrir el navegador: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![daemon_info])
+        .invoke_handler(tauri::generate_handler![daemon_info, open_url])
         .run(tauri::generate_context!())
         .expect("error al arrancar RADOME Desktop");
 }
@@ -48,6 +68,15 @@ mod tests {
     fn parses_the_daemon_connection_file_ignoring_extra_fields() {
         let ep = parse_info(r#"{"port":47321,"token":"abc","pid":1,"version":"0.0.0","startedAt":"x"}"#).unwrap();
         assert_eq!(ep, DaemonEndpoint { port: 47321, token: "abc".into() });
+    }
+
+    #[test]
+    fn opens_only_web_and_mail_links() {
+        assert_eq!(web_url("https://github.com/o/r/pull/6"), Ok("https://github.com/o/r/pull/6"));
+        assert!(web_url("mailto:a@b.c").is_ok());
+        for bad in ["file:///C:/x", r"C:\Windows\x.exe", "javascript:alert(1)", "https://a b", "https://a\"&calc", ""] {
+            assert!(web_url(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

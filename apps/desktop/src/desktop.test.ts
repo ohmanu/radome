@@ -1,6 +1,7 @@
 import type { AgentRun, AgentState } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import { alertText, alertsFor, snapshot } from './alerts.ts';
+import { externalUrl } from './links.ts';
 import { matchShortcut, type KeyLike } from './shortcuts.ts';
 
 const key = (code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
@@ -71,5 +72,14 @@ describe('alerts (RF-M0-08)', () => {
       title: 'b HECHO',
       detail: 'b · claude · sesión web',
     });
+  });
+});
+
+describe('external links', () => {
+  it('sends only web and mail links to the browser', () => {
+    expect(externalUrl('https://github.com/o/r/pull/6')).toBe('https://github.com/o/r/pull/6');
+    expect(externalUrl('mailto:a@b.c')).toBe('mailto:a@b.c');
+    for (const h of [undefined, null, '', '#x', '/local', 'javascript:alert(1)', 'file:///C:/x'])
+      expect(externalUrl(h)).toBeUndefined();
   });
 });

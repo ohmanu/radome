@@ -7,6 +7,7 @@ import { DaemonClient, findDaemon } from './daemon-client.ts';
 import { Hud } from './Hud.tsx';
 import { MemoryView } from './MemoryView.tsx';
 import { GitView, MrView, TasksView } from './WorkViews.tsx';
+import { handleExternalLinks } from './links.ts';
 import { useAgents, useBranches, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
 import { Splash } from './Splash.tsx';
@@ -112,6 +113,15 @@ export function App() {
     if (t.mark !== 'blocked' && t.mark !== 'waiting' && t.mark !== 'fail')
       setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), 6000);
   }, []);
+
+  // Issues, MR and CI runs open in the person's browser, also from the native window.
+  useEffect(
+    () =>
+      handleExternalLinks(document, (e) =>
+        toast({ mark: 'fail', title: 'NO SE PUDO ABRIR EL ENLACE', detail: e.message }),
+      ),
+    [toast],
+  );
 
   // Notifications (RF-M0-08): toast, badge in the rail and, if enabled, the system's.
   const seen = useRef<ReturnType<typeof snapshot> | undefined>(undefined);

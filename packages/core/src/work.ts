@@ -1,5 +1,4 @@
 import type { GateStatus, MergeRequest, MrStep, StepWorkflowFile, Task, TaskType } from '@radome/protocol';
-import { slugify } from './sessions.ts';
 
 /**
  * Tasks, branches and merge requests (M4). Pure rules: the daemon gathers the facts (git,
@@ -38,7 +37,15 @@ export const DEFAULT_BRANCH_PATTERN = '{type}/{issue}-{slug}';
 /** Branch for a task from `git.branch_pattern` (RF-M4-04): `feat/12-login-con-passkeys`. */
 export function branchName(pattern: string, task: Pick<Task, 'id' | 'title' | 'type'>): string {
   const plain = task.title.normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const slug = /[a-z0-9]/i.test(plain) ? slugify(task.title) : 'tarea';
+  const words = plain
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  // At most 40 characters, cut between words: `…-muestran-el`, not `…-muestran-el-co`.
+  const head = words.slice(0, 41);
+  const cut =
+    words.length <= 40 ? words : head.includes('-') ? head.replace(/-[^-]*$/, '') : head.slice(0, 40);
+  const slug = cut || 'tarea';
   const name = pattern
     .replaceAll('{type}', task.type)
     .replaceAll('{issue}', task.id.toLowerCase())
@@ -246,7 +253,7 @@ export function mrBody(i: MrBodyInput): string {
   out.push('', '## Cambios', '');
   if (i.commits.length) out.push(...i.commits.slice(0, 20).map((c) => `- ${c}`), '');
   out.push(
-    `${i.files.length} ficheros${i.files.length ? ':' : ''}`,
+    `${i.files.length} ${i.files.length === 1 ? 'fichero' : 'ficheros'}${i.files.length ? ':' : ''}`,
     ...i.files.slice(0, 40).map((f) => `- \`${f}\``),
     ...(i.files.length > 40 ? [`- … y ${i.files.length - 40} más`] : []),
     '',
