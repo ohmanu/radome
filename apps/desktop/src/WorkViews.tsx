@@ -518,7 +518,11 @@ export function MrView({ client, sessionId }: Props) {
       .finally(() => setBusy(false));
   };
 
-  const validate = () => run(client.call('mr.validate', { sessionId }), setSteps);
+  const validate = () =>
+    run(client.call('mr.validate', { sessionId }), (r) => {
+      setSteps(r);
+      setMr(r.mr);
+    });
 
   return (
     <div className="work-view">

@@ -56,6 +56,14 @@ describe('branches', () => {
       'feat/l3-login-con-passkeys-ya.x',
     );
     expect(branchName('{issue}-{slug}', { ...t, title: '¿?' })).toBe('12-tarea');
+    const long = {
+      ...t,
+      id: '5',
+      type: 'fix' as const,
+      title: 'Los errores de las vistas muestran el código JSON-RPC',
+    };
+    expect(branchName('{type}/{issue}-{slug}', long)).toBe('fix/5-los-errores-de-las-vistas-muestran-el');
+    expect(branchName('{slug}', { ...t, title: 'x'.repeat(60) })).toBe('x'.repeat(40));
     expect(branchName('wip/{slug}.lock', t)).toBe('wip/login-con-passkeys-ya');
   });
 

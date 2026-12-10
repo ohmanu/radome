@@ -170,7 +170,7 @@ gantt
 
 **Criterio de salida**: de issue a MR en borrador en el propio repo de RADOME sin salir de la aplicación.
 
-**Estado (2026-12-10)**: **construida; falta el recorrido sobre el repo real.** El flujo completo (issue → rama con worktree y sesión → análisis → MR en borrador → revisión → validación lista para fusionar) pasa en los tests del daemon y de la CLI con git real, un `origin` local y `gh` simulado. Las vistas TAREAS, GIT y MR se probaron en la vista web contra el repo de RADOME: grafo en carriles con los merges reales, rama en el rail y la negativa a abrir una MR desde `main`. Para cerrar el criterio falta publicar una MR en borrador de verdad en GitHub, que requiere la confirmación de la persona. `pnpm check` pasa con 248 tests; `core` tiene un 99,6 % de cobertura de líneas y `git` un 97 %. Decisión en [ADR-0007](../adr/0007-forjas-gh-glab-worktrees.md).
+**Estado (2026-12-10)**: **criterio de salida cumplido** en el propio repo de RADOME, sin salir de la vista web de la app. Se creó la issue [#5](https://github.com/ohmanu/radome/issues/5): los errores de las vistas mostraban el código JSON-RPC. En TAREAS, «Crear rama y sesión» creó `fix/5-…` (tipo `fix` por la etiqueta `bug`), su worktree y una sesión, y el rail mostró la tarea y la rama. Tras el commit del arreglo, la vista MR enseñó la vista previa, y con la confirmación subió la rama y abrió la [MR #6](https://github.com/ohmanu/radome/pull/6) en borrador, con «Closes #5». «Validar paso a paso» recorrió los siete pasos sobre el último commit: conflictos y secretos en PASS; CI en curso; evidencia, revisión, alcance y aprobación bloqueados, cada uno con su siguiente acción. RADOME no fusiona: la MR queda para una persona. El recorrido destapó y corrigió cuatro fallos: el slug de la rama ahora se corta entre palabras, «1 fichero» va en singular, la línea de CI se actualiza al validar y la cabecera ya no se desborda. El flujo completo, con el análisis y la revisión, pasa también en los tests del daemon y de la CLI. `pnpm check` pasa; `core` tiene un 99,6 % de cobertura de líneas y `git` un 97 %. Decisión en [ADR-0007](../adr/0007-forjas-gh-glab-worktrees.md).
 
 | Entregable | Estado |
 |---|---|
@@ -179,7 +179,7 @@ gantt
 | Selector de tareas | Hecho. Vista TAREAS con filtros (búsqueda, etiqueta, hito, persona, estado, origen) y `rad task list|show|new|pick`; `pick` sin argumento pregunta en la terminal. La tarea de la sesión sale en `rad status` |
 | Rama y análisis | Hecho. `rad branch new` (rama `tipo/<id>-<slug>`, worktree en `.radome/worktrees/`, sesión) y `rad analyze` (Analyst con escritura; `--architect` lo encadena). Los artefactos se registran al terminar |
 | MR | Hecho. `rad mr create` con plantilla, tarea enlazada y evidencia; vista previa y publicación solo con confirmación (`--yes`, el botón o la respuesta). `rad mr validate` emite un `gate.result` por paso; `rad mr review` lanza un revisor de solo lectura y deja `review.md` atado al commit; `--publish` lo comenta en la MR. Código de salida 7: necesita tu aprobación |
-| Pendiente | El recorrido real issue → MR en borrador en GitHub (criterio de salida); fallback de motor (RF-M2-07) con el orquestador de F6 |
+| Pendiente | Con el orquestador de F6: evidencia (`rad run verify`), manifiesto obligatorio y fallback de motor (RF-M2-07) |
 
 ## F6 · Orquestación completa (3 sem)
 
