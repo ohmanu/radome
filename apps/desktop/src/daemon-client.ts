@@ -23,6 +23,16 @@ export async function findDaemon(): Promise<DaemonEndpoint> {
   return (await r.json()) as DaemonEndpoint;
 }
 
+/** A daemon error: the message is for people, the JSON-RPC code for code. */
+export class DaemonError extends Error {
+  readonly code: number;
+  constructor(e: RpcError) {
+    super(e.message);
+    this.name = 'DaemonError';
+    this.code = e.code;
+  }
+}
+
 type Listener<N extends NotificationName> = (p: NotificationParams<N>) => void;
 
 /** JSON-RPC 2.0 client for radomed over a loopback WebSocket. */
@@ -87,7 +97,7 @@ export class DaemonClient {
     const p = m.id === undefined ? undefined : this.pending.get(m.id);
     if (!p || m.id === undefined) return;
     this.pending.delete(m.id);
-    if (m.error) p.reject(new Error(`${m.error.message} (${m.error.code})`));
+    if (m.error) p.reject(new DaemonError(m.error));
     else p.resolve(m.result);
   }
 }
