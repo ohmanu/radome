@@ -1,0 +1,33 @@
+task_id: '5'
+feature_id: DESKTOP.DAEMON_ERRORS
+base_sha: 03ed9b27d7c2b2d3d7bdfb2ab04b2b3ab336fff3
+scope:
+  - apps/desktop/src/daemon-client.ts
+  - apps/desktop/src/daemon-client.test.ts
+acceptance_criteria:
+  - id: AC1
+    description: 'Cuando el daemon responde {error:{code:-32012,message:M}}, DaemonClient.call rechaza con un error cuyo message es exactamente M, sin «(-32012)» ni ningún sufijo con el código.'
+    mandatory: true
+  - id: AC2
+    description: 'El error rechazado es instanceof DaemonError (y de Error) y expone code === -32012 (numérico).'
+    mandatory: true
+  - id: AC3
+    description: 'Una respuesta con result sigue resolviendo con ese result, y las notificaciones siguen llegando a los listeners de on().'
+    mandatory: true
+  - id: AC4
+    description: 'Los errores que no vienen del daemon (sin conexión, conexión cerrada) siguen siendo Error simples con su texto actual.'
+    mandatory: false
+  - id: AC5
+    description: 'Las vistas del escritorio (hooks.ts, WorkViews, MemoryView, AgentsView, App, Terminal) pintan e.message; ninguna arma el texto con String(e) ni con interpolación del error. Se comprueba con grep en la revisión.'
+    mandatory: true
+  - id: AC6
+    description: 'pnpm typecheck, pnpm lint y pnpm test pasan en verde.'
+    mandatory: true
+  - id: AC7
+    description: "DaemonError expone data tal como llega en RpcError.data (p. ej. {kind:'auth'}) y undefined si no viene; message y code no cambian. Sujeto a aprobar ADR-0008 punto 4 (pregunta abierta 2)."
+    mandatory: false
+risk: low
+budget:
+  tokens: 60000
+  minutes: 30
+approval: pending

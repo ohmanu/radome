@@ -23,13 +23,15 @@ export async function findDaemon(): Promise<DaemonEndpoint> {
   return (await r.json()) as DaemonEndpoint;
 }
 
-/** A daemon error: the message is for people, the JSON-RPC code for code. */
+/** A daemon error: the message is for people, `code` and `data` for code (ADR-0008). */
 export class DaemonError extends Error {
   readonly code: number;
+  readonly data?: unknown;
   constructor(e: RpcError) {
     super(e.message);
     this.name = 'DaemonError';
     this.code = e.code;
+    if (e.data !== undefined) this.data = e.data;
   }
 }
 
