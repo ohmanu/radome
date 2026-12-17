@@ -449,3 +449,38 @@ export async function mrCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Outc
   }
   throw new UsageError('uso: rad mr create|status|validate|review');
 }
+
+/** `rad run verify [tarea]` (RF-M3-06): the runner verifies HEAD and writes evidence.json. */
+export async function runCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Outcome> {
+  const ref = p.args[0];
+  // Each check is a gate.result as it finishes: show them live, the run can take minutes.
+  const off = env.json
+    ? () => {}
+    : c.on('rad.event', (e) => {
+        if (e.type === 'gate.result' && e.gate.startsWith('verify.'))
+          env.write(`${mark(STEP_MARK[e.status], env.style)} ${e.gate.slice(7).padEnd(16)} ${e.status}`);
+      });
+  if (!env.json) env.write('Verificando el último commit…');
+  let r;
+  try {
+    r = await c.call('run.verify', { ...scope(env), ...(ref ? { ref } : {}) });
+  } finally {
+    off();
+  }
+  const pending = r.checks.filter((k) => k.status !== 'PASS');
+  return {
+    code: r.overall === 'PASS' && !r.errors.length ? 0 : EXIT_GATE,
+    data: r,
+    lines: [
+      '',
+      `EVIDENCIA · tarea ${r.taskId} · ${r.sha.slice(0, 7)} · ${r.environment}`,
+      ...pending.flatMap((k) => [
+        `${mark(STEP_MARK[k.status], env.style)} ${k.id.padEnd(16)} ${k.status.padEnd(8)} ${k.reason ?? ''}`,
+        ...(k.artifact ? [`  ${' '.repeat(16)} → ${k.artifact}`] : []),
+      ]),
+      r.overall === 'PASS' && !r.errors.length
+        ? `${mark('ok', env.style)} ${r.checks.length - pending.length} comprobaciones en verde · ${r.evidence}`
+        : `${mark(r.overall === 'FAIL' ? 'fail' : 'warn', env.style)} ${r.overall} · ${r.evidence}${r.errors.length ? ` · ${r.errors.join(', ')}` : ''}`,
+    ],
+  };
+}

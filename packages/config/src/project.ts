@@ -122,7 +122,10 @@ export function initProject(dir: string, kit: Kit, o: InitOptions = {}): InitRes
   mkdirSync(join(root, RADOME_DIR), { recursive: true });
   writeFileSync(cfgPath, yaml);
   const ignore = join(root, RADOME_DIR, '.gitignore');
-  writeFileSync(ignore, '# Datos locales de RADOME: no se versionan.\nworktrees/\nmemory/*.db*\nlocal/\n');
+  writeFileSync(
+    ignore,
+    '# Datos locales de RADOME: no se versionan.\nworktrees/\nmemory/*.db*\nlocal/\n# Evidencia y logs del runner: van atados a un commit, no se commitean.\ntasks/*/evidence.json\ntasks/*/runs/\n',
+  );
   return { dir: root, files: [cfgPath, ignore], stack, detected };
 }
 

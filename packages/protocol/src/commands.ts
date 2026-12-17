@@ -55,6 +55,11 @@ export const RAD_COMMANDS: readonly RadCommand[] = [
     insert: 'rad analyze ',
     summary: 'Brief, manifiesto y plan por el Analyst',
   },
+  {
+    usage: 'rad run verify [tarea]',
+    insert: 'rad run verify',
+    summary: 'Verifica el último commit y escribe la evidencia',
+  },
   { usage: 'rad mr create', insert: 'rad mr create', summary: 'Abre la MR en borrador (pide confirmación)' },
   { usage: 'rad mr validate', insert: 'rad mr validate', summary: 'Valida la MR paso a paso' },
   { usage: 'rad mr review [n]', insert: 'rad mr review ', summary: 'Revisión independiente de una MR' },

@@ -9,13 +9,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { realExec, type Exec } from '@radome/git';
 import type { EngineInfo, StoredEvent } from '@radome/protocol';
 import { FakeEngine } from '@radome/providers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
 import { Daemon } from './rpc-server.ts';
+import type { ShellRun } from './verify.ts';
 
 type Msg = {
   id?: number;
@@ -114,7 +115,7 @@ function fakeGh() {
   return { exec, prs, calls };
 }
 
-async function setup() {
+async function setup(work: { shell?: ShellRun } = {}) {
   const home = tmp();
   const fake = new FakeEngine();
   const gh = fakeGh();
@@ -130,7 +131,7 @@ async function setup() {
     launcher: fake.launcher,
     engines: async () => ENGINES,
     memory: { embedder: null, watch: false, git: () => undefined },
-    work: { exec: gh.exec },
+    work: { exec: gh.exec, ...work },
   });
   daemons.push(daemon);
   const sent: Msg[] = [];
@@ -408,5 +409,83 @@ describe('git, tasks and merge requests', () => {
     expect(br['sessionId']).toBeUndefined();
     expect((await call('git.branches', { dir })).result).toMatchObject({ mrs: false });
     expect((await call('mr.review', { dir: br['worktree'] })).error?.message).toContain('no hay cambios');
+  });
+});
+
+describe('verification runner (rad run verify, RF-M3-06)', () => {
+  it('verifies HEAD, writes the evidence and the MR gate accepts it', { timeout: 60_000 }, async () => {
+    const ran: string[] = [];
+    let lint = 0;
+    const shell: ShellRun = async ({ command, cwd, log }) => {
+      ran.push(command);
+      expect(existsSync(join(cwd, '.radome', 'radome.yaml'))).toBe(true);
+      mkdirSync(dirname(log), { recursive: true });
+      writeFileSync(log, `$ ${command}\n`);
+      return { code: command === 'pnpm lint' ? lint : 0, ms: 3 };
+    };
+    const { call, events } = await setup({ shell });
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Verificar', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+    const folder = join(wt, '.radome', 'tasks', 'L1');
+    mkdirSync(folder, { recursive: true });
+    const manifest = (approval: string) =>
+      writeFileSync(
+        join(folder, 'manifest.yaml'),
+        `task_id: L1\nbase_sha: x\nscope: [src/]\nacceptance_criteria:\n  - {id: AC1, description: suma, mandatory: true, verify: "pnpm vitest run -t AC1"}\n  - {id: AC2, description: opcional, mandatory: false}\nrisk: low\nbudget: {tokens: 1000, minutes: 10}\napproval: ${approval}\n`,
+      );
+    manifest('pending');
+
+    // Uncommitted work outside .radome/tasks/: no evidence for a commit that is not there.
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 3;\n');
+    const dirty = await call('run.verify', { dir: wt });
+    expect(dirty.error?.message).toContain('hay cambios sin commitear (src/a.ts)');
+    git(wt, 'commit', '-q', '-am', 'feat: suma');
+    const sha = git(wt, 'rev-parse', 'HEAD');
+
+    // A pending manifest: the gates run, its commands do not, and AC1 blocks.
+    let r = (await call('run.verify', { dir: wt })).result!;
+    expect(ran).toEqual(['pnpm typecheck', 'pnpm lint', 'pnpm test']);
+    expect(r).toMatchObject({ taskId: 'L1', sha, environment: 'isolated-test', overall: 'BLOCKED' });
+    expect(r['checks'].find((c: { id: string }) => c.id === 'AC1')).toMatchObject({
+      status: 'BLOCKED',
+      reason: expect.stringContaining('pending'),
+    });
+
+    // Approved: AC1 runs; the optional AC2 without a command stays out of the report.
+    manifest('approved');
+    ran.length = 0;
+    r = (await call('run.verify', { dir: wt })).result!;
+    expect(ran).toEqual(['pnpm typecheck', 'pnpm lint', 'pnpm test', 'pnpm vitest run -t AC1']);
+    expect(r).toMatchObject({ overall: 'PASS', errors: [], evidence: '.radome/tasks/L1/evidence.json' });
+    const ev = JSON.parse(readFileSync(join(folder, 'evidence.json'), 'utf8'));
+    expect(ev).toMatchObject({ task_id: 'L1', commit: sha, overall: 'PASS', runner: 'radome' });
+    expect(ev.criteria.map((c: { id: string }) => c.id)).toEqual([
+      'gate:compile',
+      'gate:lint',
+      'gate:tests',
+      'AC1',
+    ]);
+    expect(existsSync(join(wt, ev.criteria[3].artifact))).toBe(true);
+    // The runner's files do not make the tree dirty, and git ignores them.
+    expect(git(wt, 'status', '--porcelain', '--', 'src')).toBe('');
+    expect(git(wt, 'check-ignore', '.radome/tasks/L1/evidence.json')).toContain('evidence.json');
+
+    const v = (await call('mr.validate', { dir: wt })).result!;
+    expect(v['steps'].find((s: { id: string }) => s.id === 'evidence')).toMatchObject({ status: 'PASS' });
+    const verifyGates = events().filter((e) => e.type === 'gate.result' && e.gate.startsWith('verify.'));
+    expect(verifyGates).toHaveLength(10);
+    expect(
+      events().some((e) => e.type === 'artifact.created' && e.kind === 'evidence' && e.sha === sha),
+    ).toBe(true);
+
+    // A failing gate fails the evidence.
+    lint = 1;
+    r = (await call('run.verify', { dir: wt })).result!;
+    expect(r).toMatchObject({ overall: 'FAIL', errors: ['overall must be PASS', 'gate:lint: not PASS'] });
+    expect(r['checks'][1]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
+
+    // Outside a task branch there is nothing to verify.
+    expect((await call('run.verify', { dir })).error?.message).toContain('no sé qué tarea verificar');
   });
 });

@@ -126,7 +126,7 @@ async function setup() {
       },
     ],
     memory: { embedder: null, watch: false, git: () => undefined },
-    work: { exec: forge.exec },
+    work: { exec: forge.exec, shell: async () => ({ code: 0, ms: 1 }) },
   });
   daemons.push(daemon);
   const dir = tmp();
@@ -218,6 +218,13 @@ describe('rad task, branch, analyze and mr', () => {
     expect(v.code).toBe(3);
     expect(v.lines.join('\n')).toMatch(/evidence\s+BLOCKED/);
     expect(v.lines.at(-1)).toContain('siguiente: evidence');
+
+    // The runner, its checks followed live.
+    const ver = await rad({ cwd: wt }, 'run', 'verify');
+    expect(written.join('\n')).toMatch(/gate:tests\s+PASS/);
+    expect(ver.lines.join('\n')).toContain('EVIDENCIA · tarea 12');
+    expect(ver.lines.at(-1)).toContain('.radome/tasks/12/evidence.json');
+    await expect(rad({ cwd: wt }, 'run', 'nada')).rejects.toThrow('acción desconocida');
 
     // Review, followed live, then published with --yes.
     const runs = fake.runs.length;

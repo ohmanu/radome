@@ -179,7 +179,7 @@ gantt
 | Selector de tareas | Hecho. Vista TAREAS con filtros (búsqueda, etiqueta, hito, persona, estado, origen) y `rad task list|show|new|pick`; `pick` sin argumento pregunta en la terminal. La tarea de la sesión sale en `rad status` |
 | Rama y análisis | Hecho. `rad branch new` (rama `tipo/<id>-<slug>`, worktree en `.radome/worktrees/`, sesión) y `rad analyze` (Analyst con escritura; `--architect` lo encadena). Los artefactos se registran al terminar |
 | MR | Hecho. `rad mr create` con plantilla, tarea enlazada y evidencia; vista previa y publicación solo con confirmación (`--yes`, el botón o la respuesta). `rad mr validate` emite un `gate.result` por paso; `rad mr review` lanza un revisor de solo lectura y deja `review.md` atado al commit; `--publish` lo comenta en la MR. Código de salida 7: necesita tu aprobación |
-| Pendiente | Con el orquestador de F6: evidencia (`rad run verify`), manifiesto obligatorio y fallback de motor (RF-M2-07) |
+| Pendiente | Con el orquestador de F6: ~~evidencia (`rad run verify`)~~ (hecho en F6), manifiesto obligatorio y fallback de motor (RF-M2-07) |
 
 ## F6 · Orquestación completa (3 sem)
 
@@ -193,6 +193,17 @@ gantt
 | `rad compact`, `rad reflect` | Compactación de contexto y bucle de mejora. |
 
 **Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente.
+
+**Estado (2026-12-17)**: en curso. La fase se parte en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
+
+| Entrega | Estado |
+|---|---|
+| 1 · Runner de verificación y evidencia | Hecho. `rad run verify [tarea]` (RPC `run.verify`) ejecuta sobre HEAD los gates del perfil de stack (`compile`, `lint`, `tests`…) y el `verify` de cada criterio del manifiesto, este último solo si el manifiesto está aprobado. Escribe `evidence.json` atado al SHA con un log por fila, emite un `gate.result` por comprobación y se niega a verificar con cambios sin commitear. El gate de evidencia de `rad mr validate` ya se cumple sin escribir JSON a mano. Decisión en [ADR-0009](../adr/0009-runner-de-verificacion.md) |
+| 2 · Aplicador de políticas | Pendiente. `policy.yaml` evaluado en el daemon antes de cada acción privilegiada, con un test por prohibición |
+| 3 · Workflows en el daemon | Pendiente. `feature`, `bug`, `spike` y `refactor` como ejecuciones persistentes (`workflow.transition`), con gates del runner y cola de aprobaciones |
+| 4 · Scheduler | Pendiente. Workers en paralelo, presupuesto, reintentos, `BLOCKED`/`FAILED` y fallback de motor (RF-M2-07) |
+| 5 · Skills | Pendiente. `rad skills list|add|sync|pin|remove` y adaptadores generados |
+| 6 · `rad compact`, `rad reflect` | Pendiente |
 
 ## F7 · Visor gráfico y documentación (2 sem)
 

@@ -33,6 +33,10 @@
           },
           "mandatory": {
             "type": "boolean"
+          },
+          "verify": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": ["id", "description", "mandatory"],

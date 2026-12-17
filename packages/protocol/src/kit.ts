@@ -141,7 +141,15 @@ export const TaskManifest = z.strictObject({
   base_sha: z.string(),
   scope: ids.min(1),
   acceptance_criteria: z
-    .array(z.strictObject({ id: z.string(), description: z.string(), mandatory: z.boolean() }))
+    .array(
+      z.strictObject({
+        id: z.string(),
+        description: z.string(),
+        mandatory: z.boolean(),
+        /** Command the verification runner runs in the checkout to prove it (exit 0 = PASS). */
+        verify: z.string().min(1).optional(),
+      }),
+    )
     .min(1),
   risk: z.enum(['low', 'medium', 'high']),
   budget: z.union([

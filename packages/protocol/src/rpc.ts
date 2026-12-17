@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
-import { Engine, Role } from './common.ts';
+import { Engine, GateStatus, Role } from './common.ts';
+import { VerifyCheck } from './evidence.ts';
 import { RadEvent } from './events.ts';
 import {
   Branch,
@@ -449,6 +450,25 @@ export const Methods = {
       /** `READY_TO_MERGE_BY_HUMAN` once every step passes; RADOME never merges. */
       result: z.string().optional(),
       next: MrStep.optional(),
+    }),
+  },
+  /**
+   * The verification runner (RF-M3-06): runs the stack gates and the approved manifest's
+   * `verify` commands on HEAD and writes `evidence.json` bound to that commit. The tree must be
+   * clean outside `.radome/tasks/`. Long: it returns when every command has finished.
+   */
+  'run.verify': {
+    params: RepoScope.extend({ ref: z.string().optional() }),
+    result: z.object({
+      taskId: z.string(),
+      sha: z.string(),
+      environment: z.string(),
+      overall: GateStatus,
+      checks: z.array(VerifyCheck),
+      /** Path of evidence.json, relative to the checkout. */
+      evidence: z.string(),
+      /** What the evidence gate of `rad mr validate` will say about it; empty = valid. */
+      errors: z.array(z.string()),
     }),
   },
   /** An independent Reviewer agent on a merge request, yours or someone else's (RF-M4-08). */

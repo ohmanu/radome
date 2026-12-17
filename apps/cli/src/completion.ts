@@ -16,6 +16,7 @@ const RESOURCES = [
   'branch',
   'analyze',
   'mr',
+  'run',
   'daemon',
   'splash',
   'completion',

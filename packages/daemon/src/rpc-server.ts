@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import {
   ProjectError,
+  composeStacks,
   defaultKitDir,
   initProject,
   loadKit,
@@ -60,6 +61,7 @@ import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@
 import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
 import { WorkError, WorkService } from './work.ts';
+import type { ShellRun } from './verify.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
@@ -100,7 +102,7 @@ export interface DaemonOptions {
   /** Shared memory (tests: a fake embedder or `null`, no watcher, no git). */
   memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
   /** How git, gh and glab run (tests: a fake for the forges). */
-  work?: { exec?: Exec };
+  work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number };
 }
 
 class RpcFailure extends Error {
@@ -275,6 +277,9 @@ export class Daemon {
       ask: (a) =>
         this.ask({ ...a, sessionId: a.sessionId ?? this.sessionIn(a.cwd, basename(a.cwd) || 'tarea') }),
       exec: opts.work?.exec,
+      stacks: (ids) => composeStacks(this.kit(), ids),
+      shell: opts.work?.shell,
+      verifyTimeoutMs: opts.work?.verifyTimeoutMs,
     });
   }
 
@@ -956,6 +961,8 @@ export class ConnectionHandler implements PtySubscriber {
           return d.work.mrStatus(this.memoryDir(p), p['number'] as number | undefined);
         case 'mr.validate':
           return d.work.mrValidate(this.memoryDir(p), p['number'] as number | undefined, this.sessionTask(p));
+        case 'run.verify':
+          return d.work.runVerify(this.memoryDir(p), p['ref'] as string | undefined, this.sessionTask(p));
         case 'mr.review':
           return d.work.mrReview(this.memoryDir(p), {
             number: p['number'] as number | undefined,

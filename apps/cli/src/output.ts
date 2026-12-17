@@ -65,6 +65,8 @@ TAREAS, RAMAS Y MR
                                   rama + worktree en .radome/worktrees/ + sesión
   rad analyze <tarea> [--architect] [--engine motor] [--detach]
                                   brief, manifiesto y plan en .radome/tasks/<tarea>/
+  rad run verify [<tarea>]        comprueba el último commit (gates del stack y criterios
+                                  del manifiesto aprobado) y escribe evidence.json
   rad mr create [<tarea>] [--base rama] [--title t] [--ready] [--yes]
                                   MR en borrador con plantilla y evidencia (pide confirmación)
   rad mr status [n]               estado y checks de CI

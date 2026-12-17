@@ -57,6 +57,7 @@ export const ACTIONS: Record<string, string[]> = {
   task: ['list', 'show', 'new', 'pick'],
   branch: ['list', 'graph', 'new'],
   mr: ['create', 'status', 'validate', 'review'],
+  run: ['verify'],
   memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 

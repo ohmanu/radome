@@ -2,3 +2,6 @@
 worktrees/
 memory/*.db*
 local/
+# Evidencia y logs del runner: van atados a un commit, no se commitean.
+tasks/*/evidence.json
+tasks/*/runs/

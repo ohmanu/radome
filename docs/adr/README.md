@@ -10,5 +10,6 @@
 | [0006](0006-gramatica-rad.md) | Gramática del comando `rad` | Propuesta |
 | [0007](0007-forjas-gh-glab-worktrees.md) | Forjas vía `gh`/`glab`, worktrees y publicar con confirmación | Propuesta |
 | [0008](0008-errores-rpc-en-clientes.md) | Errores RPC en los clientes: el mensaje para personas, `code` y `data` para el código | Propuesta |
+| [0009](0009-runner-de-verificacion.md) | El runner de verificación escribe la evidencia, no los agentes | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

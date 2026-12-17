@@ -3,7 +3,7 @@ feature_id: TICKETS.DETAIL
 base_sha: REPLACE
 scope: [frontend/path-to-confirm]
 acceptance_criteria:
-  - {id: AC1, description: Muestra detalle autorizado, mandatory: true}
+  - {id: AC1, description: Muestra detalle autorizado, mandatory: true, verify: 'pnpm vitest run -t "AC1"'}
   - {id: AC2, description: Deniega acceso no autorizado, mandatory: true}
 risk: medium
 budget: configure
