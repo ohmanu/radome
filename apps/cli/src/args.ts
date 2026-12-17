@@ -62,7 +62,7 @@ export const ACTIONS: Record<string, string[]> = {
   branch: ['list', 'graph', 'new'],
   mr: ['create', 'status', 'validate', 'review'],
   run: ['verify'],
-  flow: ['start', 'status', 'list', 'advance', 'approve', 'reject'],
+  flow: ['start', 'run', 'stop', 'status', 'list', 'advance', 'approve', 'reject'],
   memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 

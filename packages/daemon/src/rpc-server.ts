@@ -65,6 +65,7 @@ import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
 import { WorkError, WorkService } from './work.ts';
 import { FlowService } from './flows.ts';
+import { Scheduler } from './scheduler.ts';
 import type { ShellRun } from './verify.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
@@ -106,7 +107,7 @@ export interface DaemonOptions {
   /** Shared memory (tests: a fake embedder or `null`, no watcher, no git). */
   memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
   /** How git, gh and glab run (tests: a fake for the forges). */
-  work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number };
+  work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number; pollMs?: number };
 }
 
 class RpcFailure extends Error {
@@ -198,6 +199,7 @@ export class Daemon {
   private readonly started: number;
   private flowsState: FlowsState;
   readonly flows: FlowService;
+  readonly scheduler: Scheduler;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -324,9 +326,38 @@ export class Daemon {
             return 'isolated-test';
           }
         },
+        job: (run) => (this.scheduler as Scheduler | undefined)?.job(run),
       },
       this.work,
     );
+    this.scheduler = new Scheduler(
+      {
+        flows: () => this.flowsState,
+        agents: () => this.agentsState,
+        policy: () => {
+          try {
+            return this.kit().policy;
+          } catch {
+            return undefined;
+          }
+        },
+        engines: () => this.engines(),
+        stopAgent: (id) => {
+          try {
+            this.agentManager.stop(id);
+          } catch {
+            /* already finished */
+          }
+        },
+        reassign: (id, engine) => this.agentManager.reassign(id, engine),
+        now: () => this.now(),
+        pollMs: opts.work?.pollMs,
+      },
+      this.flows,
+      this.work,
+    );
+    // Auto runs left by a previous radomed pick up where they were.
+    this.scheduler.kick();
   }
 
   /** An open session in `cwd` (focused), or a new one with a free name. */
@@ -408,6 +439,7 @@ export class Daemon {
     this.flowsState = applyFlowEvent(this.flowsState, stored);
     // The work service is built after the first events (session recovery) can be emitted.
     (this.work as WorkService | undefined)?.onEvent(stored);
+    (this.scheduler as Scheduler | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
   }
@@ -499,7 +531,13 @@ export class Daemon {
     return [...this.connections].some((c) => c.isDesktop);
   }
 
+  /** rad flow stop: the agent working the run stops too. */
+  agentManagerStop(id: string): void {
+    this.agentManager.stop(id);
+  }
+
   shutdown(): void {
+    this.scheduler.stop();
     this.agentManager.shutdown();
     this.memory.close();
     this.hub.killAll();
@@ -1027,6 +1065,34 @@ export class ConnectionHandler implements PtySubscriber {
           });
         case 'flow.list':
           return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
+        case 'flow.run': {
+          const dir = this.memoryDir(p);
+          const ref = p['ref'] as string | undefined;
+          const taskHint = this.sessionTask(p);
+          let run;
+          try {
+            run = await d.flows.runOf(dir, ref, taskHint);
+          } catch (e) {
+            if (!(e instanceof WorkError) || e.kind !== 'not_found') throw e;
+            await d.flows.start(dir, { ref, taskHint, workflow: p['workflow'] as string | undefined });
+            run = await d.flows.runOf(dir, ref, taskHint);
+          }
+          d.flows.setAuto(run, true);
+          return d.flows.status(dir, { ref: run.taskId });
+        }
+        case 'flow.stop': {
+          const dir = this.memoryDir(p);
+          const run = await d.flows.runOf(dir, p['ref'] as string | undefined, this.sessionTask(p));
+          const job = d.scheduler.job(run);
+          d.flows.setAuto(run, false, 'detenido por una persona');
+          if (job?.agentId)
+            try {
+              d.agentManagerStop(job.agentId);
+            } catch {
+              /* already finished */
+            }
+          return d.flows.status(dir, { ref: run.taskId });
+        }
         case 'flow.advance':
           return d.flows.advance(this.memoryDir(p), {
             ref: p['ref'] as string | undefined,

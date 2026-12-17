@@ -24,8 +24,12 @@ export interface FlowRun extends WorkflowRun {
   workflow: string;
   /** A person's decisions on the current state's gates; cleared when the state changes. */
   attested: Record<string, { approved: boolean; note?: string | undefined }>;
-  /** Why the run waits for a person (BLOCKED). */
+  /** Why the run waits for a person (BLOCKED, or a gate only a person can pass). */
   pending?: string | undefined;
+  /** The scheduler drives it (rad flow run). */
+  auto: boolean;
+  /** Start of the scheduler's budget window: auto on, or the last resume. */
+  autoSince?: string | undefined;
   startedAt: string;
   updatedAt: string;
 }
@@ -66,9 +70,18 @@ export function applyFlowEvent(state: FlowsState, e: StoredEvent): FlowsState {
         retries: 0,
         history: [],
         attested: {},
+        auto: false,
         startedAt: e.ts,
         updatedAt: e.ts,
       });
+    case 'workflow.auto': {
+      const hit = find(e.taskId, e.repo);
+      if (!hit) return state;
+      const next: FlowRun = { ...hit.run, auto: e.on, updatedAt: e.ts };
+      if (e.on) next.autoSince = e.ts;
+      else delete next.autoSince;
+      return put(hit.key, next);
+    }
     case 'workflow.transition': {
       const hit = find(e.taskId, e.repo);
       if (!hit) return state;
@@ -86,6 +99,8 @@ export function applyFlowEvent(state: FlowsState, e: StoredEvent): FlowsState {
         delete next.blockedFrom;
         delete next.pending;
       }
+      // A person resumed it: the scheduler gets a fresh budget.
+      if (e.from === 'BLOCKED' && run.auto) next.autoSince = e.ts;
       return put(hit.key, next);
     }
     case 'approval.requested': {

@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { realExec, type Exec } from '@radome/git';
 import type { EngineInfo, StoredEvent } from '@radome/protocol';
 import { FakeEngine } from '@radome/providers';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
 import { Daemon } from './rpc-server.ts';
 import type { ShellRun } from './verify.ts';
@@ -34,8 +34,11 @@ const tmp = () => {
   return d;
 };
 const daemons: Daemon[] = [];
-afterEach(() => {
-  for (const d of daemons.splice(0)) d.memory.close();
+afterEach(async () => {
+  for (const d of daemons.splice(0)) {
+    await d.scheduler.drain();
+    d.memory.close();
+  }
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -115,7 +118,7 @@ function fakeGh() {
   return { exec, prs, calls };
 }
 
-async function setup(work: { shell?: ShellRun } = {}) {
+async function setup(work: { shell?: ShellRun; pollMs?: number } = {}, engines = ENGINES) {
   const home = tmp();
   const fake = new FakeEngine();
   const gh = fakeGh();
@@ -129,7 +132,7 @@ async function setup(work: { shell?: ShellRun } = {}) {
     cwd: () => home,
     env: () => ({ PATH: 'p' }),
     launcher: fake.launcher,
-    engines: async () => ENGINES,
+    engines: async () => engines,
     memory: { embedder: null, watch: false, git: () => undefined },
     work: { exec: gh.exec, ...work },
   });
@@ -736,5 +739,154 @@ describe('workflow runs (rad flow, RF-M3-02, ADR-0011)', () => {
     expect(
       (await call('flow.advance', { dir, ref: 'L1', alternative: 'not_reproduced' })).result!['status'],
     ).toMatchObject({ state: 'NOT_REPRODUCED', final: true });
+  });
+});
+
+describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
+  const shell =
+    (lint: () => number): ShellRun =>
+    async ({ command, log }) => {
+      mkdirSync(dirname(log), { recursive: true });
+      writeFileSync(log, `$ ${command}\n`);
+      return { code: command === 'pnpm lint' ? lint() : 0, ms: 1 };
+    };
+  const analysis = (wt: string, id: string, budget = '{tokens: 100000, minutes: 60}') => {
+    const folder = join(wt, '.radome', 'tasks', id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'brief.md'), '# Brief\n\nSumar.\n');
+    writeFileSync(join(folder, 'plan.md'), '# Plan\n\n1. Sumar.\n');
+    writeFileSync(
+      join(folder, 'manifest.yaml'),
+      `task_id: ${id}\nbase_sha: x\nscope: [src/]\nacceptance_criteria:\n  - {id: AC1, description: suma, mandatory: true, verify: "pnpm vitest run -t AC1"}\nrisk: low\nbudget: ${budget}\napproval: pending\n`,
+    );
+  };
+  const status = async (call: Awaited<ReturnType<typeof setup>>['call'], wt: string) =>
+    (await call('flow.status', { dir: wt })).result!;
+
+  it(
+    'drives a feature through agents and the runner, asking a person only for scope and MR',
+    { timeout: 60_000 },
+    async () => {
+      let lint = 1;
+      const { call, fake, events } = await setup({ shell: shell(() => lint) });
+      const dir = await project(call);
+      await call('task.new', { dir, title: 'Auto', type: 'feat' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+      const until = async (state: string, check?: (s: NonNullable<Msg['result']>) => boolean) =>
+        vi.waitFor(
+          async () => {
+            const s = await status(call, wt);
+            expect(s['state']).toBe(state);
+            if (check) expect(check(s)).toBe(true);
+            return s;
+          },
+          { timeout: 20_000, interval: 20 },
+        );
+
+      // flow.run starts the run and the analyst gets to work.
+      const s = (await call('flow.run', { dir, ref: 'L1' })).result!;
+      expect(s).toMatchObject({ taskId: 'L1', state: 'NEW', auto: true });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+      expect(fake.last.opts.request.write).toBe(true);
+      expect((await status(call, wt))['job']).toMatchObject({ kind: 'analyze', why: 'falta brief' });
+      analysis(wt, 'L1');
+      fake.last.play({ kind: 'done' });
+
+      // PLANNED: scope is a person's (autonomy L1).
+      let p = await until('PLANNED', (x) => x['pending']?.includes('scope_approved'));
+      expect(p['job']).toBeUndefined();
+      expect(
+        events().some((e) => e.type === 'approval.requested' && e.reason.startsWith('scope_approved')),
+      ).toBe(true);
+      await call('flow.approve', { dir: wt, gate: 'scope_approved', approved: true });
+
+      // IMPLEMENTING: the worker edits, RADOME commits; lint fails, the worker fixes it.
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(2));
+      expect(fake.last.opts.request.prompt).toContain('Toca solo estas rutas: src/');
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
+      fake.last.play({ kind: 'done' });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(3), { timeout: 20_000 });
+      expect(fake.last.opts.request.prompt).toContain('La última verificación falló');
+      expect(fake.last.opts.request.prompt).toContain('- lint');
+      expect(git(wt, 'log', '-1', '--format=%s')).toBe('feat: Auto (L1)');
+      p = await status(call, wt);
+      expect(p).toMatchObject({ state: 'IMPLEMENTING', retries: 1, job: { kind: 'implement' } });
+      lint = 0;
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 3;\n');
+      fake.last.play({ kind: 'done' });
+
+      // VERIFYING passes on its own; REVIEWING gets an independent review, then waits for the MR.
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(4), { timeout: 20_000 });
+      expect(fake.last.opts.request.write).toBe(false);
+      fake.last.play({ kind: 'text', text: 'VEREDICTO: APTO' }, { kind: 'done' });
+      await until('REVIEWING', (x) => x['pending']?.includes('rad mr create'));
+      await call('mr.create', { dir: wt, confirm: true });
+      p = await until('READY_FOR_MR');
+      expect(p).toMatchObject({ final: true, auto: true });
+      expect(
+        events()
+          .filter((e) => e.type === 'workflow.transition')
+          .map((e) => (e as { to: string }).to),
+      ).toEqual(['PLANNED', 'IMPLEMENTING', 'IMPLEMENTING', 'VERIFYING', 'REVIEWING', 'READY_FOR_MR']);
+    },
+  );
+
+  it(
+    'moves a failed agent to another engine, then blocks; stop and run again',
+    { timeout: 60_000 },
+    async () => {
+      const codex: EngineInfo = { ...ENGINES[0]!, id: 'codex', label: 'Codex', path: 'C:/bin/codex.exe' };
+      const { call, fake } = await setup({}, [...ENGINES, codex]);
+      const dir = await project(call);
+      await call('task.new', { dir, title: 'Cae', type: 'feat' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+      await call('flow.run', { dir: wt });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+      expect(fake.last.opts.engine).toBe('claude');
+      fake.last.play({ kind: 'error', message: 'sin cuota' });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(2));
+      expect(fake.last.opts.engine).toBe('codex');
+      fake.last.play({ kind: 'error', message: 'tampoco' });
+      const b = await vi.waitFor(async () => {
+        const s = await status(call, wt);
+        expect(s['state']).toBe('BLOCKED');
+        return s;
+      });
+      expect(b['pending']).toMatch(/falló: tampoco \(probado con claude, codex\)/);
+
+      // A person resumes it; the scheduler tries again, then is stopped with its agent.
+      await call('flow.approve', { dir: wt, approved: true });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(3));
+      const run = fake.last;
+      const s = (await call('flow.stop', { dir: wt })).result!;
+      expect(s['auto']).toBe(false);
+      expect(run.stopped).toBe(true);
+      expect((await call('flow.list', { dir })).result!['runs']).toMatchObject([
+        { taskId: 'L1', auto: false },
+      ]);
+    },
+  );
+
+  it('blocks a run over budget and stops its agent', { timeout: 60_000 }, async () => {
+    const { call, fake } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Caro', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+    analysis(wt, 'L1', '{tokens: 1000, minutes: 60}');
+    rmSync(join(wt, '.radome', 'tasks', 'L1', 'brief.md'));
+    await call('flow.run', { dir: wt });
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+    fake.last.play({ kind: 'usage', usage: { input: 900, output: 300, cacheRead: 0, cacheWrite: 0 } });
+    const b = await vi.waitFor(async () => {
+      const s = await status(call, wt);
+      expect(s['state']).toBe('BLOCKED');
+      return s;
+    });
+    expect(b['pending']).toBe('presupuesto agotado: 1200 tokens de 1000');
+    expect(fake.last.stopped).toBe(true);
   });
 });

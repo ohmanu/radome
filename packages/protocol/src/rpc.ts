@@ -102,8 +102,13 @@ export const FlowStatus = z.object({
   skill: z.string().optional(),
   /** What moves the run today. */
   next: z.string().optional(),
-  /** Why a person is needed (BLOCKED). */
+  /** Why a person is needed (BLOCKED, or a gate only a person can pass). */
   pending: z.string().optional(),
+  /** The scheduler drives it (rad flow run), and what it is doing now. */
+  auto: z.boolean(),
+  job: z
+    .object({ kind: z.string(), why: z.string(), agentId: z.string().optional(), startedAt: z.string() })
+    .optional(),
   history: z.array(z.object({ from: z.string(), to: z.string(), reason: z.string() })),
   updatedAt: z.string(),
 });
@@ -116,6 +121,7 @@ export const FlowSummary = z.object({
   state: z.string(),
   final: z.boolean(),
   pending: z.string().optional(),
+  auto: z.boolean(),
   updatedAt: z.string(),
 });
 export type FlowSummary = z.infer<typeof FlowSummary>;
@@ -533,6 +539,16 @@ export const Methods = {
   'flow.list': {
     params: z.object({ dir: z.string().optional(), all: z.boolean().optional() }),
     result: z.object({ runs: z.array(FlowSummary) }),
+  },
+  /** The scheduler drives the run: starts it if needed, then runs each state's job (ADR-0012). */
+  'flow.run': {
+    params: RepoScope.extend({ ref: z.string().optional(), workflow: z.string().optional() }),
+    result: FlowStatus,
+  },
+  /** The scheduler stops driving the run; its running agent is stopped. */
+  'flow.stop': {
+    params: RepoScope.extend({ ref: z.string().optional() }),
+    result: FlowStatus,
   },
   /** Evaluate the current state's gates and move if they allow it (or take an alternative exit). */
   'flow.advance': {

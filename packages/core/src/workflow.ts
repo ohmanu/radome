@@ -112,14 +112,16 @@ export function step(
   const failed = required.filter((g) => gates[g] === 'FAIL');
   if (failed.length) {
     const { retry_state, max_retries, otherwise } = wf.def.on_failure;
-    if (run.retries < max_retries) {
+    // A failure before the retry state (a rejected scope) has nothing to retry: it goes to a person.
+    const early = wf.def.states.indexOf(run.state) < wf.def.states.indexOf(retry_state);
+    if (!early && run.retries < max_retries) {
       const attempt = run.retries + 1;
       return {
         run: move(run, retry_state, `retry ${attempt}: ${failed.join(', ')}`, { retries: attempt }),
         outcome: { kind: 'retry', to: retry_state, attempt, failed },
       };
     }
-    const reason = `retries exhausted: ${failed.join(', ')}`;
+    const reason = early ? `failed: ${failed.join(', ')}` : `retries exhausted: ${failed.join(', ')}`;
     return {
       run: move(run, otherwise, reason, otherwise === BLOCKED ? { blockedFrom: run.state } : {}),
       outcome: { kind: 'blocked', to: otherwise, reason, gates: failed },

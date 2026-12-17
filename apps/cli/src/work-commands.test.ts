@@ -239,7 +239,16 @@ describe('rad task, branch, analyze and mr', () => {
     expect((await rad({ cwd: wt }, 'flow', 'reject', '--gate', 'scope_approved')).lines.join('\n')).toContain(
       'rechazado por una persona',
     );
-    expect((await rad({ cwd: wt }, 'flow', 'advance')).lines[0]).toContain('falla scope_approved');
+    const rej = await rad({ cwd: wt }, 'flow', 'advance');
+    expect(rej.code).toBe(7);
+    expect(rej.lines[0]).toContain('BLOCKED: failed: scope_approved');
+    // The scheduler takes it (nothing to do while BLOCKED), then lets go.
+    const auto = await rad({ cwd: wt }, 'flow', 'run');
+    expect(auto.code).toBe(0);
+    expect(auto.lines.join('\n')).toContain('auto     el scheduler la mueve');
+    expect(auto.lines.at(-1)).toBe('rad flow stop 12 la detiene · rad flow list para seguirla');
+    expect((await rad({}, 'flow', 'list')).lines.join('\n')).toMatch(/12\s+feature\s+BLOCKED\s+sí/);
+    expect((await rad({ cwd: wt }, 'flow', 'stop')).lines.join('\n')).not.toContain('auto ');
 
     // Review, followed live, then published with --yes.
     const runs = fake.runs.length;

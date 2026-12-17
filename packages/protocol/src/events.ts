@@ -159,6 +159,15 @@ export const RadEvent = z.discriminatedUnion('type', [
     state: z.string(),
     branch: z.string().optional(),
   }),
+  /** `rad flow run|stop`: the scheduler drives the run (or stops driving it). */
+  z.object({
+    ...base,
+    type: z.literal('workflow.auto'),
+    taskId: z.string(),
+    repo: z.string(),
+    on: z.boolean(),
+    reason: z.string().optional(),
+  }),
   /** A person's decision: on a gate the daemon cannot check, or on a BLOCKED run. */
   z.object({
     ...base,

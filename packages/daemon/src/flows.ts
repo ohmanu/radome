@@ -40,6 +40,10 @@ export interface FlowHost {
   config(root: string): RadomeConfig | undefined;
   policy(): PolicyFile | undefined;
   environment(): string;
+  /** What the scheduler is doing for a run, if anything. */
+  job?(
+    run: FlowRun,
+  ): { kind: string; why: string; agentId?: string | undefined; startedAt: number } | undefined;
 }
 
 /**
@@ -119,7 +123,7 @@ export class FlowService {
   }
 
   /** What the daemon can find about the run's checkout right now. */
-  private async facts(run: FlowRun): Promise<FlowFacts> {
+  async facts(run: FlowRun): Promise<FlowFacts> {
     const repo = await this.work.repo(run.root);
     const h = await repo.head();
     const headSha = (await repo.git(['rev-parse', 'HEAD'])).trim();
@@ -163,13 +167,14 @@ export class FlowService {
     };
   }
 
-  private async gates(run: FlowRun, wf: Workflow): Promise<GateEval[]> {
+  async gates(run: FlowRun, wf: Workflow, facts?: FlowFacts): Promise<GateEval[]> {
     if (run.state === 'BLOCKED' || isFinal(wf, run.state)) return [];
-    return evaluateGates(wf, run, await this.facts(run));
+    return evaluateGates(wf, run, facts ?? (await this.facts(run)));
   }
 
   private view(run: FlowRun, wf: Workflow, gates: GateEval[]): FlowStatus {
     const next = nextAction(wf, run, gates);
+    const job = this.host.job?.(run);
     return {
       taskId: run.taskId,
       workflow: run.workflow,
@@ -184,6 +189,17 @@ export class FlowService {
       ...(next.skill ? { skill: next.skill } : {}),
       ...(next.command ? { next: next.command } : {}),
       ...(run.pending ? { pending: run.pending } : {}),
+      auto: run.auto,
+      ...(job
+        ? {
+            job: {
+              kind: job.kind,
+              why: job.why,
+              ...(job.agentId ? { agentId: job.agentId } : {}),
+              startedAt: new Date(job.startedAt).toISOString(),
+            },
+          }
+        : {}),
       history: run.history,
       updatedAt: run.updatedAt,
     };
@@ -215,6 +231,7 @@ export class FlowService {
           state: r.state,
           final,
           ...(r.pending ? { pending: r.pending } : {}),
+          auto: r.auto,
           updatedAt: r.updatedAt,
         };
       })
@@ -245,11 +262,30 @@ export class FlowService {
     if (isFinal(wf, run.state))
       throw new WorkError('precondition', `la tarea ${run.taskId} ya terminó su workflow en ${run.state}`);
     const gates = o.alternative === undefined ? await this.gates(run, wf) : [];
+    const outcome = this.move(run, wf, gates, o.alternative);
+    const after = this.host.flows().runs.get(flowKey(run.repo, run.taskId))!;
+    return {
+      outcome: {
+        kind: outcome.kind,
+        ...('to' in outcome ? { to: outcome.to } : {}),
+        ...('reason' in outcome ? { reason: outcome.reason } : {}),
+        ...('gates' in outcome
+          ? { gates: outcome.gates }
+          : 'failed' in outcome
+            ? { gates: outcome.failed }
+            : {}),
+      },
+      status: this.view(after, wf, after === run ? gates : await this.gates(after, wf)),
+    };
+  }
+
+  /** Evaluate-and-move with gates already evaluated: records the gates and any transition. */
+  move(run: FlowRun, wf: Workflow, gates: readonly GateEval[], alternative?: string) {
     for (const g of gates)
       this.host.emit({ type: 'gate.result', taskId: run.taskId, gate: `flow.${g.gate}`, status: g.status });
     let r;
     try {
-      r = advanceFlow(wf, run, gates, o.alternative);
+      r = advanceFlow(wf, run, gates, alternative);
     } catch (e) {
       throw new WorkError('invalid', (e as Error).message);
     }
@@ -273,20 +309,49 @@ export class FlowService {
           reason: outcome.reason,
         });
     }
-    const after = this.host.flows().runs.get(flowKey(run.repo, run.taskId))!;
-    return {
-      outcome: {
-        kind: outcome.kind,
-        ...('to' in outcome ? { to: outcome.to } : {}),
-        ...('reason' in outcome ? { reason: outcome.reason } : {}),
-        ...('gates' in outcome
-          ? { gates: outcome.gates }
-          : 'failed' in outcome
-            ? { gates: outcome.failed }
-            : {}),
-      },
-      status: this.view(after, wf, after === run ? gates : await this.gates(after, wf)),
-    };
+    return outcome;
+  }
+
+  /** The scheduler gave up on this state: BLOCKED until a person decides. */
+  block(run: FlowRun, reason: string): void {
+    if (run.state === 'BLOCKED') return;
+    this.host.emit({
+      type: 'workflow.transition',
+      taskId: run.taskId,
+      repo: run.repo,
+      from: run.state,
+      to: 'BLOCKED',
+      reason,
+      retries: run.retries,
+    });
+    this.host.emit({ type: 'approval.requested', taskId: run.taskId, repo: run.repo, reason });
+  }
+
+  /** A person has to act for the run to go on; asked once per reason. */
+  ask(run: FlowRun, reason: string): void {
+    if (run.pending === reason) return;
+    this.host.emit({ type: 'approval.requested', taskId: run.taskId, repo: run.repo, reason });
+  }
+
+  /** The scheduler drives the run, or stops driving it. */
+  setAuto(run: FlowRun, on: boolean, reason?: string): void {
+    if (run.auto === on) return;
+    this.host.emit({
+      type: 'workflow.auto',
+      taskId: run.taskId,
+      repo: run.repo,
+      on,
+      ...(reason ? { reason } : {}),
+    });
+  }
+
+  /** The run of a task, by folder or ref (rad flow run|stop). */
+  async runOf(dir: string, ref?: string, taskHint?: string): Promise<FlowRun> {
+    return (await this.find(dir, ref, taskHint)).run;
+  }
+
+  workflowOf(run: FlowRun): Workflow {
+    return this.compiled(run.workflow);
   }
 
   async approve(

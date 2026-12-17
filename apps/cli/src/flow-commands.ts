@@ -23,6 +23,11 @@ export function flowLines(s: FlowStatus, env: Pick<WorkEnv, 'style'>): string[] 
   return [
     `FLUJO · tarea ${s.taskId} · ${s.workflow} · ${s.state}${s.final ? ' (terminado)' : ''}${s.retries ? ` · reintento ${s.retries}/${s.maxRetries}` : ''}`,
     ...(s.agent ? [`  trabaja  ${s.agent}${s.skill ? ` · skill ${s.skill}` : ''}`] : []),
+    ...(s.auto
+      ? [
+          `  auto     ${s.job ? `${s.job.kind}${s.job.agentId ? ` (${s.job.agentId})` : ''} · ${s.job.why}` : 'el scheduler la mueve'}`,
+        ]
+      : []),
     ...(s.pending ? [`  ${mark('warn', env.style)} espera a una persona: ${s.pending}`] : []),
     ...s.gates.map(
       (g) =>
@@ -43,6 +48,23 @@ export async function flowCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Ou
       const s = await c.call('flow.start', { ...at, ...(workflow ? { workflow } : {}) });
       return { code: 0, data: s, lines: flowLines(s, env) };
     }
+    case 'run': {
+      const workflow = flagStr(p, 'workflow');
+      const s = await c.call('flow.run', { ...at, ...(workflow ? { workflow } : {}) });
+      return {
+        code: 0,
+        data: s,
+        lines: [
+          ...flowLines(s, env),
+          '',
+          `rad flow stop ${s.taskId} la detiene · rad flow list para seguirla`,
+        ],
+      };
+    }
+    case 'stop': {
+      const s = await c.call('flow.stop', at);
+      return { code: 0, data: s, lines: flowLines(s, env) };
+    }
     case 'status': {
       const s = await c.call('flow.status', at);
       return { code: 0, data: s, lines: flowLines(s, env) };
@@ -55,8 +77,8 @@ export async function flowCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Ou
         code: 0,
         data: r,
         lines: table(
-          ['TAREA', 'WORKFLOW', 'ESTADO', 'ESPERA'],
-          r.runs.map((x) => [x.taskId, x.workflow, x.state, x.pending ?? '']),
+          ['TAREA', 'WORKFLOW', 'ESTADO', 'AUTO', 'ESPERA'],
+          r.runs.map((x) => [x.taskId, x.workflow, x.state, x.auto ? 'sí' : '', x.pending ?? '']),
         ),
       };
     }
@@ -94,5 +116,5 @@ export async function flowCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Ou
       return { code: 0, data: s, lines: flowLines(s, env) };
     }
   }
-  throw new UsageError('uso: rad flow start|status|list|advance|approve|reject [tarea]');
+  throw new UsageError('uso: rad flow start|run|stop|status|list|advance|approve|reject [tarea]');
 }

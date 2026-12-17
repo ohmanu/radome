@@ -327,6 +327,15 @@ describe('advanceFlow', () => {
       to: 'BLOCKED',
     });
   });
+  it('blocks a failure before the retry state instead of retrying it', () => {
+    const planned = { state: 'PLANNED', retries: 0, history: [] };
+    expect(advanceFlow(wf, planned, g({ scope_approved: 'FAIL' })).outcome).toEqual({
+      kind: 'blocked',
+      to: 'BLOCKED',
+      reason: 'failed: scope_approved',
+      gates: ['scope_approved'],
+    });
+  });
   it('takes a named alternative exit', () => {
     expect(
       advanceFlow(bug, { state: 'NEW', retries: 0, history: [] }, [], 'not_reproduced').outcome,

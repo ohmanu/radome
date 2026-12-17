@@ -61,6 +61,8 @@ export const RAD_COMMANDS: readonly RadCommand[] = [
     summary: 'Verifica el último commit y escribe la evidencia',
   },
   { usage: 'rad flow start [tarea]', insert: 'rad flow start ', summary: 'La tarea entra en su workflow' },
+  { usage: 'rad flow run [tarea]', insert: 'rad flow run ', summary: 'El scheduler mueve la tarea sola' },
+  { usage: 'rad flow stop [tarea]', insert: 'rad flow stop ', summary: 'Deja de mover la tarea' },
   { usage: 'rad flow status', insert: 'rad flow status', summary: 'Estado del workflow y siguiente paso' },
   { usage: 'rad flow advance', insert: 'rad flow advance', summary: 'Evalúa los gates y avanza' },
   { usage: 'rad flow list', insert: 'rad flow list', summary: 'Workflows activos y aprobaciones pendientes' },

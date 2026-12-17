@@ -18,6 +18,7 @@ import {
   layoutGraph,
   mrBody,
   mrTitle,
+  outOfScope,
   parseReview,
   parseTaskRef,
   reviewHeader,
@@ -460,23 +461,103 @@ export class WorkService {
       ...(o.architect
         ? {
             then: () =>
-              this.host.ask({
-                role: 'architect',
-                cwd: root,
-                sessionId: analyst.sessionId,
-                engine: o.engine,
-                model: o.model,
-                write: true,
-                prompt: [
-                  `Revisa el impacto arquitectónico de ${issue} con ${rel}/brief.md y ${rel}/plan.md.`,
-                  'Consulta los ADR en la memoria del proyecto. Si el cambio cruza módulos o contratos, ajusta plan.md',
-                  `y escribe ${rel}/adr-draft.md con contexto, decisión y consecuencias. No cambies código.`,
-                ].join('\n'),
-              }),
+              this.architect(root, task, { sessionId: analyst.sessionId, engine: o.engine, model: o.model }),
           }
         : {}),
     });
     return { agents, dir: folder };
+  }
+
+  /** The Architect on a task's brief and plan: impact, plan.md adjusted and adr-draft.md. */
+  architect(
+    root: string,
+    task: Pick<Task, 'id' | 'source'>,
+    o: { sessionId?: string | undefined; engine?: Engine | undefined; model?: string | undefined } = {},
+  ): Promise<AgentRun> {
+    const rel = relative(root, taskDir(root, task.id)).replace(/\\/g, '/');
+    const issue = task.source === 'local' ? `la tarea local ${task.id}` : `la issue #${task.id}`;
+    return this.host.ask({
+      role: 'architect',
+      cwd: root,
+      sessionId: o.sessionId,
+      engine: o.engine,
+      model: o.model,
+      write: true,
+      prompt: [
+        `Revisa el impacto arquitectónico de ${issue} con ${rel}/brief.md y ${rel}/plan.md.`,
+        'Consulta los ADR en la memoria del proyecto. Si el cambio cruza módulos o contratos, ajusta plan.md',
+        `y escribe ${rel}/adr-draft.md con contexto, decisión y consecuencias. No cambies código.`,
+      ].join('\n'),
+    });
+  }
+
+  /**
+   * A worker implements the task inside the manifest's scope (RF-M3-03). It edits files only:
+   * RADOME commits what it leaves (commitWork). `failures` are the evidence rows to fix.
+   */
+  implement(
+    root: string,
+    task: Pick<Task, 'id' | 'title' | 'source'>,
+    o: { role: Role; failures?: readonly string[] | undefined; sessionId?: string | undefined },
+  ): Promise<AgentRun> {
+    const tf = readTaskFiles(root, task.id);
+    const manifest = tf.manifest?.ok ? tf.manifest.value : undefined;
+    const rel = relative(root, taskDir(root, task.id)).replace(/\\/g, '/');
+    return this.host.ask({
+      role: o.role,
+      cwd: root,
+      sessionId: o.sessionId,
+      write: true,
+      prompt: [
+        `Implementa la tarea ${task.source === 'local' ? task.id : `#${task.id}`}: «${task.title}».`,
+        `Sigue ${rel}/plan.md y cumple los criterios de ${rel}/manifest.yaml${manifest ? ` (${manifest.acceptance_criteria.map((c) => c.id).join(', ')})` : ''}.`,
+        `Toca solo estas rutas: ${manifest?.scope.join(', ') ?? 'las del plan'}. Escribe los tests de cada criterio.`,
+        'No hagas commit ni push: RADOME hace el commit de lo que dejes y ejecuta la verificación.',
+        ...(o.failures?.length
+          ? ['La última verificación falló; arregla esto primero:', ...o.failures.map((f) => `- ${f}`)]
+          : []),
+      ].join('\n'),
+    });
+  }
+
+  /**
+   * Commit what a worker left in the task's checkout, if it stays inside the manifest's scope.
+   * Review and runner files are never committed (they are bound to a commit).
+   */
+  async commitWork(
+    root: string,
+    task: Pick<Task, 'id' | 'title' | 'type' | 'source'>,
+  ): Promise<{ committed: boolean; outside: string[] }> {
+    const repo = await this.repo(root);
+    const dirty = dirtyOutsideTasks(
+      await repo.git(['status', '--porcelain=v1', '-z', '--untracked-files=all']),
+    );
+    if (!dirty.length) return { committed: false, outside: [] };
+    const tf = readTaskFiles(root, task.id);
+    const scope = tf.manifest?.ok ? tf.manifest.value.scope : undefined;
+    const outside = scope ? outOfScope(dirty, scope) : [];
+    if (outside.length) return { committed: false, outside };
+    await repo.git(['add', '-A', '--', '.', ':(exclude).radome/tasks/*/review.md']);
+    await repo.git(['commit', '-q', '-m', mrTitle(task)]);
+    return { committed: true, outside: [] };
+  }
+
+  /** Publish the task branch so its MR gets the last commit (policy: push). */
+  async pushBranch(root: string, taskId?: string): Promise<void> {
+    const repo = await this.repo(root);
+    const h = await repo.head();
+    if (!h.branch) throw new WorkError('precondition', 'HEAD no está en una rama');
+    const def = await repo.defaultBranch();
+    this.guard(
+      {
+        kind: 'push',
+        branch: h.branch,
+        defaultBranch: def,
+        messages: await repo.messages(await repo.baseRef(def)),
+      },
+      taskId,
+    );
+    await repo.push(h.branch);
   }
 
   /** Called with every stored event: files what analysis and review agents leave. */

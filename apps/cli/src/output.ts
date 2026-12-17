@@ -69,6 +69,8 @@ TAREAS, RAMAS Y MR
                                   del manifiesto aprobado) y escribe evidence.json
   rad flow start [<tarea>] [--workflow feature|bug|spike|refactor]
                                   la tarea entra en su workflow (por tipo si no lo indicas)
+  rad flow run [<tarea>]          el scheduler la mueve sola: lanza el trabajo de cada estado
+  rad flow stop [<tarea>]         deja de moverla y detiene su agente
   rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso
   rad flow list [--all]           tareas en un workflow; las BLOCKED esperan a una persona
   rad flow advance [<tarea>] [--alt salida]
