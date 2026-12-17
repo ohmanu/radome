@@ -17,6 +17,7 @@ const RESOURCES = [
   'analyze',
   'mr',
   'run',
+  'flow',
   'daemon',
   'splash',
   'completion',
@@ -45,6 +46,7 @@ const FLAGS: Record<string, string[]> = {
   analyze: ['--architect', '--engine', '--model', '--detach'],
   mr: ['--base', '--title', '--ready', '--yes', '--engine', '--model', '--publish', '--detach'],
   open: ['terminal', 'agents', 'tasks', 'git', 'mr', 'memory', '--session', '--title'],
+  flow: ['--workflow', '--alt', '--gate', '--note', '--all'],
   splash: ['--static'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

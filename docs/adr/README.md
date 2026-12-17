@@ -12,5 +12,6 @@
 | [0008](0008-errores-rpc-en-clientes.md) | Errores RPC en los clientes: el mensaje para personas, `code` y `data` para el código | Propuesta |
 | [0009](0009-runner-de-verificacion.md) | El runner de verificación escribe la evidencia, no los agentes | Propuesta |
 | [0010](0010-aplicador-de-politicas.md) | El daemon aplica `policy.yaml` antes de cada acción privilegiada | Propuesta |
+| [0011](0011-workflows-en-el-daemon.md) | Los workflows son ejecuciones del daemon, proyectadas desde eventos | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

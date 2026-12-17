@@ -292,6 +292,47 @@ export interface MrFacts {
   policy: readonly PolicyFinding[];
 }
 
+/** CI on the head commit, as the MR reports it (step `ci`, gate `ci_pass_on_final_sha`). */
+export function ciOnHead(mr: MergeRequest | null, headSha: string): { status: GateStatus; detail: string } {
+  if (!mr) return { status: 'BLOCKED', detail: 'no hay MR para esta rama: rad mr create' };
+  if (mr.headSha && mr.headSha !== headSha)
+    return {
+      status: 'BLOCKED',
+      detail: `la MR está en ${short(mr.headSha)} y tu rama en ${short(headSha)}: falta subir commits`,
+    };
+  const failed = mr.checks.filter((c) => c.status === 'fail');
+  if (failed.length) return { status: 'FAIL', detail: `fallan ${failed.map((c) => c.name).join(', ')}` };
+  const pending = mr.checks.filter((c) => c.status === 'pending');
+  if (pending.length)
+    return { status: 'BLOCKED', detail: `en curso: ${pending.map((c) => c.name).join(', ')}` };
+  const passed = mr.checks.filter((c) => c.status === 'pass');
+  if (!passed.length)
+    return { status: 'BLOCKED', detail: `ningún check de CI informó sobre ${short(headSha)}` };
+  return { status: 'PASS', detail: `${passed.length} checks en verde sobre ${short(headSha)}` };
+}
+
+/** The independent review of the head commit (step `review`, gate `no_blocking_findings`). */
+export function reviewOnHead(
+  r: MrFacts['review'],
+  mr: MergeRequest | null,
+  headSha: string,
+): { status: GateStatus; detail: string } {
+  if (mr?.reviewDecision === 'changes_requested')
+    return { status: 'FAIL', detail: 'un revisor pidió cambios en la MR' };
+  if (r.state === 'found') {
+    if (r.blockers > 0 || r.verdict === 'NO APTO')
+      return { status: 'FAIL', detail: `la revisión tiene ${r.blockers || 'algún'} hallazgo bloqueante` };
+    if (r.sha && !headSha.startsWith(r.sha) && !r.sha.startsWith(headSha))
+      return { status: 'BLOCKED', detail: `la revisión es de ${short(r.sha)}, no del último commit` };
+    return {
+      status: 'PASS',
+      detail: `revisión independiente sin bloqueantes (${r.important} importantes, ${r.minor} menores)`,
+    };
+  }
+  if (mr?.reviewDecision === 'approved') return { status: 'PASS', detail: 'un revisor aprobó la MR' };
+  return { status: 'BLOCKED', detail: 'falta una revisión independiente' };
+}
+
 type Check = (f: MrFacts) => { status: GateStatus; detail: string };
 
 const short = (sha: string) => sha.slice(0, 7);
@@ -307,23 +348,7 @@ const CHECKS: Record<string, Check> = {
           }
         : { status: 'BLOCKED', detail: `no se pudo comprobar la fusión con ${c.base}` },
 
-  ci_pass_on_head_sha: ({ mr, headSha }) => {
-    if (!mr) return { status: 'BLOCKED', detail: 'no hay MR para esta rama: rad mr create' };
-    if (mr.headSha && mr.headSha !== headSha)
-      return {
-        status: 'BLOCKED',
-        detail: `la MR está en ${short(mr.headSha)} y tu rama en ${short(headSha)}: falta subir commits`,
-      };
-    const failed = mr.checks.filter((c) => c.status === 'fail');
-    if (failed.length) return { status: 'FAIL', detail: `fallan ${failed.map((c) => c.name).join(', ')}` };
-    const pending = mr.checks.filter((c) => c.status === 'pending');
-    if (pending.length)
-      return { status: 'BLOCKED', detail: `en curso: ${pending.map((c) => c.name).join(', ')}` };
-    const passed = mr.checks.filter((c) => c.status === 'pass');
-    if (!passed.length)
-      return { status: 'BLOCKED', detail: `ningún check de CI informó sobre ${short(headSha)}` };
-    return { status: 'PASS', detail: `${passed.length} checks en verde sobre ${short(headSha)}` };
-  },
+  ci_pass_on_head_sha: ({ mr, headSha }) => ciOnHead(mr, headSha),
 
   evidence_valid_for_head: ({ evidence: e, headSha }) =>
     e.state === 'missing'
@@ -339,22 +364,7 @@ const CHECKS: Record<string, Check> = {
             }
           : { status: 'PASS', detail: `evidencia válida para ${short(headSha)}` },
 
-  independent_review_no_blockers: ({ review: r, mr, headSha }) => {
-    if (mr?.reviewDecision === 'changes_requested')
-      return { status: 'FAIL', detail: 'un revisor pidió cambios en la MR' };
-    if (r.state === 'found') {
-      if (r.blockers > 0 || r.verdict === 'NO APTO')
-        return { status: 'FAIL', detail: `la revisión tiene ${r.blockers || 'algún'} hallazgo bloqueante` };
-      if (r.sha && !headSha.startsWith(r.sha) && !r.sha.startsWith(headSha))
-        return { status: 'BLOCKED', detail: `la revisión es de ${short(r.sha)}, no del último commit` };
-      return {
-        status: 'PASS',
-        detail: `revisión independiente sin bloqueantes (${r.important} importantes, ${r.minor} menores)`,
-      };
-    }
-    if (mr?.reviewDecision === 'approved') return { status: 'PASS', detail: 'un revisor aprobó la MR' };
-    return { status: 'BLOCKED', detail: 'falta una revisión independiente' };
-  },
+  independent_review_no_blockers: ({ review, mr, headSha }) => reviewOnHead(review, mr, headSha),
 
   diff_within_manifest_scope: ({ scope }) => {
     if (!scope.manifest) return { status: 'BLOCKED', detail: 'la tarea no tiene manifiesto con alcance' };

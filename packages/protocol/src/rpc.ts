@@ -80,6 +80,52 @@ const MemoryScope = z.object({
 /** The repository a git, task or MR call is about: `dir`, else the session's folder (or the focused one's). */
 const RepoScope = z.object({ dir: z.string().optional(), sessionId: z.string().optional() });
 
+const FlowGate = z.object({
+  gate: z.string(),
+  status: GateStatus,
+  detail: z.string(),
+  /** `person`: RADOME cannot check it; a person confirms it (rad flow approve --gate). */
+  by: z.enum(['daemon', 'person']),
+});
+export const FlowStatus = z.object({
+  taskId: z.string(),
+  workflow: z.string(),
+  state: z.string(),
+  final: z.boolean(),
+  retries: z.number().int().nonnegative(),
+  maxRetries: z.number().int().nonnegative(),
+  root: z.string(),
+  branch: z.string().optional(),
+  gates: z.array(FlowGate),
+  /** Role that works this state, and its skill. */
+  agent: z.string().optional(),
+  skill: z.string().optional(),
+  /** What moves the run today. */
+  next: z.string().optional(),
+  /** Why a person is needed (BLOCKED). */
+  pending: z.string().optional(),
+  history: z.array(z.object({ from: z.string(), to: z.string(), reason: z.string() })),
+  updatedAt: z.string(),
+});
+export type FlowStatus = z.infer<typeof FlowStatus>;
+export const FlowSummary = z.object({
+  taskId: z.string(),
+  repo: z.string(),
+  root: z.string(),
+  workflow: z.string(),
+  state: z.string(),
+  final: z.boolean(),
+  pending: z.string().optional(),
+  updatedAt: z.string(),
+});
+export type FlowSummary = z.infer<typeof FlowSummary>;
+const FlowOutcome = z.object({
+  kind: z.enum(['advanced', 'alternative', 'retry', 'blocked', 'final', 'waiting']),
+  to: z.string().optional(),
+  reason: z.string().optional(),
+  gates: z.array(z.string()).optional(),
+});
+
 const Cols = z.number().int().min(2).max(1000);
 const Rows = z.number().int().min(2).max(500);
 const ComposedStacks = z.object({
@@ -472,6 +518,39 @@ export const Methods = {
       /** What the evidence gate of `rad mr validate` will say about it; empty = valid. */
       errors: z.array(z.string()),
     }),
+  },
+  /** A task enters its workflow (feature, bug, spike, refactor; by task type unless given). */
+  'flow.start': {
+    params: RepoScope.extend({ ref: z.string().optional(), workflow: z.string().optional() }),
+    result: FlowStatus,
+  },
+  /** The run of a task: state, its gates evaluated now, and the next step. Moves nothing. */
+  'flow.status': {
+    params: RepoScope.extend({ ref: z.string().optional() }),
+    result: FlowStatus,
+  },
+  /** Runs, the active ones by default; those BLOCKED are the approvals queue. */
+  'flow.list': {
+    params: z.object({ dir: z.string().optional(), all: z.boolean().optional() }),
+    result: z.object({ runs: z.array(FlowSummary) }),
+  },
+  /** Evaluate the current state's gates and move if they allow it (or take an alternative exit). */
+  'flow.advance': {
+    params: RepoScope.extend({ ref: z.string().optional(), alternative: z.string().optional() }),
+    result: z.object({ outcome: FlowOutcome, status: FlowStatus }),
+  },
+  /**
+   * A person's decision: on a gate RADOME cannot check (or the scope), or, without a gate, on a
+   * BLOCKED run (approved resumes it, rejected fails it).
+   */
+  'flow.approve': {
+    params: RepoScope.extend({
+      ref: z.string().optional(),
+      gate: z.string().optional(),
+      approved: z.boolean(),
+      note: z.string().max(2000).optional(),
+    }),
+    result: FlowStatus,
   },
   /** An independent Reviewer agent on a merge request, yours or someone else's (RF-M4-08). */
   'mr.review': {

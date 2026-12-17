@@ -1,0 +1,10 @@
+name: spike
+states: [NEW, PLANNED, INVESTIGATING, REVIEWING, DONE, BLOCKED, FAILED]
+transitions:
+  NEW:           { next: PLANNED,       agent: analyst,      skill: intake, artifacts: [brief] }
+  PLANNED:       { next: INVESTIGATING, agent: orchestrator, gates: [scope_approved], artifacts: [task-manifest] }
+  INVESTIGATING: { next: REVIEWING,     agent: architect,    skill: architecture-impact, gates: [report_available], artifacts: [adr] }
+  REVIEWING:     { next: DONE,          agent: reviewer,     skill: review-change, gates: [no_blocking_findings] }
+on_failure: { retry_state: INVESTIGATING, max_retries: 1, otherwise: BLOCKED }
+on_missing_precondition: BLOCKED
+merge: human_approval_required

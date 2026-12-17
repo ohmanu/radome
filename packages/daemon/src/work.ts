@@ -305,7 +305,7 @@ export class WorkService {
   }
 
   /** The local branch made for a task (the pattern's name first) and its worktree. */
-  private async taskBranch(repo: GitRepo, task: Task): Promise<Branch | undefined> {
+  async taskBranch(repo: GitRepo, task: Task): Promise<Branch | undefined> {
     const name = branchName(this.pattern(repo), task);
     const local = (await repo.branches(false)).filter(
       (b) => b.name === name || taskIdFromBranch(b.name) === task.id,
@@ -509,7 +509,7 @@ export class WorkService {
   // ---------------------------------------------------------------- merge requests
 
   /** Branch, task and checkout the MR commands work on. */
-  private async context(dir: string, taskRef?: string, taskHint?: string) {
+  async context(dir: string, taskRef?: string, taskHint?: string) {
     const repo = await this.repo(dir);
     const h = await repo.head();
     const f = await this.forge(repo);

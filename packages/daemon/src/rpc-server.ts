@@ -28,6 +28,9 @@ import {
   type SessionsState,
   AgentError,
   applyAgentEvent,
+  applyFlowEvent,
+  replayFlows,
+  type FlowsState,
   listAgents,
   replayAgents,
   type AgentsState,
@@ -61,6 +64,7 @@ import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@
 import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
 import { WorkError, WorkService } from './work.ts';
+import { FlowService } from './flows.ts';
 import type { ShellRun } from './verify.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
@@ -192,6 +196,8 @@ export class Daemon {
   private state: SessionsState;
   private agentsState: AgentsState;
   private readonly started: number;
+  private flowsState: FlowsState;
+  readonly flows: FlowService;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -201,6 +207,7 @@ export class Daemon {
     const events = opts.store.list();
     this.state = replay(events);
     this.agentsState = replayAgents(events);
+    this.flowsState = replayFlows(events);
     this.started = this.now();
     this.memory = new MemoryHub({
       home: opts.home,
@@ -290,6 +297,36 @@ export class Daemon {
       shell: opts.work?.shell,
       verifyTimeoutMs: opts.work?.verifyTimeoutMs,
     });
+    this.flows = new FlowService(
+      {
+        emit: (e) => this.emit(e),
+        flows: () => this.flowsState,
+        workflow: (name) => {
+          const wf = this.kit().workflows[name];
+          return wf && 'states' in wf ? wf : undefined;
+        },
+        workflowNames: () =>
+          Object.values(this.kit().workflows)
+            .filter((w) => 'states' in w)
+            .map((w) => w.name),
+        config: (root) => this.projectConfig(root),
+        policy: () => {
+          try {
+            return this.kit().policy;
+          } catch {
+            return undefined;
+          }
+        },
+        environment: () => {
+          try {
+            return this.kit().policy?.execution.environment ?? 'isolated-test';
+          } catch {
+            return 'isolated-test';
+          }
+        },
+      },
+      this.work,
+    );
   }
 
   /** An open session in `cwd` (focused), or a new one with a free name. */
@@ -368,6 +405,7 @@ export class Daemon {
     const stored = this.opts.store.append(e);
     this.state = applyEvent(this.state, stored);
     this.agentsState = applyAgentEvent(this.agentsState, stored);
+    this.flowsState = applyFlowEvent(this.flowsState, stored);
     // The work service is built after the first events (session recovery) can be emitted.
     (this.work as WorkService | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
@@ -976,6 +1014,33 @@ export class ConnectionHandler implements PtySubscriber {
           return d.work.mrStatus(this.memoryDir(p), p['number'] as number | undefined);
         case 'mr.validate':
           return d.work.mrValidate(this.memoryDir(p), p['number'] as number | undefined, this.sessionTask(p));
+        case 'flow.start':
+          return d.flows.start(this.memoryDir(p), {
+            ref: p['ref'] as string | undefined,
+            taskHint: this.sessionTask(p),
+            workflow: p['workflow'] as string | undefined,
+          });
+        case 'flow.status':
+          return d.flows.status(this.memoryDir(p), {
+            ref: p['ref'] as string | undefined,
+            taskHint: this.sessionTask(p),
+          });
+        case 'flow.list':
+          return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
+        case 'flow.advance':
+          return d.flows.advance(this.memoryDir(p), {
+            ref: p['ref'] as string | undefined,
+            taskHint: this.sessionTask(p),
+            alternative: p['alternative'] as string | undefined,
+          });
+        case 'flow.approve':
+          return d.flows.approve(this.memoryDir(p), {
+            ref: p['ref'] as string | undefined,
+            taskHint: this.sessionTask(p),
+            gate: p['gate'] as string | undefined,
+            approved: p['approved'] === true,
+            note: p['note'] as string | undefined,
+          });
         case 'run.verify':
           return d.work.runVerify(this.memoryDir(p), p['ref'] as string | undefined, this.sessionTask(p));
         case 'mr.review':

@@ -537,3 +537,204 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     },
   );
 });
+
+describe('workflow runs (rad flow, RF-M3-02, ADR-0011)', () => {
+  const runnerShell =
+    (lint: () => number): ShellRun =>
+    async ({ command, log }) => {
+      mkdirSync(dirname(log), { recursive: true });
+      writeFileSync(log, `$ ${command}\n`);
+      return { code: command === 'pnpm lint' ? lint() : 0, ms: 1 };
+    };
+  const manifest = (wt: string, id: string) => {
+    const folder = join(wt, '.radome', 'tasks', id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'manifest.yaml'),
+      `# alcance\ntask_id: ${id}\nbase_sha: x\nscope: [src/]\nacceptance_criteria:\n  - {id: AC1, description: suma, mandatory: true, verify: "pnpm vitest run -t AC1"}\nrisk: low\nbudget: {tokens: 1000, minutes: 10}\napproval: pending\n`,
+    );
+    return join(folder, 'manifest.yaml');
+  };
+
+  it('takes a feature from NEW to READY_FOR_MR, gate by gate', { timeout: 60_000 }, async () => {
+    let lint = 0;
+    const { call, events, fake } = await setup({ shell: runnerShell(() => lint) });
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Flujo', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+
+    // Started from the main checkout, the run lives in the task's worktree.
+    let s = (await call('flow.start', { dir, ref: 'L1' })).result!;
+    expect(s).toMatchObject({
+      taskId: 'L1',
+      workflow: 'feature',
+      state: 'NEW',
+      agent: 'analyst',
+      final: false,
+    });
+    expect(resolve(s['root'])).toBe(resolve(wt));
+    expect(s['next']).toBe('rad flow advance L1');
+    expect((await call('flow.start', { dir, ref: 'L1' })).error?.message).toContain(
+      'ya está en el workflow feature',
+    );
+
+    const advance = async () => (await call('flow.advance', { dir: wt })).result!;
+    let a = await advance();
+    expect(a['outcome']).toEqual({ kind: 'advanced', to: 'PLANNED' });
+
+    // PLANNED: no manifest, then a pending one that a person approves.
+    a = await advance();
+    expect(a['outcome']).toEqual({ kind: 'waiting', gates: ['scope_approved'] });
+    expect(a['status']['gates'][0]['detail']).toContain('rad analyze');
+    const file = manifest(wt, 'L1');
+    s = (await call('flow.status', { dir: wt })).result!;
+    expect(s['next']).toBe('rad flow approve L1 --gate scope_approved');
+    expect((await call('flow.approve', { dir: wt, gate: 'lint', approved: true })).error?.message).toContain(
+      'PLANNED no tiene el gate lint',
+    );
+    s = (await call('flow.approve', { dir: wt, gate: 'scope_approved', approved: true, note: 'vale' }))
+      .result!;
+    expect(s['gates'][0]).toMatchObject({ status: 'PASS', by: 'person' });
+    expect(readFileSync(file, 'utf8')).toContain('approval: approved');
+    expect(readFileSync(file, 'utf8')).toContain('# alcance');
+    expect((await advance())['outcome']).toEqual({ kind: 'advanced', to: 'IMPLEMENTING' });
+
+    // IMPLEMENTING: commits, then the runner's evidence; a failing lint sends it back.
+    a = await advance();
+    expect(a['outcome']['gates']).toEqual(['commit_available', 'compile', 'lint', 'tests']);
+    expect((await call('flow.approve', { dir: wt, gate: 'lint', approved: true })).error?.message).toContain(
+      'lo comprueba RADOME',
+    );
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 5;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: cinco');
+    expect((await advance())['status']['next']).toBe('rad run verify L1');
+    lint = 1;
+    await call('run.verify', { dir: wt });
+    a = await advance();
+    expect(a['outcome']).toEqual({ kind: 'retry', to: 'IMPLEMENTING', gates: ['lint'] });
+    expect(a['status']).toMatchObject({ state: 'IMPLEMENTING', retries: 1, maxRetries: 2 });
+    lint = 0;
+    await call('run.verify', { dir: wt });
+    expect((await advance())['outcome']).toEqual({ kind: 'advanced', to: 'VERIFYING' });
+    expect((await advance())['outcome']).toEqual({ kind: 'advanced', to: 'REVIEWING' });
+
+    // REVIEWING: an independent review and CI on the MR.
+    a = await advance();
+    expect(a['outcome']).toEqual({
+      kind: 'waiting',
+      gates: ['no_blocking_findings', 'ci_pass_on_final_sha'],
+    });
+    await call('mr.create', { dir: wt, confirm: true });
+    await call('mr.review', { dir: wt });
+    fake.last.play({ kind: 'text', text: 'VEREDICTO: APTO' }, { kind: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    a = await advance();
+    expect(a['outcome']).toEqual({ kind: 'advanced', to: 'READY_FOR_MR' });
+    expect(a['status']).toMatchObject({ state: 'READY_FOR_MR', final: true, gates: [] });
+    expect((await call('flow.advance', { dir: wt })).error?.message).toContain(
+      'ya terminó su workflow en READY_FOR_MR',
+    );
+
+    expect((await call('flow.list', { dir })).result!['runs']).toEqual([]);
+    expect((await call('flow.list', { dir, all: true })).result!['runs']).toMatchObject([
+      { taskId: 'L1', state: 'READY_FOR_MR', final: true },
+    ]);
+    const moves = events().filter((e) => e.type === 'workflow.transition');
+    expect(moves.map((e) => (e as { to: string }).to)).toEqual([
+      'PLANNED',
+      'IMPLEMENTING',
+      'IMPLEMENTING',
+      'VERIFYING',
+      'REVIEWING',
+      'READY_FOR_MR',
+    ]);
+    expect(events().some((e) => e.type === 'gate.result' && e.gate === 'flow.ci_pass_on_final_sha')).toBe(
+      true,
+    );
+  });
+
+  it(
+    'blocks when retries run out, waits for a person, and fails if rejected',
+    { timeout: 60_000 },
+    async () => {
+      const { call, events } = await setup({ shell: runnerShell(() => 1) });
+      const dir = await project(call);
+      // L2: the scope needs no person.
+      await call('project.configSet', { dir, key: 'autonomy', value: 'L2' });
+      git(dir, 'commit', '-q', '-am', 'chore: L2');
+      await call('task.new', { dir, title: 'Roto', type: 'refactor' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+      manifest(wt, 'L1');
+      let s = (await call('flow.start', { dir: wt, workflow: 'feature' })).result!;
+      expect(s['workflow']).toBe('feature');
+      const advance = async () => (await call('flow.advance', { dir: wt })).result!;
+      await advance();
+      expect((await advance())['outcome']).toEqual({ kind: 'advanced', to: 'IMPLEMENTING' });
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 6;\n');
+      git(wt, 'commit', '-q', '-am', 'refactor: seis');
+      await call('run.verify', { dir: wt });
+      expect((await advance())['outcome']['kind']).toBe('retry');
+      expect((await advance())['outcome']['kind']).toBe('retry');
+      const a = await advance();
+      expect(a['outcome']).toMatchObject({
+        kind: 'blocked',
+        to: 'BLOCKED',
+        reason: 'retries exhausted: lint',
+      });
+      expect(a['status']).toMatchObject({ state: 'BLOCKED', pending: 'retries exhausted: lint', gates: [] });
+      expect(events().some((e) => e.type === 'approval.requested' && e.taskId === 'L1')).toBe(true);
+      expect((await call('flow.list', { dir })).result!['runs']).toMatchObject([
+        { taskId: 'L1', state: 'BLOCKED', pending: 'retries exhausted: lint' },
+      ]);
+      expect((await call('flow.advance', { dir: wt })).error?.message).toContain('está BLOCKED');
+      expect(
+        (await call('flow.approve', { dir: wt, gate: 'lint', approved: true })).error?.message,
+      ).toContain('no hay gates que decidir');
+
+      // Resumed, it gets its retries back; rejected, it fails for good.
+      s = (await call('flow.approve', { dir: wt, approved: true, note: 'lo miro yo' })).result!;
+      expect(s).toMatchObject({ state: 'IMPLEMENTING', retries: 0 });
+      expect(s['history'].at(-1).reason).toBe('reanudada por una persona: lo miro yo');
+      expect((await call('flow.approve', { dir: wt, approved: false })).error?.message).toContain(
+        'no está BLOCKED',
+      );
+      await advance();
+      await advance();
+      await advance();
+      s = (await call('flow.approve', { dir: wt, approved: false })).result!;
+      expect(s).toMatchObject({ state: 'FAILED', final: true });
+      // A finished run may start again.
+      expect((await call('flow.start', { dir: wt, workflow: 'nada' })).error?.message).toContain(
+        'no hay un workflow nada en el kit',
+      );
+      expect((await call('flow.start', { dir: wt })).result).toMatchObject({
+        workflow: 'refactor',
+        state: 'NEW',
+      });
+    },
+  );
+
+  it('takes a named exit and explains what is missing', { timeout: 30_000 }, async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    expect((await call('flow.status', { dir })).error?.message).toContain('no sé de qué tarea hablas');
+    await call('task.new', { dir, title: 'Fallo', type: 'fix' });
+    expect((await call('flow.status', { dir, ref: 'L1' })).error?.message).toContain('rad flow start L1');
+    await call('branch.new', { dir, ref: 'L1', noSession: true });
+    expect((await call('flow.start', { dir, ref: 'L1' })).result).toMatchObject({ workflow: 'bug' });
+    expect((await call('flow.advance', { dir, ref: 'L1' })).result!['outcome']).toEqual({
+      kind: 'advanced',
+      to: 'REPRODUCING',
+    });
+    const st = (await call('flow.status', { dir, ref: 'L1' })).result!;
+    expect(st['gates'][0]).toMatchObject({ gate: 'reproduced_on_affected_version', by: 'person' });
+    expect((await call('flow.advance', { dir, ref: 'L1', alternative: 'nada' })).error?.message).toContain(
+      'REPRODUCING has no alternative nada',
+    );
+    expect(
+      (await call('flow.advance', { dir, ref: 'L1', alternative: 'not_reproduced' })).result!['status'],
+    ).toMatchObject({ state: 'NOT_REPRODUCED', final: true });
+  });
+});

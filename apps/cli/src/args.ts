@@ -45,6 +45,10 @@ const VALUED = new Set([
   'type',
   'body',
   'base',
+  'workflow',
+  'alt',
+  'gate',
+  'note',
 ]);
 
 /** Resources whose second word is an action, not an argument. */
@@ -58,6 +62,7 @@ export const ACTIONS: Record<string, string[]> = {
   branch: ['list', 'graph', 'new'],
   mr: ['create', 'status', 'validate', 'review'],
   run: ['verify'],
+  flow: ['start', 'status', 'list', 'advance', 'approve', 'reject'],
   memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 

@@ -735,6 +735,9 @@
         "taskId": {
           "type": "string"
         },
+        "repo": {
+          "type": "string"
+        },
         "from": {
           "type": "string"
         },
@@ -743,9 +746,83 @@
         },
         "reason": {
           "type": "string"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": ["type", "taskId", "from", "to"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "workflow.started"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "taskId", "repo", "root", "workflow", "state"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "approval.resolved"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "taskId", "approved"]
     },
     {
       "type": "object",
@@ -833,6 +910,9 @@
           "const": "approval.requested"
         },
         "taskId": {
+          "type": "string"
+        },
+        "repo": {
           "type": "string"
         },
         "reason": {

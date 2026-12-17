@@ -25,7 +25,7 @@ describe('loadKit on the real kit', () => {
   });
   it('loads every piece', () => {
     expect(Object.keys(kit.roles?.roles ?? {})).toContain('orchestrator');
-    expect(Object.keys(kit.workflows).sort()).toEqual(['bug', 'feature', 'mr-validate']);
+    expect(Object.keys(kit.workflows).sort()).toEqual(['bug', 'feature', 'mr-validate', 'refactor', 'spike']);
     expect(Object.keys(kit.stacks)).toContain('node-ts');
     expect(Object.keys(kit.skills)).toContain('intake');
     expect(kit.policy?.autonomy.default).toBe('L1');

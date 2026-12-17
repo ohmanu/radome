@@ -67,6 +67,14 @@ TAREAS, RAMAS Y MR
                                   brief, manifiesto y plan en .radome/tasks/<tarea>/
   rad run verify [<tarea>]        comprueba el último commit (gates del stack y criterios
                                   del manifiesto aprobado) y escribe evidence.json
+  rad flow start [<tarea>] [--workflow feature|bug|spike|refactor]
+                                  la tarea entra en su workflow (por tipo si no lo indicas)
+  rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso
+  rad flow list [--all]           tareas en un workflow; las BLOCKED esperan a una persona
+  rad flow advance [<tarea>] [--alt salida]
+                                  evalúa los gates y avanza si lo permiten
+  rad flow approve|reject [<tarea>] [--gate g] [--note texto]
+                                  decisión de una persona: un gate o una tarea BLOCKED
   rad mr create [<tarea>] [--base rama] [--title t] [--ready] [--yes]
                                   MR en borrador con plantilla y evidencia (pide confirmación)
   rad mr status [n]               estado y checks de CI

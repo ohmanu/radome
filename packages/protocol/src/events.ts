@@ -139,9 +139,35 @@ export const RadEvent = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('workflow.transition'),
     taskId: z.string(),
+    /** Main checkout of the repository: tasks ids are only unique inside one. */
+    repo: z.string().optional(),
     from: z.string(),
     to: z.string(),
     reason: z.string().optional(),
+    /** Failed attempts so far in this run (on_failure.max_retries). */
+    retries: z.number().int().nonnegative().optional(),
+  }),
+  /** `rad flow start`: a task enters a workflow (kit/workflows, ADR-0011). */
+  z.object({
+    ...base,
+    type: z.literal('workflow.started'),
+    taskId: z.string(),
+    repo: z.string(),
+    /** Checkout the task is worked in (its worktree, usually). */
+    root: z.string(),
+    workflow: z.string(),
+    state: z.string(),
+    branch: z.string().optional(),
+  }),
+  /** A person's decision: on a gate the daemon cannot check, or on a BLOCKED run. */
+  z.object({
+    ...base,
+    type: z.literal('approval.resolved'),
+    taskId: z.string(),
+    repo: z.string().optional(),
+    gate: z.string().optional(),
+    approved: z.boolean(),
+    note: z.string().optional(),
   }),
   z.object({
     ...base,
@@ -158,7 +184,13 @@ export const RadEvent = z.discriminatedUnion('type', [
     gate: z.string(),
     status: GateStatus,
   }),
-  z.object({ ...base, type: z.literal('approval.requested'), taskId: z.string(), reason: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal('approval.requested'),
+    taskId: z.string(),
+    repo: z.string().optional(),
+    reason: z.string(),
+  }),
   /** The policy enforcer refused something (audit trail; ADR-0010). */
   z.object({
     ...base,

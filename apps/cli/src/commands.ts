@@ -39,6 +39,7 @@ import {
   taskCmd,
   type WorkEnv,
 } from './work-commands.ts';
+import { flowCmd } from './flow-commands.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
 /**
@@ -179,6 +180,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await mrCmd(client, p, workEnv(env));
       case 'run':
         return await runCmd(client, p, workEnv(env));
+      case 'flow':
+        return await flowCmd(client, p, workEnv(env));
       case 'agents':
         if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
           return {

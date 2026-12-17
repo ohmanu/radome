@@ -226,6 +226,21 @@ describe('rad task, branch, analyze and mr', () => {
     expect(ver.lines.at(-1)).toContain('.radome/tasks/12/evidence.json');
     await expect(rad({ cwd: wt }, 'run', 'nada')).rejects.toThrow('acción desconocida');
 
+    // The workflow of the task, as text.
+    const fs = await rad({ cwd: wt }, 'flow', 'start');
+    expect(fs.lines[0]).toBe('FLUJO · tarea 12 · feature · NEW');
+    expect(fs.lines.at(-1)).toBe('siguiente: rad flow advance 12');
+    const fa = await rad({ cwd: wt }, 'flow', 'advance');
+    expect(fa.lines[0]).toContain('pasa a PLANNED');
+    const fw = await rad({ cwd: wt }, 'flow', 'advance');
+    expect(fw.code).toBe(3);
+    expect(fw.lines[0]).toContain('sigue en PLANNED: falta scope_approved');
+    expect((await rad({}, 'flow', 'list')).lines.join('\n')).toMatch(/12\s+feature\s+PLANNED/);
+    expect((await rad({ cwd: wt }, 'flow', 'reject', '--gate', 'scope_approved')).lines.join('\n')).toContain(
+      'rechazado por una persona',
+    );
+    expect((await rad({ cwd: wt }, 'flow', 'advance')).lines[0]).toContain('falla scope_approved');
+
     // Review, followed live, then published with --yes.
     const runs = fake.runs.length;
     const p = rad({ cwd: wt }, 'mr', 'review', '--publish', '--yes');
