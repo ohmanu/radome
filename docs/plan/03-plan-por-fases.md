@@ -192,7 +192,7 @@ gantt
 | Política | Enforcer en el daemon; tests de cada prohibición. |
 | `rad compact`, `rad reflect` | Compactación de contexto y bucle de mejora. |
 
-**Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente.
+**Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente. Guion de la demo: [demo-f6.md](demo-f6.md).
 
 **Estado (2026-12-17)**: en curso. La fase se parte en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
 

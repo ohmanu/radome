@@ -33,6 +33,18 @@ export interface VerifyPlanInput {
   manifest?: Pick<TaskManifest, 'acceptance_criteria' | 'approval'> | undefined;
 }
 
+/**
+ * What prepares a checkout before its checks: each stack's `install`. A task's worktree starts
+ * without dependencies, and without them every gate would fail for the wrong reason.
+ */
+export function setupCommands(
+  commands: Readonly<Record<string, Readonly<Record<string, string>>>>,
+): { id: string; command: string }[] {
+  return Object.entries(commands)
+    .filter(([, c]) => c['install']?.trim())
+    .map(([s, c]) => ({ id: `setup:${s}`, command: c['install']!.trim() }));
+}
+
 /** Every check the runner will report, gates first, then the manifest's criteria. */
 export function planVerification(i: VerifyPlanInput): PlannedCheck[] {
   const out: PlannedCheck[] = [];

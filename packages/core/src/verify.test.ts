@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEvidence, checkResult, dirtyOutsideTasks, planVerification } from './verify.ts';
+import { buildEvidence, checkResult, dirtyOutsideTasks, planVerification, setupCommands } from './verify.ts';
 import { validateEvidence } from './evidence.ts';
 
 const nodeTs = {
@@ -144,5 +144,17 @@ describe('dirtyOutsideTasks', () => {
     expect(dirtyOutsideTasks(z('?? .radome/tasks/7/evidence.json', '?? .radome/tasks/'))).toEqual([]);
     expect(dirtyOutsideTasks(z(' M src/a.ts', '?? .radome/tasks/7/review.md'))).toEqual(['src/a.ts']);
     expect(dirtyOutsideTasks('')).toEqual([]);
+  });
+});
+
+describe('setupCommands', () => {
+  it('prepares the checkout with each stack install, before the gates', () => {
+    expect(
+      setupCommands({
+        'node-ts': { install: 'pnpm install', test: 'pnpm test' },
+        python: { install: '  ', test: 'pytest' },
+        go: { test: 'go test ./...' },
+      }),
+    ).toEqual([{ id: 'setup:node-ts', command: 'pnpm install' }]);
   });
 });

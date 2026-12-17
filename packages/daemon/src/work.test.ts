@@ -420,12 +420,13 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
   it('verifies HEAD, writes the evidence and the MR gate accepts it', { timeout: 60_000 }, async () => {
     const ran: string[] = [];
     let lint = 0;
+    let install = 0;
     const shell: ShellRun = async ({ command, cwd, log }) => {
       ran.push(command);
       expect(existsSync(join(cwd, '.radome', 'radome.yaml'))).toBe(true);
       mkdirSync(dirname(log), { recursive: true });
       writeFileSync(log, `$ ${command}\n`);
-      return { code: command === 'pnpm lint' ? lint : 0, ms: 3 };
+      return { code: command === 'pnpm lint' ? lint : command === 'pnpm install' ? install : 0, ms: 3 };
     };
     const { call, events } = await setup({ shell });
     const dir = await project(call);
@@ -448,8 +449,22 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     const sha = git(wt, 'rev-parse', 'HEAD');
 
     // A pending manifest: the gates run, its commands do not, and AC1 blocks.
+    // The worktree is prepared first; if that fails, no check is believed.
+    install = 1;
     let r = (await call('run.verify', { dir: wt })).result!;
-    expect(ran).toEqual(['pnpm typecheck', 'pnpm lint', 'pnpm test']);
+    expect(ran).toEqual(['pnpm install']);
+    expect(r['overall']).toBe('BLOCKED');
+    expect(r['checks'][0]).toMatchObject({
+      id: 'gate:compile',
+      status: 'BLOCKED',
+      reason: expect.stringMatching(
+        /^la preparación \(pnpm install\) salió con código 1: \.radome\/tasks\/L1\/runs\/[0-9a-f]{12}\/setup_node-ts\.log$/,
+      ),
+    });
+    install = 0;
+    ran.length = 0;
+    r = (await call('run.verify', { dir: wt })).result!;
+    expect(ran).toEqual(['pnpm install', 'pnpm typecheck', 'pnpm lint', 'pnpm test']);
     expect(r).toMatchObject({ taskId: 'L1', sha, environment: 'isolated-test', overall: 'BLOCKED' });
     expect(r['checks'].find((c: { id: string }) => c.id === 'AC1')).toMatchObject({
       status: 'BLOCKED',
@@ -460,7 +475,13 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     manifest('approved');
     ran.length = 0;
     r = (await call('run.verify', { dir: wt })).result!;
-    expect(ran).toEqual(['pnpm typecheck', 'pnpm lint', 'pnpm test', 'pnpm vitest run -t AC1']);
+    expect(ran).toEqual([
+      'pnpm install',
+      'pnpm typecheck',
+      'pnpm lint',
+      'pnpm test',
+      'pnpm vitest run -t AC1',
+    ]);
     expect(r).toMatchObject({ overall: 'PASS', errors: [], evidence: '.radome/tasks/L1/evidence.json' });
     const ev = JSON.parse(readFileSync(join(folder, 'evidence.json'), 'utf8'));
     expect(ev).toMatchObject({ task_id: 'L1', commit: sha, overall: 'PASS', runner: 'radome' });
@@ -478,7 +499,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     const v = (await call('mr.validate', { dir: wt })).result!;
     expect(v['steps'].find((s: { id: string }) => s.id === 'evidence')).toMatchObject({ status: 'PASS' });
     const verifyGates = events().filter((e) => e.type === 'gate.result' && e.gate.startsWith('verify.'));
-    expect(verifyGates).toHaveLength(10);
+    expect(verifyGates).toHaveLength(15);
     expect(
       events().some((e) => e.type === 'artifact.created' && e.kind === 'evidence' && e.sha === sha),
     ).toBe(true);

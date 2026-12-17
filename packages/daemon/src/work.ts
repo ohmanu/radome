@@ -12,6 +12,7 @@ import {
   checkResult,
   dirtyOutsideTasks,
   planVerification,
+  setupCommands,
   type CommandOutcome,
   estimateTokens,
   isProtectedBranch,
@@ -817,14 +818,38 @@ export class WorkService {
       const sha = (await repo.git(['rev-parse', 'HEAD'])).trim();
       const tf = readTaskFiles(repo.root, taskId);
       const manifest = tf.manifest?.ok ? tf.manifest.value : undefined;
-      const plan = planVerification({ ...this.host.stacks(cfg.stack), manifest });
+      const stacks = this.host.stacks(cfg.stack);
+      const plan = planVerification({ ...stacks, manifest });
       const rel = (p: string) => relative(repo.root, p).replace(/\\/g, '/');
       const runs = join(taskDir(repo.root, taskId), 'runs', sha.slice(0, 12));
       const shell = this.host.shell ?? realShell;
       const timeoutMs = this.host.verifyTimeoutMs ?? 15 * 60_000;
       const checks: VerifyCheck[] = [];
+      // Dependencies first: a fresh worktree has none. If that fails, nothing below is meaningful.
+      let unprepared: string | undefined;
+      for (const s of setupCommands(stacks.commands)) {
+        const log = join(runs, `${s.id.replace(/[^a-zA-Z0-9_.-]+/g, '_')}.log`);
+        try {
+          this.guard(
+            { kind: 'run_command', command: s.command, source: 'stack', approved: false },
+            taskId,
+            repo.mainRoot,
+          );
+        } catch (e) {
+          if (!(e instanceof WorkError) || e.kind !== 'policy') throw e;
+          unprepared = `la política no deja preparar el checkout (${s.command}): ${e.message}`;
+          break;
+        }
+        const r = await shell({ command: s.command, cwd: repo.root, log, timeoutMs });
+        if (r.code !== 0) {
+          unprepared = `la preparación (${s.command}) salió con código ${r.code}: ${rel(log)}`;
+          break;
+        }
+      }
       for (const planned of plan) {
         let p = planned;
+        if (p.command && unprepared)
+          p = { id: p.id, source: p.source, mandatory: p.mandatory, skip: unprepared };
         if (p.command) {
           let refusal: string | undefined;
           try {

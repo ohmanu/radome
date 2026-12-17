@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/src-tauri/**',
       'docs/**',
+      // Task worktrees are whole copies of the repository; each lints itself.
+      '.radome/**',
       'kit/**',
       'splash/**',
       '**/*.config.*',
