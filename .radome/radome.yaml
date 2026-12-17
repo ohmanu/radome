@@ -8,8 +8,10 @@ engines:
   roles:
     backend:
       engine: codex
+      model: gpt-6-luna
     analyst:
       engine: codex
+      model: gpt-6-luna
     reviewer:
       engine: claude
 # Autonomía: L0 solo lectura · L1 propone · L2 edita con aprobación · L3 edita y verifica · L4 autónomo.
