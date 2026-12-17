@@ -2,12 +2,16 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   AgentError,
+  COMPACT_PROMPT,
+  compactedPrompt,
   composeBrief,
   continuationPrompt,
   estimateTokens,
+  fallbackSummary,
   findAgent,
   isRunning,
   nextAgentId,
+  planCompact,
   planPause,
   planReassign,
   planResume,
@@ -38,6 +42,10 @@ export interface AgentHost {
   roleGoal(role: Role): string | undefined;
   /** Shared memory for an agent: the radome-memory server and the knowledge map (F4). None without a project. */
   memory?(a: Pick<AgentRun, 'id' | 'sessionId' | 'role' | 'cwd'>): Promise<AgentMemory | undefined>;
+  /** Context percentage at which an agent is compacted on its own (policy compact_at_context_pct). */
+  compactAt?(): number | undefined;
+  /** Keep a compaction summary in the shared memory; returns the fact's id. */
+  remember?(a: AgentRun, summary: string): Promise<string | undefined>;
 }
 
 export interface AgentMemory {
@@ -77,6 +85,11 @@ export class AgentManager {
   private readonly procs = new Map<string, AgentProcess>();
   /** Usage already counted before the current process (resumes and reassignments add up). */
   private readonly usageBase = new Map<string, TokenUsage | undefined>();
+  /** Agents writing their compaction summary: what they say is kept here, not shown as an answer. */
+  private readonly compacting = new Map<
+    string,
+    { text: string; usedTokens?: number | undefined; auto: boolean }
+  >();
 
   constructor(host: AgentHost) {
     this.host = host;
@@ -166,6 +179,68 @@ export class AgentManager {
     return this.get(a.id);
   }
 
+  /**
+   * rad compact (RF-M0-05): the agent summarises its work in its own engine session, the summary
+   * goes to the shared memory, and the agent starts again with a clean context and that summary.
+   * Without an engine session, or if the summary fails, RADOME writes the summary from what it knows.
+   */
+  async compact(ref: string, o: { auto?: boolean } = {}): Promise<AgentRun> {
+    const a = findAgent(this.host.agents(), ref);
+    planCompact(a);
+    if (isRunning(a.state)) this.kill(a.id);
+    this.host.emit({ type: 'agent.state', agentRunId: a.id, state: 'compacting' });
+    this.compacting.set(a.id, { text: '', usedTokens: a.context?.usedTokens, auto: o.auto === true });
+    if (a.engineSessionId)
+      try {
+        const path = await this.enginePath(a.engine);
+        // Read-only and without tools: it only writes the summary.
+        this.launch(this.get(a.id), path, COMPACT_PROMPT, a.engineSessionId, undefined, false);
+        return this.get(a.id);
+      } catch {
+        /* no engine: RADOME's summary */
+      }
+    await this.restartCompacted(a.id, undefined);
+    return this.get(a.id);
+  }
+
+  private async restartCompacted(id: string, text: string | undefined): Promise<void> {
+    const c = this.compacting.get(id);
+    this.compacting.delete(id);
+    const a = this.get(id);
+    const own = text?.trim();
+    const summary = own || fallbackSummary(a);
+    let factId: string | undefined;
+    try {
+      factId = await this.host.remember?.(a, summary);
+    } catch {
+      /* no project memory: the summary still travels in the prompt */
+    }
+    this.host.emit({
+      type: 'agent.compacted',
+      agentRunId: id,
+      summary,
+      by: own ? 'agent' : 'radome',
+      ...(factId ? { factId } : {}),
+      ...(c?.usedTokens !== undefined ? { usedTokens: c.usedTokens } : {}),
+      ...(c?.auto ? { auto: true } : {}),
+    });
+    this.host.emit({ type: 'agent.state', agentRunId: id, state: 'starting' });
+    const fresh = this.get(id);
+    try {
+      const path = await this.enginePath(fresh.engine);
+      const memory = await this.memoryFor(fresh);
+      this.launch(
+        fresh,
+        path,
+        this.brief(fresh.role, compactedPrompt(fresh, summary), memory),
+        undefined,
+        memory?.mcp,
+      );
+    } catch (e) {
+      this.host.emit({ type: 'agent.state', agentRunId: id, state: 'failed', error: (e as Error).message });
+    }
+  }
+
   /** radomed is stopping: running agents are paused so they can be resumed later. */
   shutdown(): void {
     for (const id of [...this.procs.keys()]) {
@@ -214,7 +289,14 @@ export class AgentManager {
     });
   }
 
-  private launch(a: AgentRun, path: string, text: string, resume?: string, mcp?: McpServer) {
+  private launch(
+    a: AgentRun,
+    path: string,
+    text: string,
+    resume?: string,
+    mcp?: McpServer,
+    write: boolean = a.write,
+  ) {
     const dir = join(this.host.home, 'agents');
     mkdirSync(dir, { recursive: true });
     this.usageBase.set(a.id, a.usage);
@@ -227,7 +309,7 @@ export class AgentManager {
         cwd: a.cwd,
         model: a.model || undefined,
         resume,
-        write: a.write,
+        write,
         usageFile: join(dir, `${a.id}.usage.json`),
         mcp,
       },
@@ -244,6 +326,18 @@ export class AgentManager {
   private signal(id: string, s: Signal) {
     const emit = (e: RadEvent) => this.host.emit(e);
     const current = this.host.agents().agents.get(id);
+    const c = this.compacting.get(id);
+    if (c) {
+      // Writing its summary: only the cost is recorded; the text is the summary, not an answer.
+      if (s.kind === 'text' && s.text) c.text = s.text;
+      else if (s.kind === 'usage')
+        emit({ type: 'agent.usage', agentRunId: id, usage: addUsage(this.usageBase.get(id), s.usage) });
+      else if (s.kind === 'done' || s.kind === 'error') {
+        this.procs.delete(id);
+        void this.restartCompacted(id, s.kind === 'done' ? c.text : undefined);
+      }
+      return;
+    }
     switch (s.kind) {
       case 'session':
         if (s.id)
@@ -263,7 +357,7 @@ export class AgentManager {
       case 'text':
         if (s.text) emit({ type: 'agent.message', agentRunId: id, text: s.text });
         return;
-      case 'context':
+      case 'context': {
         emit({
           type: 'agent.context',
           agentRunId: id,
@@ -271,7 +365,11 @@ export class AgentManager {
           windowTokens: s.window,
           estimated: s.estimated,
         });
+        const at = this.host.compactAt?.();
+        if (at && s.window > 0 && (s.used / s.window) * 100 >= at)
+          void this.compact(id, { auto: true }).catch(() => undefined);
         return;
+      }
       case 'usage':
         emit({ type: 'agent.usage', agentRunId: id, usage: addUsage(this.usageBase.get(id), s.usage) });
         return;

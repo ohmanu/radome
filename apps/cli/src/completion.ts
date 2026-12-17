@@ -18,6 +18,9 @@ const RESOURCES = [
   'mr',
   'run',
   'flow',
+  'skills',
+  'compact',
+  'reflect',
   'daemon',
   'splash',
   'completion',
@@ -47,6 +50,8 @@ const FLAGS: Record<string, string[]> = {
   mr: ['--base', '--title', '--ready', '--yes', '--engine', '--model', '--publish', '--detach'],
   open: ['terminal', 'agents', 'tasks', 'git', 'mr', 'memory', '--session', '--title'],
   flow: ['--workflow', '--alt', '--gate', '--note', '--all'],
+  skills: ['--name', '--ref', '--path', '--include', '--force'],
+  reflect: ['--days', '--min', '--apply'],
   splash: ['--static'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

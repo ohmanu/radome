@@ -40,6 +40,7 @@ import {
   type WorkEnv,
 } from './work-commands.ts';
 import { flowCmd } from './flow-commands.ts';
+import { compactCmd, reflectCmd } from './reflect-commands.ts';
 import { skillsCmd } from './skills-commands.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
@@ -185,6 +186,10 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await flowCmd(client, p, workEnv(env));
       case 'skills':
         return await skillsCmd(client, p, workEnv(env));
+      case 'compact':
+        return await compactCmd(client, p, workEnv(env));
+      case 'reflect':
+        return await reflectCmd(client, p, workEnv(env));
       case 'agents':
         if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
           return {

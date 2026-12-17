@@ -282,7 +282,13 @@ export class FlowService {
   /** Evaluate-and-move with gates already evaluated: records the gates and any transition. */
   move(run: FlowRun, wf: Workflow, gates: readonly GateEval[], alternative?: string) {
     for (const g of gates)
-      this.host.emit({ type: 'gate.result', taskId: run.taskId, gate: `flow.${g.gate}`, status: g.status });
+      this.host.emit({
+        type: 'gate.result',
+        taskId: run.taskId,
+        repo: run.repo,
+        gate: `flow.${g.gate}`,
+        status: g.status,
+      });
     let r;
     try {
       r = advanceFlow(wf, run, gates, alternative);

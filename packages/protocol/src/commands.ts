@@ -61,6 +61,8 @@ export const RAD_COMMANDS: readonly RadCommand[] = [
     summary: 'Verifica el último commit y escribe la evidencia',
   },
   { usage: 'rad flow start [tarea]', insert: 'rad flow start ', summary: 'La tarea entra en su workflow' },
+  { usage: 'rad compact [agente]', insert: 'rad compact', summary: 'Compacta el contexto de un agente' },
+  { usage: 'rad reflect', insert: 'rad reflect', summary: 'Fallos que se repiten → reglas y tareas' },
   { usage: 'rad skills list', insert: 'rad skills list', summary: 'Packs y skills del proyecto' },
   {
     usage: 'rad skills add <fuente>',

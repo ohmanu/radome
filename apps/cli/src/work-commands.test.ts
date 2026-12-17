@@ -340,3 +340,37 @@ describe('rad skills', () => {
     await expect(rad({}, 'skills', 'remove')).rejects.toThrow('uso: rad skills remove');
   });
 });
+
+describe('rad compact and rad reflect', () => {
+  it('compacts an agent and turns recurring failures into proposals', { timeout: 60_000 }, async () => {
+    const { dir, rad, daemon, fake } = await setup();
+    await expect(rad({}, 'compact')).rejects.toThrow('no hay agentes con contexto');
+    await rad({}, 'ask', '--role', 'analyst', 'revisa', '--detach');
+    fake.last.play(
+      { kind: 'session', id: 's-1' },
+      { kind: 'context', used: 100_000, window: 200_000, estimated: false },
+    );
+    const c = await rad({}, 'compact', 'analyst-1');
+    expect(c.lines[0]).toBe('■ analyst-1 · claude · COMPACTANDO · contexto 50 %');
+    expect(fake.last.opts.request.resume).toBe('s-1');
+
+    expect((await rad({}, 'reflect')).lines.at(-1)).toBe('Nada se repite lo bastante: no hay propuestas.');
+    for (const t of ['L1', 'L2', 'L3'])
+      daemon.emit({ type: 'gate.result', taskId: t, repo: dir, gate: 'verify.gate:lint', status: 'FAIL' });
+    let r = await rad({}, 'reflect', '--days', '7');
+    expect(r.lines[0]).toMatch(
+      /^REFLEXIÓN · 3 fallos desde \d{4}-\d{2}-\d{2} · patrones con 3\+ repeticiones/,
+    );
+    expect(r.lines[2]).toMatch(
+      /^▲ r-[0-9a-f]{8} {2}regla {2}El gate lint falla a menudo \(3 veces en 3 tareas\)$/,
+    );
+    expect(r.lines).toContain('      → se añade a las reglas');
+    expect(r.lines.at(-1)).toBe('rad reflect --apply aplica las 1 nuevas (o rad reflect --apply <id>…)');
+    r = await rad({}, 'reflect', '--apply');
+    expect(r.lines.join('\n')).toMatch(/■ aplicada r-[0-9a-f]{8} → \.radome\/rules\.md/);
+    expect((await rad({}, 'reflect')).lines.join('\n')).toContain('→ aplicada');
+    await expect(rad({}, 'reflect', 'r-1')).rejects.toThrow('uso: rad reflect');
+    await expect(rad({}, 'reflect', '--min', '1')).rejects.toThrow('--min es 2 o más');
+    await expect(rad({}, 'reflect', '--days', 'x')).rejects.toThrow('--days espera un entero positivo');
+  });
+});

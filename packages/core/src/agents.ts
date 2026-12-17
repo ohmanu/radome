@@ -104,6 +104,12 @@ export function applyAgentEvent(state: AgentsState, e: StoredEvent): AgentsState
             memoryTokens: (a.memoryTokens ?? 0) + e.tokensServed,
           }))
         : state;
+    case 'agent.compacted':
+      return update(state, e.agentRunId, e.ts, (a) => ({
+        engineSessionId: undefined,
+        context: undefined,
+        compactions: (a.compactions ?? 0) + 1,
+      }));
     case 'agent.reassigned':
       return update(state, e.agentRunId, e.ts, (a) => ({
         previousEngines: [...a.previousEngines, a.engine],
@@ -176,6 +182,9 @@ export function planResume(a: AgentRun): void {
 export function planStop(a: AgentRun): void {
   need(a, !isFinished(a.state), 'detener');
 }
+export function planCompact(a: AgentRun): void {
+  need(a, a.state !== 'done' && a.state !== 'stopped' && a.state !== 'compacting', 'compactar');
+}
 export function planReassign(a: AgentRun, engine: Engine): void {
   need(a, a.state !== 'done', 'reasignar');
   if (a.engine === engine) throw new AgentError('invalid_state', `${a.id} ya usa ${engine}`);
@@ -199,6 +208,40 @@ export function continuationPrompt(a: AgentRun, extra?: string): string {
   if (a.engineSessionId) return 'Continúa la tarea donde la dejaste.';
   const before = a.text ? `\n\nOtro agente empezó esta tarea. Su última respuesta fue:\n${a.text}` : '';
   return `${a.prompt}${before}`;
+}
+
+/** What a full agent is asked before its context is cleared (rad compact, RF-M0-05). */
+export const COMPACT_PROMPT = [
+  'Tu contexto está casi lleno: vas a seguir con un contexto limpio y solo te llevarás lo que escribas ahora.',
+  'Escribe un resumen para ti mismo, sin trabajar más ni tocar ficheros:',
+  '1. Objetivo y criterios que sigues.',
+  '2. Lo hecho: ficheros cambiados y decisiones, con el porqué.',
+  '3. Lo que falta, en orden, y el siguiente paso exacto.',
+  '4. Lo que ya descartaste y por qué, para no repetirlo.',
+  'Sé concreto: rutas, nombres y comandos. Nada más.',
+].join('\n');
+
+/** The prompt of the clean restart: the original task and where it was. */
+export function compactedPrompt(a: Pick<AgentRun, 'prompt'>, summary: string): string {
+  return [
+    a.prompt,
+    '',
+    'Ya habías empezado esta tarea; tu contexto se compactó. Tu resumen de dónde estabas:',
+    '<<<',
+    summary.trim(),
+    '>>>',
+    'Sigue desde ahí: no repitas lo hecho y comprueba el estado del repositorio antes de cambiar nada.',
+  ].join('\n');
+}
+
+/** RADOME's summary when the agent cannot write one: what the events say. */
+export function fallbackSummary(a: Pick<AgentRun, 'text' | 'lastTool' | 'error'>): string {
+  return [
+    'RADOME no pudo pedirte el resumen; esto es lo último que se sabe:',
+    a.text ? `Tu última respuesta: ${a.text}` : 'No llegaste a responder.',
+    ...(a.lastTool ? [`Tu última herramienta: ${a.lastTool}`] : []),
+    ...(a.error ? [`Último error: ${a.error}`] : []),
+  ].join('\n');
 }
 
 /**

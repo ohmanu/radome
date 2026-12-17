@@ -40,6 +40,7 @@ import {
   Methods,
   RpcErrorCode,
   RpcRequest,
+  type AgentRun,
   type DoctorCheck,
   type Engine,
   type EngineInfo,
@@ -67,6 +68,7 @@ import { AgentManager, EngineUnavailable } from './agents.ts';
 import { WorkError, WorkService } from './work.ts';
 import { FlowService } from './flows.ts';
 import { Scheduler } from './scheduler.ts';
+import { ReflectService } from './reflect.ts';
 import { SkillsService } from './skills.ts';
 import type { ShellRun } from './verify.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
@@ -215,6 +217,7 @@ export class Daemon {
   readonly flows: FlowService;
   readonly scheduler: Scheduler;
   readonly skills: SkillsService;
+  readonly reflect: ReflectService;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -242,6 +245,25 @@ export class Daemon {
       env: () => opts.env?.() ?? {},
       launcher: opts.launcher ?? processLauncher(),
       engines: () => this.engines(),
+      compactAt: () => {
+        try {
+          return this.kit().policy?.execution.compact_at_context_pct;
+        } catch {
+          return undefined;
+        }
+      },
+      remember: async (a, summary) => {
+        const k = await this.memory.get(this.memory.rootFor(a.cwd));
+        const fact = k.remember({
+          text: `Resumen de ${a.id} al compactar su contexto:\n${summary}`,
+          evidence: 'rad compact',
+          sessionId: a.sessionId,
+          agentRunId: a.id,
+          scope: 'session',
+        });
+        this.emit({ type: 'memory.fact', root: k.root, action: 'remembered', fact });
+        return fact.id;
+      },
       roleGoal: (role: Role) => {
         try {
           return this.kit().roles?.roles[role]?.goal;
@@ -359,6 +381,11 @@ export class Daemon {
       version: opts.version,
       exec: opts.work?.exec,
     });
+    this.reflect = new ReflectService(
+      { events: () => this.opts.store.list(), kit: () => this.kit(), now: () => this.now() },
+      this.work,
+      this.skills,
+    );
     this.scheduler = new Scheduler(
       {
         flows: () => this.flowsState,
@@ -896,6 +923,21 @@ export class ConnectionHandler implements PtySubscriber {
           return d.agentManager.resume(str('id'), p['prompt'] as string | undefined);
         case 'agent.stop':
           return d.agentManager.stop(str('id'));
+        case 'agent.compact': {
+          const id = p['id'] as string | undefined;
+          if (id) return d.agentManager.compact(id);
+          const sessionId = p['sessionId'] as string | undefined;
+          const pct = (a: AgentRun) => (a.context ? a.context.usedTokens / a.context.windowTokens : 0);
+          const fullest = listAgents(d.agents, sessionId ? { sessionId } : {})
+            .filter((a) => a.state !== 'compacting' && a.context)
+            .sort((a, b) => pct(b) - pct(a))[0];
+          if (!fullest)
+            throw new RpcFailure(
+              RpcErrorCode.FailedPrecondition,
+              'no hay agentes con contexto que compactar en esta sesión (rad agents)',
+            );
+          return d.agentManager.compact(fullest.id);
+        }
         case 'agent.reassign':
           return d.agentManager.reassign(str('id'), p['engine'] as Engine, p['model'] as string | undefined);
 
@@ -1094,6 +1136,13 @@ export class ConnectionHandler implements PtySubscriber {
           });
         case 'flow.list':
           return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
+        case 'reflect.run':
+          return d.reflect.run(this.memoryDir(p), {
+            days: p['days'] as number | undefined,
+            min: p['min'] as number | undefined,
+            apply: p['apply'] as boolean | undefined,
+            ids: p['ids'] as string[] | undefined,
+          });
         case 'skills.list':
           return d.skills.list(this.memoryDir(p));
         case 'skills.sync':

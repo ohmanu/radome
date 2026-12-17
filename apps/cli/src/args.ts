@@ -52,6 +52,8 @@ const VALUED = new Set([
   'ref',
   'path',
   'include',
+  'days',
+  'min',
 ]);
 
 /** Resources whose second word is an action, not an argument. */

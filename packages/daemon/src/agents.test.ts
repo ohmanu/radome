@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineInfo } from '@radome/protocol';
 import { FakeEngine } from '@radome/providers';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
 import { Daemon } from './rpc-server.ts';
 
@@ -236,6 +236,80 @@ describe('agents', () => {
     await call('session.close', { id: 'w' });
     expect((await call('agent.ask', { prompt: 'q', sessionId: 'w' })).error?.code).toBe(-32012);
     expect((await call('agent.ask', { prompt: 'q', engine: 'codex', cwd })).error?.code).toBe(-32012);
+  });
+
+  it('rad compact: the agent summarises, the summary goes to memory and it restarts clean', async () => {
+    const { call, fake, sent } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const dir = tmp();
+    await call('project.init', { dir, stack: ['node-ts'] });
+    const events = () =>
+      sent.filter((m) => m.method === 'rad.event').map((m) => m.params as Record<string, unknown>);
+    const agent = async (id: string) => (await call('agent.get', { id })).result!;
+
+    // Over the policy's 85 %, it compacts on its own: summary in its own engine session, read-only.
+    await call('agent.ask', { prompt: 'refactoriza el login', role: 'analyst', cwd: dir });
+    const first = fake.last;
+    first.play(
+      { kind: 'session', id: 's-1' },
+      { kind: 'text', text: 'Llevo la mitad' },
+      { kind: 'context', used: 170_000, window: 200_000, estimated: false },
+    );
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(2));
+    expect(first.stopped).toBe(true);
+    expect(fake.last.opts.request).toMatchObject({ resume: 's-1', write: false });
+    expect(fake.last.opts.request.mcp).toBeUndefined();
+    expect(fake.last.opts.request.prompt).toMatch(/^Tu contexto está casi lleno/);
+    expect(await agent('analyst-1')).toMatchObject({ state: 'compacting' });
+    fake.last.play(
+      { kind: 'text', text: 'Hecho: login.ts. Falta: tests.' },
+      { kind: 'usage', usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 } },
+      { kind: 'done' },
+    );
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(3));
+    const restart = fake.last.opts.request;
+    expect(restart.resume).toBeUndefined();
+    expect(restart.prompt).toContain('refactoriza el login\n\nYa habías empezado esta tarea');
+    expect(restart.prompt).toContain('<<<\nHecho: login.ts. Falta: tests.\n>>>');
+    expect(await agent('analyst-1')).toMatchObject({
+      state: 'starting',
+      compactions: 1,
+      text: 'Llevo la mitad',
+    });
+    expect((await agent('analyst-1'))['context']).toBeUndefined();
+    const compacted = events().find((e) => e['type'] === 'agent.compacted')!;
+    expect(compacted).toMatchObject({ by: 'agent', auto: true, usedTokens: 170_000, factId: 'f-1' });
+    expect(events().some((e) => e['type'] === 'memory.fact' && e['action'] === 'remembered')).toBe(true);
+
+    // Without an engine session (or if the summary fails), RADOME writes it.
+    await call('agent.ask', { prompt: 'documenta', role: 'architect', cwd: dir });
+    await call('agent.compact', { id: 'architect-1' });
+    await vi.waitFor(() =>
+      expect(fake.last.opts.request.prompt).toContain('RADOME no pudo pedirte el resumen'),
+    );
+    fake.last.play(
+      { kind: 'session', id: 's-2' },
+      { kind: 'context', used: 1000, window: 200_000, estimated: false },
+    );
+    await call('agent.compact', { id: 'architect-1' });
+    fake.last.play({ kind: 'error', message: 'sin cuota' });
+    await vi.waitFor(() => expect(fake.last.opts.request.resume).toBeUndefined());
+    expect(
+      events()
+        .filter((e) => e['type'] === 'agent.compacted')
+        .map((e) => e['by']),
+    ).toEqual(['agent', 'radome', 'radome']);
+
+    // Without id: the fullest context of the session; a finished agent cannot be compacted.
+    fake.last.play({ kind: 'context', used: 50_000, window: 200_000, estimated: false });
+    const pick = (await call('agent.compact', {})).result!;
+    expect(pick['id']).toBe('architect-1');
+    await vi.waitFor(() => expect(fake.last.opts.request.resume).toBeUndefined());
+    fake.last.play({ kind: 'done' });
+    await vi.waitFor(async () => expect((await agent('architect-1'))['state']).toBe('done'));
+    expect((await call('agent.compact', { id: 'architect-1' })).error?.message).toContain(
+      'no se puede compactar',
+    );
   });
 
   it('uses the focused session, or creates one, when no folder is given', async () => {

@@ -51,6 +51,7 @@ AGENTES Y MOTORES
   rad agents                      visor en vivo (q para salir)
   rad agent [list|pause|resume|stop] <agente>
   rad agent reassign <agente> --engine motor [--model modelo]
+  rad compact [<agente>]          resume a memoria y reinicia limpio (sin agente: el de más contexto)
   rad engine [list|status [motor]|login <motor>]
   rad engine use <motor> [--role rol] [--model modelo]
 
@@ -75,6 +76,9 @@ TAREAS, RAMAS Y MR
   rad skills pin <pack> [--ref r] lo mueve a otro commit (por defecto, el último) y muestra qué cambia
   rad skills remove <pack>        lo quita del proyecto
   rad skills sync [--force]       instala, verifica y genera CLAUDE.md, AGENTS.md, copilot y .claude/skills
+  rad reflect [--days 30] [--min 3]
+                                  fallos que se repiten → reglas, checks o mejoras de skill
+  rad reflect --apply [<id>…]     aplica: las reglas van a .radome/rules.md; el resto, a tareas
   rad flow run [<tarea>]          el scheduler la mueve sola: lanza el trabajo de cada estado
   rad flow stop [<tarea>]         deja de moverla y detiene su agente
   rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso

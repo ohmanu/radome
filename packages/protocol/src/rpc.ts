@@ -333,6 +333,14 @@ export const Methods = {
   'agent.pause': { params: z.object({ id: z.string() }), result: AgentRun },
   'agent.resume': { params: z.object({ id: z.string(), prompt: z.string().optional() }), result: AgentRun },
   'agent.stop': { params: z.object({ id: z.string() }), result: AgentRun },
+  /**
+   * rad compact: summarise and restart with a clean context. Without `id`, the session's agent
+   * with the fullest context.
+   */
+  'agent.compact': {
+    params: z.object({ id: z.string().optional(), sessionId: z.string().optional() }),
+    result: AgentRun,
+  },
   'agent.reassign': {
     params: z.object({ id: z.string(), engine: Engine, model: z.string().optional() }),
     result: AgentRun,
@@ -593,6 +601,38 @@ export const Methods = {
   'skills.sync': {
     params: RepoScope.extend({ force: z.boolean().optional() }),
     result: SkillsSyncResult,
+  },
+  /** rad reflect: recurring failures turned into proposals; `apply` applies them (RF-M3-09). */
+  'reflect.run': {
+    params: RepoScope.extend({
+      days: z.number().int().positive().optional(),
+      min: z.number().int().min(2).optional(),
+      apply: z.boolean().optional(),
+      ids: z.array(z.string()).optional(),
+    }),
+    result: z.object({
+      since: z.string(),
+      min: z.number().int(),
+      /** Failures seen in the window. */
+      signals: z.number().int().nonnegative(),
+      proposals: z.array(
+        z.object({
+          id: z.string(),
+          kind: z.enum(['rule', 'check', 'skill']),
+          title: z.string(),
+          text: z.string(),
+          skill: z.string().optional(),
+          count: z.number().int().positive(),
+          tasks: z.array(z.string()),
+          status: z.enum(['new', 'applied']),
+          task: z.string().optional(),
+        }),
+      ),
+      applied: z.array(
+        z.object({ id: z.string(), kind: z.enum(['rule', 'check', 'skill']), task: z.string().optional() }),
+      ),
+      warnings: z.array(z.string()),
+    }),
   },
   /** Add a pack from git, pinned to a commit (default: the latest of its default branch). */
   'skills.add': {

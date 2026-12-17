@@ -141,12 +141,13 @@ export class WorkService {
    * Ask the policy before a privileged action. A refusal is recorded (`policy.denied`) and thrown;
    * `approval` is returned so the caller can ask the person.
    */
-  guard(a: PolicyAction, taskId?: string): PolicyDecision {
+  guard(a: PolicyAction, taskId?: string, repo?: string): PolicyDecision {
     const d = decide(this.host.policy(), a);
     if (d.verdict === 'deny') {
       this.host.emit({
         type: 'policy.denied',
         ...(taskId ? { taskId } : {}),
+        ...(repo ? { repo } : {}),
         action: a.kind,
         rule: d.rule,
         reason: d.reason,
@@ -556,6 +557,7 @@ export class WorkService {
         messages: await repo.messages(await repo.baseRef(def)),
       },
       taskId,
+      repo.mainRoot,
     );
     await repo.push(h.branch);
   }
@@ -659,12 +661,16 @@ export class WorkService {
     const push = !h.upstream || h.ahead > 0;
     const preview = { title, body, branch: h.branch, base, push };
     if (existing && existing.state === 'open') return { ...preview, created: false, mr: existing };
-    if (this.guard({ kind: 'mr_create', confirmed: o.confirm === true }, taskId).verdict === 'approval')
+    if (
+      this.guard({ kind: 'mr_create', confirmed: o.confirm === true }, taskId, repo.mainRoot).verdict ===
+      'approval'
+    )
       return { ...preview, created: false };
     if (push) {
       this.guard(
         { kind: 'push', branch: h.branch, defaultBranch: def, messages: await repo.messages(baseRef) },
         taskId,
+        repo.mainRoot,
       );
       await repo.push(h.branch);
     }
@@ -756,6 +762,7 @@ export class WorkService {
       this.host.emit({
         type: 'gate.result',
         taskId: gateTask,
+        repo: repo.mainRoot,
         gate: `mr-validate.${s.id}`,
         status: s.status,
       });
@@ -829,6 +836,7 @@ export class WorkService {
                 approved: manifest?.approval === 'approved',
               },
               taskId,
+              repo.mainRoot,
             );
             if (d.verdict !== 'allow') refusal = d.reason;
           } catch (e) {
@@ -845,7 +853,13 @@ export class WorkService {
         }
         const c = checkResult(p, outcome);
         checks.push(c);
-        this.host.emit({ type: 'gate.result', taskId, gate: `verify.${c.id}`, status: c.status });
+        this.host.emit({
+          type: 'gate.result',
+          taskId,
+          repo: repo.mainRoot,
+          gate: `verify.${c.id}`,
+          status: c.status,
+        });
       }
       const environment = this.host.environment();
       const report = buildEvidence({ taskId, sha, environment, checks });
@@ -937,7 +951,10 @@ export class WorkService {
   ): Promise<{ published: boolean; url?: string }> {
     const repo = await this.repo(dir);
     const forge = this.needForge(await this.forge(repo));
-    if (this.guard({ kind: 'mr_comment_publish', confirmed: confirm }).verdict === 'approval')
+    if (
+      this.guard({ kind: 'mr_comment_publish', confirmed: confirm }, undefined, repo.mainRoot).verdict ===
+      'approval'
+    )
       return { published: false };
     const url = await forge.comment(n, body);
     this.host.emit({ type: 'mr.commented', number: n, url });

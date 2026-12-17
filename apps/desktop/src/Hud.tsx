@@ -68,7 +68,9 @@ export function Hud({ agents }: { agents: readonly AgentRun[] }) {
           <p>Ningún agente trabajando en esta sesión. Encarga uno con rad ask.</p>
         )}
         {c.level === 'crit' ? (
-          <p className="hud-warn">Contexto por encima del 85 %: conviene pausar y reanudar con un resumen.</p>
+          <p className="hud-warn">
+            Contexto por encima del 85 %: rad compact lo resume a memoria y reinicia el agente limpio.
+          </p>
         ) : null}
       </div>
     </div>

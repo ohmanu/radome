@@ -98,6 +98,20 @@ export const RadEvent = z.discriminatedUnion('type', [
   }),
   z.object({
     ...base,
+    type: z.literal('agent.compacted'),
+    agentRunId: z.string(),
+    /** What the agent carries into its clean context. */
+    summary: z.string(),
+    /** Who wrote it: the agent, or RADOME when the agent could not. */
+    by: z.enum(['agent', 'radome']),
+    /** The session fact that keeps it in the shared memory. */
+    factId: z.string().optional(),
+    /** Context in use when it was compacted. */
+    usedTokens: z.number().int().nonnegative().optional(),
+    auto: z.boolean().optional(),
+  }),
+  z.object({
+    ...base,
     type: z.literal('agent.context'),
     agentRunId: z.string(),
     usedTokens: z.number().int().nonnegative(),
@@ -190,6 +204,8 @@ export const RadEvent = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('gate.result'),
     taskId: z.string(),
+    /** Main checkout of the repository (rad reflect groups by it). */
+    repo: z.string().optional(),
     gate: z.string(),
     status: GateStatus,
   }),
@@ -205,6 +221,7 @@ export const RadEvent = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('policy.denied'),
     taskId: z.string().optional(),
+    repo: z.string().optional(),
     action: z.string(),
     rule: z.string(),
     reason: z.string(),

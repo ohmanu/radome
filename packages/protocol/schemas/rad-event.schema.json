@@ -311,6 +311,7 @@
             "waiting",
             "blocked",
             "paused",
+            "compacting",
             "done",
             "failed",
             "stopped"
@@ -510,6 +511,45 @@
         }
       },
       "required": ["type", "agentRunId", "tool"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "agent.compacted"
+        },
+        "agentRunId": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string",
+          "enum": ["agent", "radome"]
+        },
+        "factId": {
+          "type": "string"
+        },
+        "usedTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "auto": {
+          "type": "boolean"
+        }
+      },
+      "required": ["type", "agentRunId", "summary", "by"]
     },
     {
       "type": "object",
@@ -914,6 +954,9 @@
         "taskId": {
           "type": "string"
         },
+        "repo": {
+          "type": "string"
+        },
         "gate": {
           "type": "string"
         },
@@ -967,6 +1010,9 @@
           "const": "policy.denied"
         },
         "taskId": {
+          "type": "string"
+        },
+        "repo": {
           "type": "string"
         },
         "action": {

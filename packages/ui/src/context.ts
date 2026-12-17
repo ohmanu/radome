@@ -78,6 +78,7 @@ export const STATE_LABEL: Record<AgentState, string> = {
   waiting: 'ESPERA APROBACIÓN',
   blocked: 'BLOQUEADO',
   paused: 'EN PAUSA',
+  compacting: 'COMPACTANDO',
   done: 'HECHO',
   failed: 'FALLÓ',
   stopped: 'DETENIDO',

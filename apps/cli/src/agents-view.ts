@@ -23,6 +23,7 @@ export const STATE_LABEL: Record<AgentRun['state'], string> = {
   waiting: 'ESPERANDO',
   blocked: 'BLOQUEADO',
   paused: 'EN PAUSA',
+  compacting: 'COMPACTANDO',
   done: 'HECHO',
   failed: 'FALLIDO',
   stopped: 'DETENIDO',

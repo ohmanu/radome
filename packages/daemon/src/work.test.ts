@@ -1024,3 +1024,99 @@ describe('skills (rad skills, RF-M8-03/04/05, ADR-0013)', () => {
     },
   );
 });
+
+describe('reflect (rad reflect, RF-M3-09, ADR-0014)', () => {
+  it('turns recurring failures into rules and tasks, once', { timeout: 60_000 }, async () => {
+    const { call, daemon } = await setup();
+    const dir = await project(call);
+    const emit = daemon.emit.bind(daemon);
+    for (const t of ['L1', 'L2', 'L3']) {
+      emit({ type: 'gate.result', taskId: t, repo: dir, gate: 'verify.gate:lint', status: 'FAIL' });
+      emit({ type: 'gate.result', taskId: t, repo: dir, gate: 'flow.lint', status: 'FAIL' });
+      emit({ type: 'gate.result', taskId: t, repo: 'C:/otro', gate: 'verify.gate:tests', status: 'FAIL' });
+      emit({
+        type: 'workflow.transition',
+        taskId: t,
+        repo: dir,
+        from: 'VERIFYING',
+        to: 'BLOCKED',
+        reason: `el agente verifier-${t.slice(1)} falló: sin cuota (probado con claude)`,
+      });
+    }
+    for (const t of ['L1', 'L2', 'L2'])
+      emit({
+        type: 'policy.denied',
+        taskId: t,
+        repo: dir,
+        action: 'push',
+        rule: 'push_protected',
+        reason: 'push a main',
+      });
+    const review = (t: string, lines: string[]) => {
+      const path = join(dir, '.radome', 'tasks', t, 'review.md');
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `${lines.join('\n')}\nVEREDICTO: NO APTO\n`);
+      emit({ type: 'artifact.created', taskId: t, kind: 'review', path });
+    };
+    review('L1', [
+      '- [BLOQUEANTE] src/a.ts:3 — falta el test del caso vacío — añadirlo',
+      '- [IMPORTANTE] src/b.ts:9 — el token se escribe en el log — quitarlo',
+      '- [MENOR] src/c.ts:1 — nombre poco claro — renombrar',
+    ]);
+    review('L2', [
+      '- [BLOQUEANTE] src/d.ts:4 — no hay pruebas del error — añadir',
+      '- [IMPORTANTE] src/e.ts:2 — secreto en claro en la config — moverlo',
+      '- [IMPORTANTE] src/f.ts:2 — credencial sin cifrar — cifrarla',
+    ]);
+    review('L3', ['- [IMPORTANTE] src/g.ts:1 — cobertura baja en el parser — subirla']);
+
+    let r = (await call('reflect.run', { dir })).result!;
+    expect(r['min']).toBe(3);
+    type P = {
+      id: string;
+      kind: string;
+      title: string;
+      text: string;
+      skill?: string;
+      status: string;
+      task?: string;
+    };
+    const props = r['proposals'] as P[];
+    const by = (k: string) => props.find((p) => p.title.includes(k))!;
+    expect(props).toHaveLength(5);
+    expect(by('gate lint')).toMatchObject({ kind: 'rule', status: 'new' });
+    expect(by('gate lint').text).toContain('ejecuta `pnpm lint`');
+    expect(by('push_protected')).toMatchObject({ kind: 'rule' });
+    expect(by('BLOCKED en VERIFYING')).toMatchObject({ kind: 'skill', skill: 'verify-feature' });
+    expect(by('BLOCKED en VERIFYING').title).toContain('el agente verifier-N falló');
+    expect(by('problemas de tests')).toMatchObject({ kind: 'skill', skill: 'implement-feature' });
+    expect(by('seguridad')).toMatchObject({ kind: 'check' });
+    expect(by('seguridad').title).toContain('el stack no tiene el gate security');
+    expect((await call('reflect.run', { dir, min: 4 })).result!['proposals']).toEqual([]);
+
+    // One rule now: it reaches the engines' instructions.
+    const lint = by('gate lint').id;
+    r = (await call('reflect.run', { dir, apply: true, ids: [lint, 'r-nada'] })).result!;
+    expect(r['applied']).toEqual([{ id: lint, kind: 'rule' }]);
+    expect(r['warnings']).toEqual(['r-nada no es una propuesta de esta ventana']);
+    expect(readFileSync(join(dir, '.radome', 'rules.md'), 'utf8')).toContain(`ejecuta \`pnpm lint\``);
+    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toContain('## Reglas aprendidas');
+
+    // The rest: one more rule, three tasks; then nothing is applied twice.
+    r = (await call('reflect.run', { dir, apply: true })).result!;
+    const applied = r['applied'] as { id: string; kind: string; task?: string }[];
+    expect(applied.map((a) => a.kind).sort()).toEqual(['check', 'rule', 'skill', 'skill']);
+    expect(applied.filter((a) => a.task)).toHaveLength(3);
+    const tasks = (await call('task.list', { dir, source: 'local' })).result!['tasks'] as {
+      title: string;
+      labels: string[];
+    }[];
+    expect(tasks.filter((t) => t.labels.includes('reflect'))).toHaveLength(3);
+    r = (await call('reflect.run', { dir, apply: true })).result!;
+    expect(r['applied']).toEqual([]);
+    expect((r['proposals'] as P[]).every((p) => p.status === 'applied')).toBe(true);
+    expect(
+      JSON.parse(readFileSync(join(dir, '.radome', 'reflect.json'), 'utf8')).applied[lint],
+    ).toMatchObject({ kind: 'rule' });
+  });
+});

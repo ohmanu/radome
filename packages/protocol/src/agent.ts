@@ -9,6 +9,8 @@ export const AgentState = z.enum([
   'waiting',
   'blocked',
   'paused',
+  /** rad compact: summarising its work before restarting with a clean context. */
+  'compacting',
   'done',
   'failed',
   'stopped',
@@ -61,6 +63,8 @@ export const AgentRun = z.object({
   memoryTokens: z.number().int().nonnegative().optional(),
   /** Engines this run went through before the current one (`rad agent reassign`). */
   previousEngines: z.array(Engine),
+  /** Times its context was compacted (rad compact). */
+  compactions: z.number().int().nonnegative().optional(),
 });
 export type AgentRun = z.infer<typeof AgentRun>;
 

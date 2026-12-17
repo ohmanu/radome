@@ -15,5 +15,6 @@
 | [0011](0011-workflows-en-el-daemon.md) | Los workflows son ejecuciones del daemon, proyectadas desde eventos | Propuesta |
 | [0012](0012-scheduler.md) | El scheduler mueve las ejecuciones solo con trabajos que el daemon sabe comprobar | Propuesta |
 | [0013](0013-skills-fijadas-y-adaptadores.md) | Skills instaladas en el repositorio, fijadas por commit, y adaptadores generados | Propuesta |
+| [0014](0014-compactar-y-reflexionar.md) | `rad compact` reinicia al agente con su propio resumen y `rad reflect` convierte fallos repetidos en reglas y tareas | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

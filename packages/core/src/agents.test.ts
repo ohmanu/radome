@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AgentError,
   applyAgentEvent,
+  compactedPrompt,
+  fallbackSummary,
+  planCompact,
   composeBrief,
   estimateTokens,
   continuationPrompt,
@@ -94,6 +97,32 @@ describe('agents projection', () => {
       error: undefined,
       state: 'starting',
     });
+  });
+
+  it('compaction: a clean context with the summary, and only when it makes sense', () => {
+    let s = replayAgents([
+      started('a-1'),
+      ev({ type: 'agent.session', agentRunId: 'a-1', engineSessionId: 'x' }),
+      ev({ type: 'agent.context', agentRunId: 'a-1', usedTokens: 180, windowTokens: 200 }),
+    ]);
+    for (let i = 0; i < 2; i++)
+      s = applyAgentEvent(s, ev({ type: 'agent.compacted', agentRunId: 'a-1', summary: 'r', by: 'agent' }));
+    expect(s.agents.get('a-1')).toMatchObject({
+      compactions: 2,
+      engineSessionId: undefined,
+      context: undefined,
+    });
+    const a = s.agents.get('a-1')!;
+    expect(() => planCompact(a)).not.toThrow();
+    for (const state of ['done', 'stopped', 'compacting'] as const)
+      expect(() => planCompact({ ...a, state })).toThrow(AgentError);
+    expect(compactedPrompt({ prompt: 'haz X' }, '  hecho A  ')).toBe(
+      'haz X\n\nYa habías empezado esta tarea; tu contexto se compactó. Tu resumen de dónde estabas:\n<<<\nhecho A\n>>>\nSigue desde ahí: no repitas lo hecho y comprueba el estado del repositorio antes de cambiar nada.',
+    );
+    expect(fallbackSummary({ text: 'mitad', lastTool: 'Edit a.ts', error: 'sin cuota' })).toBe(
+      'RADOME no pudo pedirte el resumen; esto es lo último que se sabe:\nTu última respuesta: mitad\nTu última herramienta: Edit a.ts\nÚltimo error: sin cuota',
+    );
+    expect(fallbackSummary({ text: '' })).toContain('No llegaste a responder.');
   });
 
   it('ids, lookup and listing', () => {
