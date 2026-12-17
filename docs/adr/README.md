@@ -14,5 +14,6 @@
 | [0010](0010-aplicador-de-politicas.md) | El daemon aplica `policy.yaml` antes de cada acción privilegiada | Propuesta |
 | [0011](0011-workflows-en-el-daemon.md) | Los workflows son ejecuciones del daemon, proyectadas desde eventos | Propuesta |
 | [0012](0012-scheduler.md) | El scheduler mueve las ejecuciones solo con trabajos que el daemon sabe comprobar | Propuesta |
+| [0013](0013-skills-fijadas-y-adaptadores.md) | Skills instaladas en el repositorio, fijadas por commit, y adaptadores generados | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

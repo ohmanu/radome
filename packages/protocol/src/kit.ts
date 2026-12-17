@@ -110,11 +110,20 @@ export const StackFile = z.strictObject({
 });
 export type StackFile = z.infer<typeof StackFile>;
 
+/** Where a skill pack comes from: `github:owner/repo`, any git URL or path (`git:…`), or the kit. */
+export const PackSource = z
+  .string()
+  .regex(
+    /^(github:[\w.-]+\/[\w.-]+|git:.+|local:.+)$/,
+    'source must be github:owner/repo, git:<url> or local:<dir>',
+  );
+export const PackName = z.string().regex(/^[a-z0-9-]+$/, 'pack name: lowercase letters, digits and -');
+
 export const PacksFile = z.strictObject({
   packs: z.record(
     z.string().regex(/^[a-z0-9-]+$/),
     z.strictObject({
-      source: z.string().regex(/^(github|local):.+/),
+      source: PackSource,
       path: z.string().optional(),
       ref: z.string().optional(),
       license_check: z.enum(['required', 'done']).optional(),
@@ -183,7 +192,17 @@ export const RadomeConfig = z.strictObject({
   skills: z
     .strictObject({
       packs: z.array(
-        z.strictObject({ source: z.string(), ref: z.string(), include: z.array(z.string()).optional() }),
+        z.strictObject({
+          /** How roles refer to it (`addy:…`); the kit's PACKS.yaml name when the source matches. */
+          name: PackName.optional(),
+          source: PackSource,
+          /** Pinned commit (rad skills pin). */
+          ref: z.string(),
+          /** Folder of the repository that holds the skills (default `skills`). */
+          path: z.string().optional(),
+          /** Only these skills; by default, those the roles, stacks and workflows use. */
+          include: z.array(z.string()).optional(),
+        }),
       ),
     })
     .optional(),
@@ -207,3 +226,23 @@ export const RadomeConfig = z.strictObject({
     .optional(),
 });
 export type RadomeConfig = z.infer<typeof RadomeConfig>;
+
+/** .radome/skills.lock.yaml: what `rad skills sync` installed, pinned and hashed (RF-M8-04). */
+export const SkillsLock = z.strictObject({
+  version: z.literal(1),
+  packs: z.record(
+    PackName,
+    z.strictObject({
+      source: PackSource,
+      /** Commit of a git pack; for the kit's own skills, RADOME's version. */
+      commit: z.string(),
+      path: z.string(),
+      license: z.string().optional(),
+      /** sha256 of each installed skill's files. */
+      skills: z.record(z.string(), z.string()),
+    }),
+  ),
+  /** Files `rad skills sync` generates (adapters), so stale ones can be removed. */
+  generated: z.array(z.string()),
+});
+export type SkillsLock = z.infer<typeof SkillsLock>;

@@ -86,10 +86,18 @@
           "items": {
             "type": "object",
             "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
               "source": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(github:[\\w.-]+\\/[\\w.-]+|git:.+|local:.+)$"
               },
               "ref": {
+                "type": "string"
+              },
+              "path": {
                 "type": "string"
               },
               "include": {

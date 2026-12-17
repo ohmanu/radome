@@ -13,7 +13,7 @@
         "properties": {
           "source": {
             "type": "string",
-            "pattern": "^(github|local):.+"
+            "pattern": "^(github:[\\w.-]+\\/[\\w.-]+|git:.+|local:.+)$"
           },
           "path": {
             "type": "string"

@@ -281,3 +281,62 @@ describe('rad task, branch, analyze and mr', () => {
     expect((await rad({}, 'mr', 'status')).lines[0]).toContain('No hay MR para main');
   });
 });
+
+describe('rad skills', () => {
+  it('lists, adds, pins, syncs and removes packs', { timeout: 60_000 }, async () => {
+    const { dir, rad } = await setup();
+    const repo = tmp();
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.email', 'p@x');
+    git(repo, 'config', 'user.name', 'P');
+    mkdirSync(join(repo, 'skills', 'test-driven-development'), { recursive: true });
+    writeFileSync(
+      join(repo, 'skills', 'test-driven-development', 'SKILL.md'),
+      '---\nname: test-driven-development\ndescription: Test primero.\n---\n',
+    );
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'v1');
+    const c1 = git(repo, 'rev-parse', 'HEAD');
+
+    let r = await rad({}, 'skills');
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toMatch(/^PACK\s+FUENTE\s+COMMIT\s+LICENCIA/);
+    expect(r.lines.join('\n')).toMatch(/▲\s+intake\s+sin instalar\s+.*analyst/);
+
+    r = await rad({}, 'skills', 'sync');
+    expect(r.lines.join('\n')).toContain(
+      'Generados: CLAUDE.md, AGENTS.md, .github/copilot-instructions.md y',
+    );
+    r = await rad(
+      {},
+      'skills',
+      'add',
+      `git:${repo}`,
+      '--name',
+      'addy',
+      '--include',
+      'test-driven-development',
+    );
+    expect(r.code).toBe(0);
+    expect(r.lines.join('\n')).toMatch(new RegExp(`addy\\s+${c1.slice(0, 12)}\\s+1\\s+—`));
+    expect(r.lines).toContain('  + addy:test-driven-development');
+    expect(r.lines.join('\n')).toContain('▲ addy: el repositorio no tiene LICENSE');
+    expect((await rad({}, 'skills')).lines.join('\n')).toMatch(
+      /■\s+addy:test-driven-development\s+ok\s+frontend, backend, stack:node-ts/,
+    );
+
+    writeFileSync(join(dir, '.radome', 'skills', 'addy', 'test-driven-development', 'SKILL.md'), 'otro\n');
+    r = await rad({}, 'skills');
+    expect(r.code).toBe(3);
+    expect(r.lines.join('\n')).toMatch(/✕\s+addy:test-driven-development\s+modificada/);
+    await expect(rad({}, 'skills', 'sync')).rejects.toThrow('modificadas a mano');
+    expect((await rad({}, 'skills', 'sync', '--force')).code).toBe(0);
+    expect((await rad({}, 'skills', 'pin', 'addy', '--ref', 'main')).lines.join('\n')).not.toContain(
+      'Cambios:',
+    );
+    expect((await rad({}, 'skills', 'remove', 'addy')).lines).toContain('  - addy:test-driven-development');
+    await expect(rad({}, 'skills', 'add')).rejects.toThrow('uso: rad skills add');
+    await expect(rad({}, 'skills', 'pin')).rejects.toThrow('uso: rad skills pin');
+    await expect(rad({}, 'skills', 'remove')).rejects.toThrow('uso: rad skills remove');
+  });
+});

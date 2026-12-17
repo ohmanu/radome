@@ -8,6 +8,7 @@ import {
   loadKit,
   loadProject,
   setConfigValue,
+  SkillsError,
   type Kit,
 } from '@radome/config';
 import {
@@ -66,6 +67,7 @@ import { AgentManager, EngineUnavailable } from './agents.ts';
 import { WorkError, WorkService } from './work.ts';
 import { FlowService } from './flows.ts';
 import { Scheduler } from './scheduler.ts';
+import { SkillsService } from './skills.ts';
 import type { ShellRun } from './verify.ts';
 import { ANSWER_BUDGET, mcpEntry, MemoryHub, NoProject, roleTools } from './memory.ts';
 import { probe, runDoctor } from './doctor.ts';
@@ -139,6 +141,18 @@ function toFailure(e: unknown): RpcFailure {
   if (e instanceof SessionError) return new RpcFailure(SESSION_CODES[e.kind], e.message, { kind: e.kind });
   if (e instanceof ProjectError) return new RpcFailure(PROJECT_CODES[e.kind], e.message, { kind: e.kind });
   if (e instanceof PtyNotFound) return new RpcFailure(RpcErrorCode.NotFound, e.message);
+  if (e instanceof SkillsError)
+    return new RpcFailure(
+      e.kind === 'not_found'
+        ? RpcErrorCode.NotFound
+        : e.kind === 'exists'
+          ? RpcErrorCode.Conflict
+          : e.kind === 'invalid'
+            ? RpcErrorCode.InvalidParams
+            : RpcErrorCode.FailedPrecondition,
+      e.message,
+      { kind: e.kind },
+    );
   if (e instanceof AgentError)
     return new RpcFailure(
       e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.FailedPrecondition,
@@ -200,6 +214,7 @@ export class Daemon {
   private flowsState: FlowsState;
   readonly flows: FlowService;
   readonly scheduler: Scheduler;
+  readonly skills: SkillsService;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -330,6 +345,20 @@ export class Daemon {
       },
       this.work,
     );
+    this.skills = new SkillsService({
+      kit: () => this.kit(),
+      kitDir: () => this.opts.kitDir ?? defaultKitDir(),
+      policy: () => {
+        try {
+          return this.kit().policy;
+        } catch {
+          return undefined;
+        }
+      },
+      home: opts.home,
+      version: opts.version,
+      exec: opts.work?.exec,
+    });
     this.scheduler = new Scheduler(
       {
         flows: () => this.flowsState,
@@ -1065,6 +1094,22 @@ export class ConnectionHandler implements PtySubscriber {
           });
         case 'flow.list':
           return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
+        case 'skills.list':
+          return d.skills.list(this.memoryDir(p));
+        case 'skills.sync':
+          return d.skills.sync(this.memoryDir(p), { force: p['force'] as boolean | undefined });
+        case 'skills.add':
+          return d.skills.add(this.memoryDir(p), {
+            source: str('source'),
+            name: p['name'] as string | undefined,
+            ref: p['ref'] as string | undefined,
+            path: p['path'] as string | undefined,
+            include: p['include'] as string[] | undefined,
+          });
+        case 'skills.pin':
+          return d.skills.pin(this.memoryDir(p), { pack: str('pack'), ref: p['ref'] as string | undefined });
+        case 'skills.remove':
+          return d.skills.remove(this.memoryDir(p), { pack: str('pack') });
         case 'flow.run': {
           const dir = this.memoryDir(p);
           const ref = p['ref'] as string | undefined;

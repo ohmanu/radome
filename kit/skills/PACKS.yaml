@@ -1,4 +1,5 @@
-# Packs de skills externos. Fijar `ref` a un commit concreto antes de usar (rad skills pin).
+# Packs de skills conocidos: dan nombre (addy, emil) a la fuente cuando un proyecto la añade con
+# rad skills add; el commit se fija en el radome.yaml del proyecto, no aquí.
 packs:
   addy:
     source: github:addyosmani/agent-skills

@@ -80,6 +80,27 @@ const MemoryScope = z.object({
 /** The repository a git, task or MR call is about: `dir`, else the session's folder (or the focused one's). */
 const RepoScope = z.object({ dir: z.string().optional(), sessionId: z.string().optional() });
 
+export const SkillsSyncResult = z.object({
+  packs: z.array(
+    z.object({
+      name: z.string(),
+      source: z.string(),
+      commit: z.string(),
+      skills: z.number().int().nonnegative(),
+      license: z.string().optional(),
+    }),
+  ),
+  changes: z.array(
+    z.object({ pack: z.string(), skill: z.string(), change: z.enum(['added', 'changed', 'removed']) }),
+  ),
+  /** Skills asked for by name (`include`) that the pack does not have. */
+  missing: z.array(z.string()),
+  warnings: z.array(z.string()),
+  /** Engine files written: instruction blocks and .claude/skills/. */
+  generated: z.array(z.string()),
+});
+export type SkillsSyncResult = z.infer<typeof SkillsSyncResult>;
+
 const FlowGate = z.object({
   gate: z.string(),
   status: GateStatus,
@@ -541,6 +562,58 @@ export const Methods = {
     result: z.object({ runs: z.array(FlowSummary) }),
   },
   /** The scheduler drives the run: starts it if needed, then runs each state's job (ADR-0012). */
+  /** Packs and skills of the project, who uses each one and whether it is intact (RF-M8-04). */
+  'skills.list': {
+    params: RepoScope,
+    result: z.object({
+      packs: z.array(
+        z.object({
+          name: z.string(),
+          source: z.string(),
+          ref: z.string().optional(),
+          commit: z.string().optional(),
+          license: z.string().optional(),
+          installed: z.boolean(),
+        }),
+      ),
+      skills: z.array(
+        z.object({
+          ref: z.string(),
+          pack: z.string(),
+          name: z.string(),
+          description: z.string().optional(),
+          /** Roles, stacks (`stack:<id>`) and workflow states (`<workflow>:<STATE>`). */
+          users: z.array(z.string()),
+          status: z.enum(['ok', 'modified', 'missing', 'not_installed']),
+        }),
+      ),
+    }),
+  },
+  /** Install the pinned packs, verify them and regenerate the engines' files (RF-M8-05). */
+  'skills.sync': {
+    params: RepoScope.extend({ force: z.boolean().optional() }),
+    result: SkillsSyncResult,
+  },
+  /** Add a pack from git, pinned to a commit (default: the latest of its default branch). */
+  'skills.add': {
+    params: RepoScope.extend({
+      source: z.string().min(1),
+      name: z.string().optional(),
+      ref: z.string().optional(),
+      path: z.string().optional(),
+      include: z.array(z.string()).optional(),
+    }),
+    result: SkillsSyncResult,
+  },
+  /** Move a pack to another commit; the result says which skills changed. */
+  'skills.pin': {
+    params: RepoScope.extend({ pack: z.string().min(1), ref: z.string().optional() }),
+    result: SkillsSyncResult,
+  },
+  'skills.remove': {
+    params: RepoScope.extend({ pack: z.string().min(1) }),
+    result: SkillsSyncResult,
+  },
   'flow.run': {
     params: RepoScope.extend({ ref: z.string().optional(), workflow: z.string().optional() }),
     result: FlowStatus,

@@ -69,6 +69,12 @@ TAREAS, RAMAS Y MR
                                   del manifiesto aprobado) y escribe evidence.json
   rad flow start [<tarea>] [--workflow feature|bug|spike|refactor]
                                   la tarea entra en su workflow (por tipo si no lo indicas)
+  rad skills [list]               packs, skills, a qué roles aplican y si están intactas
+  rad skills add <github:dueño/repo|git:url> [--name n] [--ref commit] [--include a,b]
+                                  añade un pack fijado a un commit e instala sus skills
+  rad skills pin <pack> [--ref r] lo mueve a otro commit (por defecto, el último) y muestra qué cambia
+  rad skills remove <pack>        lo quita del proyecto
+  rad skills sync [--force]       instala, verifica y genera CLAUDE.md, AGENTS.md, copilot y .claude/skills
   rad flow run [<tarea>]          el scheduler la mueve sola: lanza el trabajo de cada estado
   rad flow stop [<tarea>]         deja de moverla y detiene su agente
   rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso
