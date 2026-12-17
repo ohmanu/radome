@@ -5,6 +5,13 @@ project: 'radome'
 stack: [node-ts]
 engines:
   default: claude
+  roles:
+    backend:
+      engine: codex
+    analyst:
+      engine: codex
+    reviewer:
+      engine: claude
 # Autonomía: L0 solo lectura · L1 propone · L2 edita con aprobación · L3 edita y verifica · L4 autónomo.
 autonomy: L1
 ui:
