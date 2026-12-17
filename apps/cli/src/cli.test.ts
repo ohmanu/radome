@@ -58,7 +58,9 @@ describe('output', () => {
     expect(exitFor(new UsageError('x'))).toBe(Exit.Usage);
     expect(exitFor(new DaemonUnavailable('x'))).toBe(Exit.Daemon);
     const rpc = (code: number) => new RpcCallError({ code, message: 'm' });
-    expect([-32602, -32004, -32009, -32012, -32603].map((c) => exitFor(rpc(c)))).toEqual([1, 4, 5, 3, 10]);
+    expect([-32602, -32004, -32009, -32012, -32013, -32603].map((c) => exitFor(rpc(c)))).toEqual([
+      1, 4, 5, 3, 8, 10,
+    ]);
     expect(exitFor(new Error('x'))).toBe(Exit.Internal);
   });
 });

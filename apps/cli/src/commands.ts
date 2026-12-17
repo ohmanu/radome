@@ -45,7 +45,7 @@ import { HELP, VERSION, mark, table, type Style } from './output.ts';
  * Exit codes (ADR-0006):
  * 0 OK · 1 incorrect usage · 2 daemon unavailable · 3 validation or diagnosis failed ·
  * 4 not found · 5 conflict or invalid state · 6 the agent failed or was stopped ·
- * 7 needs the person's approval (repeat with --yes) · 10 internal error.
+ * 7 needs the person's approval (repeat with --yes) · 8 the policy forbids it · 10 internal error.
  */
 export const Exit = {
   OK: 0,
@@ -56,6 +56,7 @@ export const Exit = {
   Conflict: 5,
   AgentFailed: EXIT_AGENT_FAILED,
   Approval: EXIT_APPROVAL,
+  Policy: 8,
   Internal: 10,
 } as const;
 
@@ -121,6 +122,8 @@ export function exitFor(e: unknown): number {
         return Exit.Conflict;
       case RpcErrorCode.FailedPrecondition:
         return Exit.Invalid;
+      case RpcErrorCode.PolicyDenied:
+        return Exit.Policy;
       default:
         return Exit.Internal;
     }

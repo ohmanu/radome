@@ -199,7 +199,7 @@ gantt
 | Entrega | Estado |
 |---|---|
 | 1 · Runner de verificación y evidencia | Hecho. `rad run verify [tarea]` (RPC `run.verify`) ejecuta sobre HEAD los gates del perfil de stack (`compile`, `lint`, `tests`…) y el `verify` de cada criterio del manifiesto, este último solo si el manifiesto está aprobado. Escribe `evidence.json` atado al SHA con un log por fila, emite un `gate.result` por comprobación y se niega a verificar con cambios sin commitear. El gate de evidencia de `rad mr validate` ya se cumple sin escribir JSON a mano. Decisión en [ADR-0009](../adr/0009-runner-de-verificacion.md) |
-| 2 · Aplicador de políticas | Pendiente. `policy.yaml` evaluado en el daemon antes de cada acción privilegiada, con un test por prohibición |
+| 2 · Aplicador de políticas | Hecho. El daemon consulta `core/policy.ts` antes de cada push, MR, comentario, agente con escritura y comando del runner. Las diez prohibiciones de `policy.yaml` tienen un control y un test cada una. Cada negativa queda registrada como `policy.denied`, con el error RPC `-32013` (`data.kind: 'policy'`) y el código de salida 8. `rad mr validate` tiene un paso nuevo, `policy`: los cambios en CI, política, gates o tests esperan a que una persona apruebe la MR, y los ficheros de secretos son `FAIL`. L0 es solo lectura. Decisión en [ADR-0010](../adr/0010-aplicador-de-politicas.md) |
 | 3 · Workflows en el daemon | Pendiente. `feature`, `bug`, `spike` y `refactor` como ejecuciones persistentes (`workflow.transition`), con gates del runner y cola de aprobaciones |
 | 4 · Scheduler | Pendiente. Workers en paralelo, presupuesto, reintentos, `BLOCKED`/`FAILED` y fallback de motor (RF-M2-07) |
 | 5 · Skills | Pendiente. `rad skills list|add|sync|pin|remove` y adaptadores generados |

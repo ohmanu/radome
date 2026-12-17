@@ -142,6 +142,8 @@ function toFailure(e: unknown): RpcFailure {
     );
   if (e instanceof EngineUnavailable) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
   if (e instanceof NoProject) return new RpcFailure(RpcErrorCode.FailedPrecondition, e.message);
+  if (e instanceof WorkError && e.kind === 'policy')
+    return new RpcFailure(RpcErrorCode.PolicyDenied, e.message, { kind: 'policy', rule: e.rule });
   if (e instanceof WorkError)
     return new RpcFailure(
       e.kind === 'not_found'
@@ -278,6 +280,13 @@ export class Daemon {
         this.ask({ ...a, sessionId: a.sessionId ?? this.sessionIn(a.cwd, basename(a.cwd) || 'tarea') }),
       exec: opts.work?.exec,
       stacks: (ids) => composeStacks(this.kit(), ids),
+      policy: () => {
+        try {
+          return this.kit().policy;
+        } catch {
+          return undefined; // no kit: every rule applies
+        }
+      },
       shell: opts.work?.shell,
       verifyTimeoutMs: opts.work?.verifyTimeoutMs,
     });
@@ -315,6 +324,12 @@ export class Daemon {
     } catch {
       /* no .radome/: engine defaults */
     }
+    if (a.write)
+      this.work.guard({
+        kind: 'agent_write',
+        role: a.role,
+        autonomy: config?.autonomy ?? this.kit().policy?.autonomy.default ?? 'L1',
+      });
     return this.agentManager.ask({ ...a, config });
   }
 

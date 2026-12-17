@@ -96,4 +96,4 @@ OPCIONES GLOBALES
 CÓDIGOS DE SALIDA
   0 OK · 1 uso incorrecto · 2 daemon no disponible · 3 validación o diagnóstico fallidos
   4 no encontrado · 5 conflicto o estado no válido · 6 el agente falló o se detuvo
-  7 necesita tu aprobación (repite con --yes) · 10 error interno`;
+  7 necesita tu aprobación (repite con --yes) · 8 la política lo prohíbe · 10 error interno`;

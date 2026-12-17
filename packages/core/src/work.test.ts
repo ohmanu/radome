@@ -2,7 +2,6 @@ import type { MergeRequest, StepWorkflowFile } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   branchName,
-  isProtectedBranch,
   matchesScope,
   mrBody,
   mrTitle,
@@ -17,6 +16,7 @@ import {
   validateMr,
   type MrFacts,
 } from './work.ts';
+import { isProtectedBranch } from './policy.ts';
 
 describe('task refs and types', () => {
   it('parses issues, URLs and local ids', () => {
@@ -217,6 +217,7 @@ describe('validateMr', () => {
       { id: 'review', check: 'independent_review_no_blockers', on_fail: 'rad mr review' },
       { id: 'scope', check: 'diff_within_manifest_scope', on_fail: 'revisar' },
       { id: 'secrets', check: 'no_secrets_in_diff', on_fail: 'rotar' },
+      { id: 'policy', check: 'diff_respects_policy', on_fail: 'aprobar' },
       { id: 'approvals', check: 'required_approvals', on_fail: 'pedir' },
     ],
     result: 'READY_TO_MERGE_BY_HUMAN',
@@ -246,6 +247,7 @@ describe('validateMr', () => {
     review: { state: 'found', sha: 'abcdef1', blockers: 0, important: 1, minor: 0, verdict: 'APTO' },
     scope: { manifest: ['src/'], files: ['src/a.ts'] },
     secrets: [],
+    policy: [],
   };
   const statusOf = (f: Partial<MrFacts>, id: string) => {
     const s = validateMr(wf, { ...good, ...f }).steps.find((x) => x.id === id)!;
@@ -263,6 +265,21 @@ describe('validateMr', () => {
     const r = validateMr(wf, { ...good, mr: null });
     expect(r.ready).toBe(false);
     expect(r.next).toMatchObject({ id: 'ci', status: 'BLOCKED', action: 'rad mr status --ci' });
+  });
+
+  it('leaves to a person what the policy reserves, and fails on secret files', () => {
+    const ci = { rule: 'edit_policy_or_ci', file: '.github/workflows/ci.yml', detail: 'x', hard: false };
+    expect(statusOf({ policy: [ci] }, 'policy')).toEqual([
+      'BLOCKED',
+      'edit_policy_or_ci en .github/workflows/ci.yml: lo aprueba una persona en la MR',
+    ]);
+    expect(statusOf({ policy: [ci], mr: { ...mr, reviewDecision: 'approved' } }, 'policy')[0]).toBe('PASS');
+    const key = { rule: 'unauthorized_secret_access', file: 'k.pem', detail: 'x', hard: true };
+    expect(statusOf({ policy: [ci, key], mr: { ...mr, reviewDecision: 'approved' } }, 'policy')).toEqual([
+      'FAIL',
+      'unauthorized_secret_access en k.pem',
+    ]);
+    expect(statusOf({ policy: [ci, ci, ci, ci] }, 'policy')[1]).toContain('…');
   });
 
   it('checks conflicts', () => {

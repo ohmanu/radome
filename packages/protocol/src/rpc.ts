@@ -65,6 +65,8 @@ export const RpcErrorCode = {
   NotFound: -32004,
   Conflict: -32009,
   FailedPrecondition: -32012,
+  /** The policy forbids it (kit/policy.yaml); `data` is `{ kind: 'policy', rule }`. */
+  PolicyDenied: -32013,
 } as const;
 
 const MemoryScope = z.object({

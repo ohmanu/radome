@@ -24,7 +24,7 @@ type Msg = {
   params?: unknown;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON results, checked by the assertions
   result?: Record<string, any>;
-  error?: { code: number; message: string };
+  error?: { code: number; message: string; data?: unknown };
 };
 
 const dirs: string[] = [];
@@ -280,6 +280,7 @@ describe('git, tasks and merge requests', () => {
       review: 'BLOCKED',
       scope: 'PASS',
       secrets: 'PASS',
+      policy: 'PASS',
       approvals: 'BLOCKED',
     });
     expect(v).toMatchObject({
@@ -488,4 +489,51 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     // Outside a task branch there is nothing to verify.
     expect((await call('run.verify', { dir })).error?.message).toContain('no sé qué tarea verificar');
   });
+});
+
+describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
+  it(
+    'refuses what is prohibited, records it, and leaves to a person what the policy reserves',
+    { timeout: 60_000 },
+    async () => {
+      const { call, events, gh } = await setup();
+      const dir = await project(call);
+      await call('task.new', { dir, title: 'Política', type: 'feat' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+
+      // A commit asking CI to skip: the push is refused, nothing leaves the machine.
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
+      git(wt, 'commit', '-q', '-am', 'feat: cuatro\n\n[skip ci]');
+      const refused = await call('mr.create', { dir: wt, confirm: true });
+      expect(refused.error).toMatchObject({ code: -32013, data: { kind: 'policy', rule: 'skip_ci' } });
+      expect(refused.error?.message).toContain('pide saltarse CI');
+      expect(git(dir, 'ls-remote', '--heads', 'origin')).not.toContain('feat/l1');
+      expect(gh.prs).toHaveLength(0);
+      expect(events().find((e) => e.type === 'policy.denied')).toMatchObject({
+        taskId: 'L1',
+        action: 'push',
+        rule: 'skip_ci',
+      });
+
+      // CI edited on the branch: validation waits for a person.
+      git(wt, 'commit', '-q', '--amend', '-m', 'feat: cuatro');
+      mkdirSync(join(wt, '.github', 'workflows'), { recursive: true });
+      writeFileSync(join(wt, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+      git(wt, 'add', '-A');
+      git(wt, 'commit', '-q', '-m', 'ci: otro flujo');
+      const v = (await call('mr.validate', { dir: wt })).result!;
+      expect(v['steps'].find((s: { id: string }) => s.id === 'policy')).toMatchObject({
+        status: 'BLOCKED',
+        detail: 'edit_policy_or_ci en .github/workflows/ci.yml: lo aprueba una persona en la MR',
+      });
+
+      // L0 is read-only: no agent may edit.
+      await call('project.configSet', { dir: wt, key: 'autonomy', value: 'L0' });
+      const ask = await call('agent.ask', { prompt: 'edita', cwd: wt, write: true, role: 'backend' });
+      expect(ask.error).toMatchObject({ code: -32013, data: { kind: 'policy', rule: 'autonomy' } });
+      expect((await call('agent.ask', { prompt: 'lee', cwd: wt, role: 'analyst' })).error).toBeUndefined();
+    },
+  );
 });

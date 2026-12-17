@@ -159,6 +159,15 @@ export const RadEvent = z.discriminatedUnion('type', [
     status: GateStatus,
   }),
   z.object({ ...base, type: z.literal('approval.requested'), taskId: z.string(), reason: z.string() }),
+  /** The policy enforcer refused something (audit trail; ADR-0010). */
+  z.object({
+    ...base,
+    type: z.literal('policy.denied'),
+    taskId: z.string().optional(),
+    action: z.string(),
+    rule: z.string(),
+    reason: z.string(),
+  }),
   z.object({
     ...base,
     type: z.literal('task.created'),

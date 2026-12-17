@@ -267,6 +267,19 @@ export class GitRepo {
     return (await this.git(['diff', '--name-only', `${base}...${head}`])).split(/\r?\n/).filter(Boolean);
   }
 
+  /** `git diff --name-status -z base...head`, raw (core's parseNameStatus reads it). */
+  async nameStatus(base: string, head = 'HEAD'): Promise<string> {
+    return this.git(['diff', '--name-status', '-z', '--find-renames', `${base}...${head}`]);
+  }
+
+  /** Full messages of the branch's commits (the policy looks for [skip ci]). */
+  async messages(base: string, head = 'HEAD'): Promise<string[]> {
+    return (await this.git(['log', '--format=%B%x00', `${base}..${head}`]))
+      .split('\0')
+      .map((m) => m.trim())
+      .filter(Boolean);
+  }
+
   async diff(base: string, head = 'HEAD'): Promise<string> {
     return this.git(['diff', '--no-color', '--no-ext-diff', `${base}...${head}`]);
   }

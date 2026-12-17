@@ -1,4 +1,5 @@
 import type { GateStatus, MergeRequest, MrStep, StepWorkflowFile, Task, TaskType } from '@radome/protocol';
+import type { PolicyFinding } from './policy.ts';
 
 /**
  * Tasks, branches and merge requests (M4). Pure rules: the daemon gathers the facts (git,
@@ -74,15 +75,6 @@ export function nextLocalId(taken: Iterable<string>): string {
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `L${max + 1}`;
-}
-
-/** RADOME never pushes or opens work on these (policy: push_protected_branch, RF-M4-09). */
-export function isProtectedBranch(branch: string, defaultBranch: string): boolean {
-  return (
-    branch === defaultBranch ||
-    /^(main|master|develop|development|trunk|production|prod|staging)$/.test(branch) ||
-    /^(release|hotfix)\//.test(branch)
-  );
 }
 
 /** Conventional title: `feat: Login con passkeys (#12)`. */
@@ -296,6 +288,8 @@ export interface MrFacts {
   review: { state: 'missing' } | ({ state: 'found' } & ReviewVerdict);
   scope: { manifest: readonly string[] | null; files: readonly string[] };
   secrets: readonly SecretFinding[];
+  /** What the policy forbids an agent to do on its own (core/policy.ts). */
+  policy: readonly PolicyFinding[];
 }
 
 type Check = (f: MrFacts) => { status: GateStatus; detail: string };
@@ -383,6 +377,20 @@ const CHECKS: Record<string, Check> = {
             .join('; '),
         }
       : { status: 'PASS', detail: 'ningún secreto en las líneas añadidas' },
+
+  diff_respects_policy: ({ policy, mr }) => {
+    if (!policy.length) return { status: 'PASS', detail: 'nada que la política reserve a una persona' };
+    const list = (fs: readonly PolicyFinding[]) =>
+      fs
+        .slice(0, 3)
+        .map((f) => `${f.rule} en ${f.file}`)
+        .join('; ') + (fs.length > 3 ? '…' : '');
+    const hard = policy.filter((f) => f.hard);
+    if (hard.length) return { status: 'FAIL', detail: list(hard) };
+    if (mr?.reviewDecision === 'approved')
+      return { status: 'PASS', detail: `una persona aprobó la MR con: ${list(policy)}` };
+    return { status: 'BLOCKED', detail: `${list(policy)}: lo aprueba una persona en la MR` };
+  },
 
   required_approvals: ({ mr }) => {
     if (!mr) return { status: 'BLOCKED', detail: 'no hay MR' };

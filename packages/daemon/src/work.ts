@@ -4,6 +4,11 @@ import {
   DEFAULT_BRANCH_PATTERN,
   branchName,
   buildEvidence,
+  decide,
+  diffFindings,
+  parseNameStatus,
+  type PolicyAction,
+  type PolicyDecision,
   checkResult,
   dirtyOutsideTasks,
   planVerification,
@@ -54,18 +59,22 @@ import type {
   StoredEvent,
   Task,
   TaskFilter,
+  PolicyFile,
   TaskType,
   VerifyCheck,
 } from '@radome/protocol';
 import { realShell, type ShellRun } from './verify.ts';
 
-export type WorkErrorKind = 'not_found' | 'precondition' | 'invalid';
+export type WorkErrorKind = 'not_found' | 'precondition' | 'invalid' | 'policy';
 
 export class WorkError extends Error {
   readonly kind: WorkErrorKind;
-  constructor(kind: WorkErrorKind, message: string) {
+  /** The policy rule that refused it (kind `policy`). */
+  readonly rule: string | undefined;
+  constructor(kind: WorkErrorKind, message: string, rule?: string) {
     super(message);
     this.kind = kind;
+    this.rule = rule;
   }
 }
 
@@ -91,6 +100,8 @@ export interface WorkHost {
   exec?: Exec | undefined;
   /** Gates and commands of the composed stack profiles (rad run verify). */
   stacks(ids: string[]): { gates: string[]; commands: Record<string, Record<string, string>> };
+  /** kit/policy.yaml; undefined when the kit has none (then every rule applies). */
+  policy(): PolicyFile | undefined;
   /** The runner's shell; tests replace it. */
   shell?: ShellRun | undefined;
   /** Per command; 15 min by default. */
@@ -123,6 +134,25 @@ export class WorkService {
   constructor(host: WorkHost) {
     this.host = host;
     this.exec = host.exec ?? realExec;
+  }
+
+  /**
+   * Ask the policy before a privileged action. A refusal is recorded (`policy.denied`) and thrown;
+   * `approval` is returned so the caller can ask the person.
+   */
+  guard(a: PolicyAction, taskId?: string): PolicyDecision {
+    const d = decide(this.host.policy(), a);
+    if (d.verdict === 'deny') {
+      this.host.emit({
+        type: 'policy.denied',
+        ...(taskId ? { taskId } : {}),
+        action: a.kind,
+        rule: d.rule,
+        reason: d.reason,
+      });
+      throw new WorkError('policy', d.reason, d.rule);
+    }
+    return d;
   }
 
   repo(dir: string): Promise<GitRepo> {
@@ -548,8 +578,15 @@ export class WorkService {
     const push = !h.upstream || h.ahead > 0;
     const preview = { title, body, branch: h.branch, base, push };
     if (existing && existing.state === 'open') return { ...preview, created: false, mr: existing };
-    if (!o.confirm) return { ...preview, created: false };
-    if (push) await repo.push(h.branch);
+    if (this.guard({ kind: 'mr_create', confirmed: o.confirm === true }, taskId).verdict === 'approval')
+      return { ...preview, created: false };
+    if (push) {
+      this.guard(
+        { kind: 'push', branch: h.branch, defaultBranch: def, messages: await repo.messages(baseRef) },
+        taskId,
+      );
+      await repo.push(h.branch);
+    }
     const mr = await forge.createMr({ title, body, head: h.branch, base, draft: o.draft !== false });
     this.host.emit({
       type: 'mr.created',
@@ -605,10 +642,11 @@ export class WorkService {
     const taskId = taskHint && head.ref === 'HEAD' ? taskHint : taskIdFromBranch(branch);
     const tf = taskId && head.root ? readTaskFiles(head.root, taskId) : {};
     const manifest = tf.manifest?.ok ? tf.manifest.value : undefined;
-    const [conflicts, files, diff] = await Promise.all([
+    const [conflicts, files, diff, nameStatus] = await Promise.all([
       repo.mergeCheck(base, head.ref),
       repo.changedFiles(base, head.ref),
       repo.diff(base, head.ref),
+      repo.nameStatus(base, head.ref),
     ]);
     const facts: MrFacts = {
       headSha: sha,
@@ -629,6 +667,7 @@ export class WorkService {
       review: tf.review ? { state: 'found', ...parseReview(tf.review) } : { state: 'missing' },
       scope: { manifest: manifest?.scope ?? null, files },
       secrets: scanSecrets(diff),
+      policy: diffFindings(this.host.policy(), parseNameStatus(nameStatus)),
     };
     const r = validateMr(this.host.mrWorkflow(), facts);
     const gateTask = taskId ?? (mr ? `mr-${mr.number}` : branch);
@@ -696,7 +735,27 @@ export class WorkService {
       const shell = this.host.shell ?? realShell;
       const timeoutMs = this.host.verifyTimeoutMs ?? 15 * 60_000;
       const checks: VerifyCheck[] = [];
-      for (const p of plan) {
+      for (const planned of plan) {
+        let p = planned;
+        if (p.command) {
+          let refusal: string | undefined;
+          try {
+            const d = this.guard(
+              {
+                kind: 'run_command',
+                command: p.command,
+                source: p.source === 'gate' ? 'stack' : 'manifest',
+                approved: manifest?.approval === 'approved',
+              },
+              taskId,
+            );
+            if (d.verdict !== 'allow') refusal = d.reason;
+          } catch (e) {
+            if (!(e instanceof WorkError) || e.kind !== 'policy') throw e;
+            refusal = `la política lo prohíbe (${e.rule}): ${e.message}`;
+          }
+          if (refusal) p = { id: p.id, source: p.source, mandatory: p.mandatory, skip: refusal };
+        }
         let outcome: CommandOutcome | undefined;
         if (p.command) {
           const log = join(runs, `${p.id.replace(/[^a-zA-Z0-9_.-]+/g, '_')}.log`);
@@ -797,7 +856,8 @@ export class WorkService {
   ): Promise<{ published: boolean; url?: string }> {
     const repo = await this.repo(dir);
     const forge = this.needForge(await this.forge(repo));
-    if (!confirm) return { published: false };
+    if (this.guard({ kind: 'mr_comment_publish', confirmed: confirm }).verdict === 'approval')
+      return { published: false };
     const url = await forge.comment(n, body);
     this.host.emit({ type: 'mr.commented', number: n, url });
     return { published: true, url };

@@ -7,5 +7,6 @@ steps:
   - { id: review,     check: independent_review_no_blockers, on_fail: "rad mr review" }
   - { id: scope,      check: diff_within_manifest_scope, on_fail: "revisar ficheros fuera de scope" }
   - { id: secrets,    check: no_secrets_in_diff,        on_fail: "eliminar secreto y rotarlo" }
+  - { id: policy,     check: diff_respects_policy,      on_fail: "una persona revisa y aprueba la MR" }
   - { id: approvals,  check: required_approvals,        on_fail: "solicitar aprobación" }
 result: READY_TO_MERGE_BY_HUMAN
