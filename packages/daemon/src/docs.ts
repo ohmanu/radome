@@ -25,6 +25,7 @@ const IMAGES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 export const MAX_ASSET_BYTES = 4_000_000;
+const READABLE = /\.(md|markdown|ya?ml|json)$/i;
 
 /** Markdown files of the project (git's, .gitignore respected), by path. */
 export function listDocs(root: string, git: Git = realGit): DocEntry[] {
@@ -82,7 +83,9 @@ export function insideRoot(root: string, path: string): { abs: string; rel: stri
 
 export function readDoc(root: string, path: string): { path: string; text: string; mtime: string } {
   const { abs, rel } = insideRoot(root, path);
-  if (fileKind(rel) !== 'doc') throw new DocsError('invalid', `no es un documento Markdown: ${rel}`);
+  // Markdown, and the YAML and JSON a task leaves next to it (manifest, evidence).
+  if (!READABLE.test(rel))
+    throw new DocsError('invalid', `no es un documento (Markdown, YAML o JSON): ${rel}`);
   const st = statSync(abs);
   if (st.size > MAX_FILE_BYTES)
     throw new DocsError('invalid', `${rel} es demasiado grande para el visor (${st.size} bytes)`);

@@ -142,6 +142,33 @@ export const FlowStatus = z.object({
   updatedAt: z.string(),
 });
 export type FlowStatus = z.infer<typeof FlowStatus>;
+/** A card of the task board (RF-M7-02): a task in a workflow. */
+export const BoardCard = z.object({
+  taskId: z.string(),
+  title: z.string(),
+  workflow: z.string(),
+  state: z.string(),
+  final: z.boolean(),
+  pending: z.string().optional(),
+  auto: z.boolean(),
+  /** Checkout the task is worked in. */
+  root: z.string(),
+  branch: z.string().optional(),
+  updatedAt: z.string(),
+});
+export type BoardCard = z.infer<typeof BoardCard>;
+export const TimelineItem = z.object({
+  seq: z.number().int(),
+  ts: z.string(),
+  kind: z.enum(['flow', 'agent', 'gate', 'artifact', 'approval', 'policy', 'task', 'branch', 'mr']),
+  mark: z.enum(['ok', 'fail', 'wait', 'info']),
+  title: z.string(),
+  detail: z.string().optional(),
+  path: z.string().optional(),
+  url: z.string().optional(),
+});
+export type TimelineItem = z.infer<typeof TimelineItem>;
+
 export const FlowSummary = z.object({
   taskId: z.string(),
   repo: z.string(),
@@ -576,6 +603,31 @@ export const Methods = {
   'flow.list': {
     params: z.object({ dir: z.string().optional(), all: z.boolean().optional() }),
     result: z.object({ runs: z.array(FlowSummary) }),
+  },
+  /**
+   * The board (RF-M7-02): the repository's tasks in a workflow, finished ones included, and the
+   * states of each workflow in order, for the columns.
+   */
+  'task.board': {
+    params: RepoScope.optional(),
+    result: z.object({
+      workflows: z.array(z.object({ name: z.string(), states: z.array(z.string()) })),
+      cards: z.array(BoardCard),
+    }),
+  },
+  /**
+   * A task told as it happened: its events and its agents' (RF-M7-02), the artifacts in its
+   * checkout and its workflow as a Mermaid diagram with the path taken (RF-M7-03).
+   */
+  'task.timeline': {
+    params: RepoScope.extend({ ref: z.string().min(1) }),
+    result: z.object({
+      card: BoardCard,
+      items: z.array(TimelineItem),
+      /** Files of `.radome/tasks/<id>/`, relative to the task's checkout (`card.root`). */
+      artifacts: z.array(z.string()),
+      diagram: z.string(),
+    }),
   },
   /** The scheduler drives the run: starts it if needed, then runs each state's job (ADR-0012). */
   /** Packs and skills of the project, who uses each one and whether it is intact (RF-M8-04). */

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   advanceFlow,
@@ -13,7 +13,9 @@ import {
   parseReview,
   requiredGates,
   taskIdFromBranch,
+  taskTimeline,
   workflowFor,
+  workflowMermaid,
   type FlowFacts,
   type FlowRun,
   type FlowsState,
@@ -23,6 +25,7 @@ import {
 import { readTaskFiles, taskDir } from '@radome/git';
 import { EvidenceReport } from '@radome/protocol';
 import type {
+  BoardCard,
   FlowStatus,
   FlowSummary,
   MethodResult,
@@ -42,6 +45,8 @@ export interface FlowHost {
   config(root: string): RadomeConfig | undefined;
   policy(): PolicyFile | undefined;
   environment(): string;
+  /** The event log, for the task board and timelines (M7). */
+  events?(): readonly StoredEvent[];
   /** What the scheduler is doing for a run, if anything. */
   job?(
     run: FlowRun,
@@ -291,6 +296,88 @@ export class FlowService {
           (a.state === 'BLOCKED' ? 0 : 1) - (b.state === 'BLOCKED' ? 0 : 1) ||
           b.updatedAt.localeCompare(a.updatedAt),
       );
+  }
+
+  /** Titles the event log knows: local tasks and tasks linked to a session. */
+  private titles(): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const e of this.host.events?.() ?? []) {
+      if (e.type === 'task.created') out.set(e.taskId.toLowerCase(), e.title);
+      else if (e.type === 'session.task' && e.task)
+        out.set(e.task.id.replace(/^#/, '').toLowerCase(), e.task.title);
+    }
+    return out;
+  }
+
+  private card(r: FlowRun, titles: Map<string, string>): BoardCard {
+    let final = false;
+    try {
+      final = isFinal(this.compiled(r.workflow), r.state);
+    } catch {
+      /* workflow gone from the kit */
+    }
+    return {
+      taskId: r.taskId,
+      title: titles.get(r.taskId.toLowerCase()) ?? r.taskId,
+      workflow: r.workflow,
+      state: r.state,
+      final,
+      ...(r.pending ? { pending: r.pending } : {}),
+      auto: r.auto,
+      root: r.root,
+      ...(r.branch ? { branch: r.branch } : {}),
+      updatedAt: r.updatedAt,
+    };
+  }
+
+  /** The repository's task board (RF-M7-02): every run, and each workflow's states in order. */
+  async board(dir: string): Promise<MethodResult<'task.board'>> {
+    const repo = await this.work.repo(dir).catch(() => undefined);
+    const titles = this.titles();
+    const runs = [...this.host.flows().runs.values()].filter(
+      (r) => !repo || r.repo.toLowerCase() === repo.mainRoot.toLowerCase(),
+    );
+    const names = [...new Set([...this.host.workflowNames(), ...runs.map((r) => r.workflow)])];
+    return {
+      workflows: names.flatMap((name) => {
+        const def = this.host.workflow(name);
+        return def ? [{ name, states: [...def.states] }] : [];
+      }),
+      cards: runs.map((r) => this.card(r, titles)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    };
+  }
+
+  /** One task as it happened, its artifacts and its workflow drawn (RF-M7-02, RF-M7-03). */
+  async timeline(dir: string, ref: string): Promise<MethodResult<'task.timeline'>> {
+    const repo = await this.work.repo(dir);
+    const taskId = ref.replace(/^#/, '');
+    const run = this.host.flows().runs.get(flowKey(repo.mainRoot, taskId));
+    if (!run)
+      throw new WorkError(
+        'not_found',
+        `la tarea ${taskId} no está en ningún workflow: rad flow start ${taskId}`,
+      );
+    const folder = taskDir(run.root, run.taskId);
+    const order = ['brief.md', 'plan.md', 'manifest.yaml', 'evidence.json', 'review.md'];
+    const rank = (f: string) => (order.includes(f) ? order.indexOf(f) : order.length);
+    const files = existsSync(folder)
+      ? readdirSync(folder, { withFileTypes: true })
+          .filter((f) => f.isFile())
+          .map((f) => f.name)
+          .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+      : [];
+    let diagram = '';
+    try {
+      diagram = workflowMermaid(this.compiled(run.workflow), run);
+    } catch {
+      /* workflow gone from the kit: no drawing */
+    }
+    return {
+      card: this.card(run, this.titles()),
+      items: taskTimeline(this.host.events?.() ?? [], { taskId: run.taskId, repo: run.repo, root: run.root }),
+      artifacts: files.map((f) => `.radome/tasks/${run.taskId}/${f}`),
+      diagram,
+    };
   }
 
   async listIn(dir: string | undefined, all?: boolean): Promise<FlowSummary[]> {

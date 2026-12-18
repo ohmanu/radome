@@ -1242,3 +1242,49 @@ describe('reflect (rad reflect, RF-M3-09, ADR-0014)', () => {
     ).toMatchObject({ kind: 'rule' });
   });
 });
+
+describe('task board and timeline (M7)', () => {
+  it(
+    'shows the runs by state and tells a task with its artifacts and workflow',
+    { timeout: 60_000 },
+    async () => {
+      const { call } = await setup();
+      const dir = await project(call);
+      expect((await call('task.board', { dir })).result!['cards']).toEqual([]);
+      await call('task.new', { dir, title: 'Tablero', type: 'feat' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+      await call('flow.start', { dir, ref: 'L1' });
+      await call('flow.advance', { dir: wt });
+      mkdirSync(join(wt, '.radome', 'tasks', 'L1'), { recursive: true });
+      for (const f of ['review.md', 'notas.md', 'brief.md', 'evidence.json'])
+        writeFileSync(join(wt, '.radome', 'tasks', 'L1', f), '# x');
+
+      const board = (await call('task.board', { dir })).result!;
+      expect(board['workflows'].find((w: { name: string }) => w.name === 'feature').states).toContain(
+        'READY_FOR_MR',
+      );
+      expect(board['cards']).toMatchObject([
+        { taskId: 'L1', title: 'Tablero', workflow: 'feature', state: 'PLANNED', final: false, auto: false },
+      ]);
+
+      const t = (await call('task.timeline', { dir: wt, ref: 'L1' })).result!;
+      expect(t['card']).toMatchObject({ taskId: 'L1', state: 'PLANNED' });
+      expect(t['artifacts']).toEqual([
+        '.radome/tasks/L1/brief.md',
+        '.radome/tasks/L1/evidence.json',
+        '.radome/tasks/L1/review.md',
+        '.radome/tasks/L1/notas.md',
+      ]);
+      expect(t['items'].map((i: { title: string }) => i.title)).toEqual([
+        'Tarea creada: Tablero',
+        expect.stringMatching(/^Rama /),
+        'Entra en el workflow feature (NEW)',
+        'NEW → PLANNED',
+      ]);
+      expect(t['diagram']).toContain('class PLANNED now');
+      expect((await call('task.timeline', { dir, ref: 'L9' })).error).toMatchObject({ code: -32004 });
+    },
+  );
+});

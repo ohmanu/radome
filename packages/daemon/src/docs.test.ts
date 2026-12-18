@@ -52,7 +52,7 @@ describe('docs (M7)', () => {
     expect(fails(() => readDoc(root, '../x.md'))).toBe('invalid: la ruta sale del proyecto: ../x.md');
     expect(fails(() => readDoc(root, 'C:/x.md'))).toMatch(/^invalid: la ruta debe ser relativa/);
     expect(fails(() => readDoc(root, 'docs/notes.txt'))).toBe(
-      'invalid: no es un documento Markdown: docs/notes.txt',
+      'invalid: no es un documento (Markdown, YAML o JSON): docs/notes.txt',
     );
     expect(fails(() => readDoc(root, 'nada.md'))).toBe('not_found: no existe: nada.md');
     expect(fails(() => readAsset(root, 'README.md'))).toBe('invalid: no es una imagen: README.md');

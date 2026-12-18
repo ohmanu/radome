@@ -346,6 +346,7 @@ export class Daemon {
       {
         emit: (e) => this.emit(e),
         flows: () => this.flowsState,
+        events: () => this.opts.store.list(),
         workflow: (name) => {
           const wf = this.kit().workflows[name];
           return wf && 'states' in wf ? wf : undefined;
@@ -1161,6 +1162,10 @@ export class ConnectionHandler implements PtySubscriber {
             ref: p['ref'] as string | undefined,
             taskHint: this.sessionTask(p),
           });
+        case 'task.board':
+          return d.flows.board(this.memoryDir(p));
+        case 'task.timeline':
+          return d.flows.timeline(this.memoryDir(p), str('ref'));
         case 'flow.list':
           return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
         case 'reflect.run':

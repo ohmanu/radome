@@ -16,6 +16,6 @@
 | [0012](0012-scheduler.md) | El scheduler mueve las ejecuciones solo con trabajos que el daemon sabe comprobar | Propuesta |
 | [0013](0013-skills-fijadas-y-adaptadores.md) | Skills instaladas en el repositorio, fijadas por commit, y adaptadores generados | Propuesta |
 | [0014](0014-compactar-y-reflexionar.md) | `rad compact` reinicia al agente con su propio resumen y `rad reflect` convierte fallos repetidos en reglas y tareas | Propuesta |
-| [0015](0015-visor-de-documentacion.md) | La pestaña DOCS pinta en el cliente el Markdown que el daemon lee del proyecto | Propuesta |
+| [0015](0015-visor-de-documentacion.md) | La pestaña DOCS pinta en el cliente el Markdown que el daemon lee del proyecto, y cuenta las tareas desde sus eventos | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

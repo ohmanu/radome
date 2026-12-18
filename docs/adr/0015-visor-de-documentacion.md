@@ -1,9 +1,15 @@
-# ADR-0015 · La pestaña DOCS pinta en el cliente el Markdown que el daemon lee del proyecto
+# ADR-0015 · La pestaña DOCS pinta en el cliente el Markdown que el daemon lee del proyecto, y cuenta las tareas desde sus eventos
 
 **Estado:** Propuesta · 2026-12-18
 
 ## Contexto
-F7 empieza por el visor de documentación (M7): RF-M7-01 (Markdown GFM con Mermaid, tablas, callouts, código resaltado y frontmatter) y RF-M7-04 (enlaces internos, búsqueda e índice lateral). `rad docs [ruta]` abre el visor.
+F7 empieza por el visor de documentación y tareas (M7):
+- RF-M7-01: Markdown GFM con Mermaid, tablas, callouts, código resaltado y frontmatter.
+- RF-M7-04: enlaces internos, búsqueda e índice lateral.
+- RF-M7-02: tablero de tareas por estado, línea temporal y el detalle brief → plan → diff → evidencia → MR.
+- RF-M7-03: diagramas generados, como el flujo del workflow seguido.
+
+`rad docs [ruta]` abre el visor.
 
 Hay tres límites que vienen de antes:
 - El escritorio y la CLI solo hablan `protocol` (y `ui`): no leen ficheros del proyecto ni importan servicios (`clients-only-talk-protocol`).
@@ -34,11 +40,19 @@ Hay tres límites que vienen de antes:
    - Con una ventana de RADOME abierta, abre la pestaña DOCS de la sesión de la terminal (o de la enfocada) en ese documento, también si la pestaña ya estaba abierta.
    - Sin ventana, imprime la lista de documentos o el Markdown del que pides.
 
+6. **Tareas: el tablero y la línea temporal salen del registro de eventos.** La pestaña DOCS tiene dos modos, DOCUMENTOS y TAREAS. No hay un índice nuevo de tareas: todo se proyecta desde lo que ya guarda el daemon.
+   - `task.board`: las ejecuciones de workflow del repositorio, terminadas incluidas, y los estados de cada workflow en orden, para las columnas. BLOCKED y FAILED van al final. El título sale de `task.created` o de la tarea de una sesión (`session.task`); si no hay, el id.
+   - `task.timeline`: la tarea contada con sus eventos (`core/timeline.ts`). Entran la tarea, la rama, las entradas y transiciones del workflow, el scheduler, las aprobaciones, los gates, la política, los artefactos y la MR. Como `agent.started` no lleva tarea, los agentes son los que arrancaron en la carpeta de la tarea (su worktree), con su inicio y su final. Devuelve además los ficheros de `.radome/tasks/<id>/` en su worktree, en el orden brief, plan, manifiesto, evidencia y revisión.
+   - **El workflow dibujado** (`workflowMermaid`) es un `stateDiagram-v2`, en vertical para que quepa en un panel lateral. Incluye las salidas, las alternativas, los reintentos («fallo») y la salida sin reintentos. Los estados recorridos van en gris y el actual en tinta.
+   - **La vista de una tarea:** a la izquierda, el diagrama en miniatura, los artefactos y la línea temporal (lo último arriba). A la derecha, el artefacto elegido pintado con el mismo lector que los documentos, o el workflow en grande. `docs.read` acepta también YAML y JSON, que se muestran como código. El tablero y la tarea se refrescan con los eventos del daemon.
+
 ## Consecuencias
 - El visor no añade un índice nuevo: la lista sale de los mismos ficheros que indexa la memoria, y la búsqueda es `memory.search` con `kind: 'doc'`. Si el proyecto no tiene `.radome/`, se ve todo menos la búsqueda.
 - `doc.opened` deja constancia de qué documento abrió una persona y cuándo. Es la base para los indicadores de «analizado» (RF-M7-05), que tendrán que añadir lo que leen los agentes.
 - Shiki y Mermaid pesan. En el escritorio se cargan solo al abrir DOCS: Mermaid con `import()` y los lenguajes de Shiki a demanda.
-- Pendiente para las siguientes entregas de F7: el tablero y la línea temporal de tareas (RF-M7-02), los diagramas generados (RF-M7-03), el grafo de agentes y la exportación (RF-M7-06).
+- Las tareas que no han entrado en un workflow no están en el tablero. Están en la pestaña TAREAS de F5, que pregunta a la forja.
+- El diff de una tarea no está en su línea temporal: se ve en su MR, enlazada, o en la pestaña GIT. Tampoco hay línea temporal por sesión ni grafo de dependencias entre tareas, porque RADOME aún no registra dependencias.
+- Pendiente en las siguientes entregas de F7: el grafo de agentes, la vista de memoria ampliada, los indicadores de «analizado» (RF-M7-05) y la exportación (RF-M7-06).
 
 ## Alternativas
 - **Pintar en el daemon y mandar HTML.** El cliente sería más simple, pero Mermaid necesita un DOM y el tema es del cliente (alto contraste).
