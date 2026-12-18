@@ -200,6 +200,20 @@ describe('rad open (RF-M1-03)', () => {
       flags: { session: 's' },
     });
     expect(parseArgs(['open', 'x', '--', 'y'])).toMatchObject({ args: ['x', '--', 'y'] });
+    // Options of `rad open` itself may also follow the view or the app.
+    expect(parseArgs(['open', 'git', '--session', 's', '--title=Git', '-j'])).toMatchObject({
+      args: ['git'],
+      flags: { session: 's', title: 'Git', json: true },
+    });
+    expect(parseArgs(['open', 'lazygit', '--session', 's'])).toMatchObject({
+      args: ['lazygit'],
+      flags: { session: 's' },
+    });
+    // Anything else after the app keeps it all for the app.
+    expect(parseArgs(['open', 'git', 'log', '--session', 's'])).toMatchObject({
+      args: ['git', 'log', '--session', 's'],
+      flags: {},
+    });
     expect(['agents', 'AGENTES', 'memoria', 'lazygit'].map(viewKind)).toEqual([
       'agents',
       'agents',

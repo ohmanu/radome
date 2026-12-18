@@ -79,8 +79,9 @@ export function parseArgs(argv: string[]): Parsed {
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    // `rad open lazygit --debug`: everything after the app belongs to the app.
-    if (words[0] === 'open' && words.length >= 2) {
+    // `rad open lazygit --debug`: everything after the app belongs to the app, unless all that
+    // follows is `rad open`'s own options (`rad open git --session s` is the GIT view in s).
+    if (words[0] === 'open' && words.length >= 2 && !onlyOpenFlags(argv.slice(i))) {
       words.push(...argv.slice(i));
       break;
     }
@@ -120,6 +121,18 @@ export function parseArgs(argv: string[]): Parsed {
   if (out.resource && ACTIONS[out.resource]) out.action = words.shift();
   out.args = words;
   return out;
+}
+
+/** `--session s`, `--title t` (also with `=`) and `--json`/`-j`, and nothing else. */
+function onlyOpenFlags(rest: string[]): boolean {
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a === '--json' || a === '-j') continue;
+    const m = /^--(session|title)(=.*)?$/.exec(a);
+    if (!m) return false;
+    if (m[2] === undefined) i++;
+  }
+  return true;
 }
 
 function splitEq(s: string): [string, string | undefined] {
