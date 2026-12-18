@@ -525,16 +525,29 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     ] as string;
 
     writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
-    git(wt, 'commit', '-q', '-am', 'feat: cuatro\n\n[skip ci]');
-    git(wt, 'commit', '--allow-empty', '-q', '-m', 'ci: saltar\n\nskip-checks: true');
+    const markedCommits = [
+      ['feat: cuatro', '[skip ci]'],
+      ['feat: cinco', '[ci skip]'],
+      ['feat: seis', '[no ci]'],
+      ['feat: siete', '[skip actions]'],
+      ['feat: ocho', '[actions skip]'],
+      ['ci: saltar', 'skip-checks: true'],
+    ] as const;
+    for (const [index, [subject, marker]] of markedCommits.entries())
+      git(
+        wt,
+        'commit',
+        '-q',
+        ...(index ? ['--allow-empty', '-m'] : ['-am']),
+        `${subject}\n\n${marker}`,
+      );
 
     const preview = (await call('mr.create', { dir: wt })).result!;
     expect(preview).toMatchObject({ created: false, warnings: expect.any(Array) });
-    expect(preview['warnings']).toHaveLength(2);
+    expect(preview['warnings']).toHaveLength(markedCommits.length);
     expect(preview['warnings']).toEqual(
       expect.arrayContaining([
-        'el commit «feat: cuatro» pide saltarse CI: la política skip_ci denegará el push',
-        'el commit «ci: saltar» pide saltarse CI: la política skip_ci denegará el push',
+        ...markedCommits.map(([subject]) => `el commit «${subject}» pide saltarse CI`),
       ]),
     );
     expect(git(dir, 'ls-remote', '--heads', 'origin')).not.toContain('feat/l1');
@@ -555,6 +568,23 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     const preview = (await call('mr.create', { dir: wt })).result!;
     expect(preview).toMatchObject({ created: false });
     expect(preview['warnings']).toBeUndefined();
+  });
+
+  it('incluye el aviso sin afirmar que habrá un push cuando la rama ya está subida', async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Rama subida', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+      'worktree'
+    ] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 3;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: skip ci\n\n[skip ci]');
+    git(wt, 'push', '-q', '-u', 'origin', 'HEAD');
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false, push: false });
+    expect(preview['warnings']).toEqual(['el commit «feat: skip ci» pide saltarse CI']);
   });
 
   it(

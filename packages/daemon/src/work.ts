@@ -633,9 +633,9 @@ export class WorkService {
     const base = o.base ?? def;
     const baseRef = await repo.baseRef(base);
     const subjects = await repo.subjects(baseRef);
-    const messages = await repo.messages(baseRef);
     if (!subjects.length)
       throw new WorkError('precondition', `la rama no tiene commits respecto a ${baseRef}`);
+    const messages = await repo.messages(baseRef);
     const existing = await forge.mrForBranch(h.branch);
     const files = await repo.changedFiles(baseRef);
     const tf = taskId ? readTaskFiles(repo.root, taskId) : {};
@@ -663,7 +663,7 @@ export class WorkService {
     });
     const push = !h.upstream || h.ahead > 0;
     const warnings = skipCiCommits(messages).map(
-      (subject) => `el commit «${subject}» pide saltarse CI: la política skip_ci denegará el push`,
+      (subject) => `el commit «${subject}» pide saltarse CI`,
     );
     const preview = { title, body, branch: h.branch, base, push, ...(warnings.length ? { warnings } : {}) };
     if (existing && existing.state === 'open') return { ...preview, created: false, mr: existing };

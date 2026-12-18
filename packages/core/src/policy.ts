@@ -51,7 +51,7 @@ const SKIP_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-che
 
 /** Subjects of commits whose message asks CI not to run. */
 export function skipCiCommits(messages: readonly string[]): string[] {
-  return messages.filter((message) => SKIP_CI.test(message)).map((message) => message.split('\n')[0]!);
+  return messages.filter((message) => SKIP_CI.test(message)).map((message) => message.split(/\r?\n/)[0]!);
 }
 
 /** Commands that turn off checks, TLS or auth, skip CI or ship something. */

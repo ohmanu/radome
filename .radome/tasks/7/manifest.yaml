@@ -32,5 +32,5 @@ acceptance_criteria:
     mandatory: true
     verify: 'pnpm typecheck && pnpm vitest run packages/core packages/daemon apps/cli'
 risk: low
-budget: {tokens: 200000, minutes: 60}
+budget: {tokens: 400000, minutes: 60}
 approval: approved

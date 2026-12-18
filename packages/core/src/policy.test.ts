@@ -78,7 +78,7 @@ describe('every prohibition in policy.yaml is enforced', () => {
 describe('skipCiCommits', () => {
   it('AC1 · detecta cada variante, también en mayúsculas y en el cuerpo', () => {
     const messages = [
-      'feat: uno\n\n[skip ci]',
+      'feat: uno\r\n\r\n[skip ci]',
       'feat: dos\n\n[ci skip]',
       'feat: tres\n\n[no ci]',
       'feat: cuatro\n\n[skip actions]',
@@ -118,24 +118,12 @@ describe('skipCiCommits', () => {
 
 describe('decide', () => {
   it('AC4 · comparte la detección de marcas skip CI con la política', () => {
-    const messages = [
-      'feat: uno\n\n[skip ci]',
-      'feat: dos\n\n[CI SKIP]',
-      'feat: tres\n\n[no ci]',
-      'feat: cuatro\n\n[skip actions]',
-      'feat: cinco\n\n[ACTIONS SKIP]',
-      'feat: seis\n\nskip-checks: true',
-      'feat: normal',
-    ];
-    expect(skipCiCommits(messages)).toEqual([
-      'feat: uno',
-      'feat: dos',
-      'feat: tres',
-      'feat: cuatro',
-      'feat: cinco',
-      'feat: seis',
-    ]);
-    expect(decide(policy, push('feat/x', ...messages))).toMatchObject({ verdict: 'deny', rule: 'skip_ci' });
+    const messages = ['feat: uno\r\n\r\n[skip ci]', 'feat: normal'];
+    expect(decide(policy, push('feat/x', ...messages))).toMatchObject({
+      verdict: 'deny',
+      rule: 'skip_ci',
+      reason: 'el commit «feat: uno» pide saltarse CI',
+    });
   });
 
   it('lets ordinary work through', () => {

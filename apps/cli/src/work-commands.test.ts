@@ -190,7 +190,7 @@ describe('rad task, branch, analyze and mr', () => {
     const json = await rad({ cwd: wt, json: true }, 'mr', 'create');
     expect(json.code).toBe(7);
     expect((json.data as { warnings?: string[] }).warnings).toEqual([
-      'el commit «feat: skip pipeline» pide saltarse CI: la política skip_ci denegará el push',
+      'el commit «feat: skip pipeline» pide saltarse CI',
     ]);
   });
 
