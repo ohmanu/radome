@@ -13,6 +13,7 @@ import {
   dirtyOutsideTasks,
   planVerification,
   setupCommands,
+  skipCiCommits,
   type CommandOutcome,
   estimateTokens,
   isProtectedBranch,
@@ -632,6 +633,7 @@ export class WorkService {
     const base = o.base ?? def;
     const baseRef = await repo.baseRef(base);
     const subjects = await repo.subjects(baseRef);
+    const messages = await repo.messages(baseRef);
     if (!subjects.length)
       throw new WorkError('precondition', `la rama no tiene commits respecto a ${baseRef}`);
     const existing = await forge.mrForBranch(h.branch);
@@ -660,7 +662,10 @@ export class WorkService {
       commits: subjects,
     });
     const push = !h.upstream || h.ahead > 0;
-    const preview = { title, body, branch: h.branch, base, push };
+    const warnings = skipCiCommits(messages).map(
+      (subject) => `el commit «${subject}» pide saltarse CI: la política skip_ci denegará el push`,
+    );
+    const preview = { title, body, branch: h.branch, base, push, ...(warnings.length ? { warnings } : {}) };
     if (existing && existing.state === 'open') return { ...preview, created: false, mr: existing };
     if (
       this.guard({ kind: 'mr_create', confirmed: o.confirm === true }, taskId, repo.mainRoot).verdict ===
@@ -669,7 +674,7 @@ export class WorkService {
       return { ...preview, created: false };
     if (push) {
       this.guard(
-        { kind: 'push', branch: h.branch, defaultBranch: def, messages: await repo.messages(baseRef) },
+        { kind: 'push', branch: h.branch, defaultBranch: def, messages },
         taskId,
         repo.mainRoot,
       );

@@ -1,0 +1,36 @@
+task_id: "7"
+base_sha: 69523d7ce349dcbc8ec86b2aaaf8aebd3fec1e7b
+scope:
+  - packages/core/src/policy.ts
+  - packages/core/src/policy.test.ts
+  - packages/protocol/src/rpc.ts
+  - packages/daemon/src/work.ts
+  - packages/daemon/src/work.test.ts
+  - apps/cli/src/work-commands.ts
+  - apps/cli/src/work-commands.test.ts
+acceptance_criteria:
+  - id: AC1
+    description: >-
+      La vista previa de mr.create (sin confirm) incluye un aviso que nombra cada commit de la rama
+      con [skip ci], [ci skip], [no ci], [skip actions], [actions skip] o skip-checks: true.
+    mandatory: true
+    verify: 'pnpm vitest run packages/core/src/policy.test.ts packages/daemon/src/work.test.ts -t "AC1"'
+  - id: AC2
+    description: Si la rama no tiene commits con esas marcas, la vista previa no lleva aviso.
+    mandatory: true
+    verify: 'pnpm vitest run packages/core/src/policy.test.ts packages/daemon/src/work.test.ts -t "AC2"'
+  - id: AC3
+    description: >-
+      rad mr create imprime el aviso en la vista previa, antes de la pregunta de confirmación,
+      y con --json lo devuelve en data.
+    mandatory: true
+    verify: 'pnpm vitest run apps/cli/src/work-commands.test.ts -t "AC3"'
+  - id: AC4
+    description: >-
+      El aviso y la política usan el mismo criterio: decide sigue denegando el push con skip_ci
+      y el resto de la suite y de los gates pasan.
+    mandatory: true
+    verify: 'pnpm typecheck && pnpm vitest run packages/core packages/daemon apps/cli'
+risk: low
+budget: {tokens: 200000, minutes: 60}
+approval: approved

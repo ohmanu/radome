@@ -516,6 +516,47 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
 });
 
 describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
+  it('AC1 · la vista previa nombra todos los commits que piden saltarse CI', async () => {
+    const { call, events } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Aviso CI', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+      'worktree'
+    ] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: cuatro\n\n[skip ci]');
+    git(wt, 'commit', '--allow-empty', '-q', '-m', 'ci: saltar\n\nskip-checks: true');
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false, warnings: expect.any(Array) });
+    expect(preview['warnings']).toHaveLength(2);
+    expect(preview['warnings']).toEqual(
+      expect.arrayContaining([
+        'el commit «feat: cuatro» pide saltarse CI: la política skip_ci denegará el push',
+        'el commit «ci: saltar» pide saltarse CI: la política skip_ci denegará el push',
+      ]),
+    );
+    expect(git(dir, 'ls-remote', '--heads', 'origin')).not.toContain('feat/l1');
+    expect(events().some((e) => e.type === 'policy.denied')).toBe(false);
+  });
+
+  it('AC2 · una vista previa sin marcas no incluye avisos', async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Trabajo normal', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+      'worktree'
+    ] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: normal');
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false });
+    expect(preview['warnings']).toBeUndefined();
+  });
+
   it(
     'refuses what is prohibited, records it, and leaves to a person what the policy reserves',
     { timeout: 60_000 },
