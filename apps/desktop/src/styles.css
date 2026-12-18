@@ -482,6 +482,8 @@ code {
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* The header does not wrap: it must not widen the columns. */
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   user-select: text;
 }
@@ -492,7 +494,7 @@ code {
 }
 .mv-body {
   display: grid;
-  grid-template-columns: minmax(280px, 2fr) 3fr;
+  grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
   min-height: 0;
 }
 .mv-search {
@@ -594,7 +596,7 @@ code {
   padding: 8px 16px;
   border-top: var(--stroke) solid var(--ink);
   font-size: 12px;
-  max-height: 30%;
+  max-height: 30vh;
   overflow-y: auto;
 }
 .mv-facts ul {
@@ -1393,4 +1395,88 @@ a.chip {
 }
 .ag-graph .react-flow__handle {
   opacity: 0;
+}
+
+/* MEMORIA: explore, the section's relations and who read it (ADR-0017). */
+.mv-search > .dv-modes {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+.mv-back {
+  align-self: flex-start;
+  margin-bottom: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mv-readers {
+  margin: 0 0 8px;
+  font-size: 11px;
+}
+.mg-graph {
+  height: 230px;
+  margin-bottom: 10px;
+  border: 1px solid var(--rule);
+}
+.mg-graph .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-edge-stroke: var(--graphite);
+  --xy-edge-label-background-color: var(--paper);
+  --xy-edge-label-color: var(--graphite);
+  font-family: inherit;
+}
+.mg-graph .react-flow__handle {
+  opacity: 0;
+}
+.mg-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 200px;
+  height: 44px;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.mg-center {
+  background: var(--ink);
+  color: var(--paper);
+  cursor: default;
+}
+.mg-center .ag-sub {
+  color: var(--paper);
+}
+.mg-fact {
+  border-style: dashed;
+  background: var(--paper2);
+  cursor: default;
+}
+.mg-fact .ag-label {
+  font-weight: 400;
+}
+.mg-e-near path.react-flow__edge-path,
+.mg-e-fact path.react-flow__edge-path {
+  stroke-dasharray: 3 3;
+}
+.mv-edit {
+  gap: 6px;
+}
+.mv-edit .mv-input {
+  flex: 2;
+  min-width: 0;
+}
+.mv-edit .mv-evidence {
+  flex: 1;
+}
+
+.dv-analysed {
+  margin: 0 0 10px;
+  color: var(--graphite);
+  font-size: 11px;
 }

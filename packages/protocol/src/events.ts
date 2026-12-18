@@ -156,7 +156,7 @@ export const RadEvent = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('memory.fact'),
     root: z.string(),
-    action: z.enum(['remembered', 'forgotten', 'promoted']),
+    action: z.enum(['remembered', 'forgotten', 'promoted', 'edited']),
     fact: MemoryFact,
   }),
   z.object({

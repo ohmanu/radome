@@ -15,6 +15,7 @@ import {
   SessionError,
   agentGraph,
   applyEvent,
+  sectionUsage,
   findAgent,
   findSession,
   listSessions,
@@ -1088,6 +1089,34 @@ export class ConnectionHandler implements PtySubscriber {
           const fact = forget ? m.k.forget(str('id')) : m.k.promote(str('id'));
           d.emit({ type: 'memory.fact', root: m.k.root, action: forget ? 'forgotten' : 'promoted', fact });
           return fact;
+        }
+        case 'memory.edit': {
+          const m = await this.memoryScope(p);
+          if (m.agent)
+            throw new RpcFailure(RpcErrorCode.FailedPrecondition, 'solo una persona puede editar hechos');
+          const fact = m.k.editFact(str('id'), {
+            text: str('fact'),
+            evidence: p['evidence'] as string | undefined,
+          });
+          d.emit({ type: 'memory.fact', root: m.k.root, action: 'edited', fact });
+          return fact;
+        }
+        case 'memory.outline':
+          return (await this.memoryScope(p)).k.outline(p['path'] as string | undefined);
+        case 'memory.graph': {
+          const m = await this.memoryScope(p);
+          const n = m.k.neighbours(str('ref'));
+          const refs = new Set([n.center.ref, ...n.links.map((l) => l.hit.ref)]);
+          const usage = sectionUsage(o.store.list(), { root: m.k.root }).filter((u) => refs.has(u.ref));
+          return { ...n, usage };
+        }
+        case 'memory.usage': {
+          const m = await this.memoryScope(p);
+          const sections = sectionUsage(o.store.list(), {
+            root: m.k.root,
+            path: p['path'] as string | undefined,
+          });
+          return { sections: sections.slice(0, (p['limit'] as number | undefined) ?? 50) };
         }
         case 'memory.reindex': {
           const r = await d.memory.reindexRoot(d.memory.rootFor(this.memoryDir(p)), p['full'] === true);

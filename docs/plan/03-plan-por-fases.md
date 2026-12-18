@@ -214,13 +214,13 @@ gantt
 | `rad docs` | Visor Markdown con Mermaid, Shiki, callouts, índice; tablero y timeline de tareas; diagramas autogenerados. |
 | Vista de memoria | Explorar hechos, secciones y relaciones. |
 
-**Estado (2026-12-18)**: en curso. Tres entregas: el visor de documentación, el grafo de agentes y la vista de memoria ampliada.
+**Estado (2026-12-18)**: hecha. Tres entregas: el visor de documentación, el grafo de agentes y la vista de memoria ampliada. Fuera de F7: el diff dentro de la línea temporal, el grafo de dependencias entre tareas, la línea temporal por sesión y la exportación a HTML o PDF (RF-M7-06, prioridad C).
 
 | Entrega | Estado |
 |---|---|
 | 1 · `rad docs` y la pestaña DOCS | Hecho. El visor (RF-M7-01 y RF-M7-04): `rad docs [ruta]` abre la pestaña DOCS en ese documento (sin ventana, lo imprime). El daemon lista, lee y sirve las imágenes de los documentos de la sesión (`docs.*`), solo dentro del proyecto, y registra `doc.opened`. El cliente pinta GFM, frontmatter, callouts y código con Shiki, saneado, y dibuja Mermaid con el tema de tinta. Tiene índice lateral, enlaces entre documentos con «Atrás», imágenes del proyecto y búsqueda en la memoria. El modo TAREAS de la misma pestaña tiene el tablero por estado de las tareas en un workflow (RF-M7-02). Cada tarea muestra su workflow dibujado con el camino recorrido (RF-M7-03), sus artefactos pintados (brief, plan, manifiesto, evidencia y revisión) y su línea temporal, contada desde los eventos con los agentes que trabajaron en su worktree. Decisión en [ADR-0015](../adr/0015-visor-de-documentacion.md). Fuera: el diff dentro de la línea temporal (está en la MR y en GIT) y el grafo de dependencias entre tareas, que RADOME aún no registra |
 | 2 · `rad agents --graphic` | Hecho. La pestaña AGENTES tiene los modos TABLA y GRAFO. El grafo (RF-M5-03, RF-M5-05) sale del registro de eventos e incluye los agentes, sus artefactos, los traspasos dentro de cada tarea (animados mientras el siguiente trabaja), la memoria compartida con los tokens que sirvió y los documentos consultados. Lo coloca ELK y lo dibuja React Flow. El detalle de un agente dice qué documentos leyó (RF-M5-07). `rad agents --graphic` lo abre; sin ventana, imprime las cadenas de traspasos. Decisión en [ADR-0016](../adr/0016-grafo-de-agentes.md) |
-| 3 · Vista de memoria | Pendiente. La pestaña MEMORIA existe desde F4; falta explorar relaciones entre hechos y secciones |
+| 3 · Vista de memoria | Hecho. La pestaña MEMORIA busca, explora el índice por ficheros y lista las secciones más leídas, con quién las leyó y cuándo (RF-M6-07, RF-M7-05). Cada sección muestra un grafo de sus relaciones: qué enlaza, qué la enlaza, sus vecinas y los hechos que la citan (RF-M6-08). Los hechos se aprueban, editan u olvidan. DOCS dice quién analizó cada documento. Decisión en [ADR-0017](../adr/0017-vista-de-memoria.md) |
 
 ## F8 · Oficina 16 bits (3 sem)
 

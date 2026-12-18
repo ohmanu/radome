@@ -415,6 +415,45 @@ describe('shared memory', () => {
     expect((await call('memory.read', { dir, ref: 'docs/nada.md' })).error).toMatchObject({ code: -32004 });
   });
 
+  it("lets a person explore the index, a section's neighbourhood and who read it (RF-M6-08, RF-M7-05)", async () => {
+    const { call } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const dir = tmp();
+    await call('project.init', { dir, stack: ['node-ts'] });
+    docs(dir);
+    await call('memory.reindex', { dir });
+    const id = (await call('agent.ask', { prompt: 'p', role: 'analyst', cwd: dir })).result!['id'] as string;
+    await call('memory.read', { agentRunId: id, ref: 'docs/auth.md#puertos' });
+    await call('memory.read', { dir, ref: 'docs/auth.md#puertos' });
+    const outline = (await call('memory.outline', { dir })).result!;
+    expect(outline['files']).toContainEqual(expect.objectContaining({ path: 'docs/auth.md', sections: 2 }));
+    expect(
+      (
+        (await call('memory.outline', { dir, path: 'docs/auth.md' })).result!['sections'] as { ref: string }[]
+      ).map((h) => h.ref),
+    ).toEqual(['docs/auth.md#autenticación', 'docs/auth.md#puertos']);
+    const f = (await call('memory.remember', { dir, fact: 'El 47321 es fijo', evidence: 'docs/auth.md' }))
+      .result!;
+    const g = (await call('memory.graph', { dir, ref: 'docs/auth.md#puertos' })).result!;
+    expect(g['center']).toMatchObject({ ref: 'docs/auth.md#puertos' });
+    expect(g['links']).toEqual([expect.objectContaining({ relation: 'near' })]);
+    expect(g['facts']).toEqual([expect.objectContaining({ id: f['id'] })]);
+    expect(g['usage']).toEqual([
+      expect.objectContaining({
+        ref: 'docs/auth.md#puertos',
+        reads: 2,
+        readers: [expect.objectContaining({ who: 'persona' }), expect.objectContaining({ who: id })],
+      }),
+    ]);
+    expect((await call('memory.usage', { dir, limit: 1 })).result!['sections']).toHaveLength(1);
+    expect(
+      (await call('memory.edit', { dir, id: f['id'], fact: 'El 47321 es el de siempre' })).result,
+    ).toMatchObject({ text: 'El 47321 es el de siempre', evidence: 'docs/auth.md' });
+    expect((await call('memory.edit', { agentRunId: id, id: f['id'], fact: 'x' })).error!.message).toContain(
+      'solo una persona',
+    );
+  });
+
   it('agents remember into the session only; people approve or forget', async () => {
     const { call, sent } = setup();
     await call('daemon.hello', { token: 't', client: 'x' });

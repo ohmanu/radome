@@ -4,6 +4,7 @@ import { alertText, alertsFor, snapshot } from './alerts.ts';
 import { resolveDocPath, splitTarget } from './DocsView.tsx';
 import { externalUrl } from './links.ts';
 import { matchShortcut, type KeyLike } from './shortcuts.ts';
+import { docReaders, readersLine } from './usage-text.ts';
 
 const key = (code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
   code,
@@ -94,5 +95,36 @@ describe('DOCS links (RF-M7-04)', () => {
     expect(splitTarget('0012.md#6-l%C3%ADmite')).toEqual({ path: '0012.md', anchor: '6-límite' });
     expect(splitTarget('#arriba')).toEqual({ path: '', anchor: 'arriba' });
     expect(splitTarget('x.md#%E0%A4%A')).toEqual({ path: 'x.md', anchor: '%E0%A4%A' });
+  });
+});
+
+describe('analysed marks (RF-M7-05)', () => {
+  const u = (ref: string, readers: [string, number, string][]) => ({
+    ref,
+    path: 'docs/a.md',
+    reads: readers.reduce((n, r) => n + r[1], 0),
+    shown: 0,
+    lastAt: '2026-12-18T10:00:00Z',
+    readers: readers.map(([who, reads, lastAt]) => ({ who, reads, lastAt })),
+  });
+
+  it("adds a document's readers over its sections, latest first", () => {
+    const d = docReaders([
+      u('docs/a.md#x', [
+        ['analyst-1', 2, '2026-12-18T10:00:00Z'],
+        ['persona', 1, '2026-12-18T09:00:00Z'],
+      ]),
+      u('docs/a.md#y', [['persona', 1, '2026-12-18T11:00:00Z']]),
+    ]);
+    expect(d).toEqual({
+      reads: 4,
+      readers: [
+        { who: 'persona', reads: 2, lastAt: '2026-12-18T11:00:00Z' },
+        { who: 'analyst-1', reads: 2, lastAt: '2026-12-18T10:00:00Z' },
+      ],
+    });
+    expect(readersLine(d)).toMatch(/^persona ×2 · .+ — analyst-1 ×2 · .+$/);
+    expect(readersLine(docReaders([]))).toBe('');
+    expect(readersLine(undefined)).toBe('');
   });
 });

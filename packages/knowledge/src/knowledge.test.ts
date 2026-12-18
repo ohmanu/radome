@@ -170,6 +170,40 @@ describe('Knowledge', () => {
     k.close();
   });
 
+  it("explores the index and a section's neighbourhood, and lets a person edit facts (RF-M6-08)", async () => {
+    const root = project(FILES);
+    const k = knowledge({ root, git: noGit });
+    await k.reindex();
+    const o = k.outline();
+    expect(o.sections).toEqual([]);
+    expect(o.files.find((f) => f.path === 'docs/auth.md')).toMatchObject({ kind: 'doc', sections: 2 });
+    expect(k.outline('./docs/auth.md').sections.map((h) => h.ref)).toEqual([
+      'docs/auth.md#autenticación',
+      'docs/auth.md#token',
+    ]);
+    const f = k.remember({ text: 'El token caduca al reiniciar', evidence: 'docs/auth.md' });
+    k.remember({ text: 'Nada que ver', evidence: 'otro.md' });
+    const n = k.neighbours('docs/auth.md#token');
+    expect(n.center).toMatchObject({ ref: 'docs/auth.md#token', score: 0 });
+    expect(n.links.map((l) => [l.hit.ref, l.relation])).toEqual([
+      ['docs/arch.md#decisión', 'links'],
+      ['docs/auth.md#autenticación', 'near'],
+    ]);
+    expect(n.facts.map((x) => x.id)).toEqual([f.id]);
+    expect(k.neighbours('docs/arch.md#decisión').links).toContainEqual(
+      expect.objectContaining({ relation: 'linked_by' }),
+    );
+    expect(k.editFact(f.id, { text: '  El token caduca al reiniciar radomed ' })).toMatchObject({
+      text: 'El token caduca al reiniciar radomed',
+      evidence: 'docs/auth.md',
+    });
+    expect(k.recall({ topic: 'radomed' }).map((x) => x.id)).toEqual([f.id]);
+    expect(k.editFact(f.id, { text: 'x', evidence: '' })).not.toHaveProperty('evidence');
+    expect(() => k.editFact(f.id, { text: ' ' })).toThrow('vacío');
+    expect(() => k.editFact('f-99', { text: 'y' })).toThrow('no existe');
+    k.close();
+  });
+
   it('reindexes only what changed and follows deletions', async () => {
     const root = project(FILES);
     const k = knowledge({ root, git: noGit });

@@ -769,7 +769,7 @@
         },
         "action": {
           "type": "string",
-          "enum": ["remembered", "forgotten", "promoted"]
+          "enum": ["remembered", "forgotten", "promoted", "edited"]
         },
         "fact": {
           "type": "object",

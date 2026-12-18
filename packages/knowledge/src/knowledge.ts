@@ -635,12 +635,28 @@ export class Knowledge {
 
   /** Linked from it, linking to it, and its neighbours in the same file. */
   related(ref: string, limit = 8): MemoryHit[] {
+    return this.neighbours(ref, limit).links.map((l) => l.hit);
+  }
+
+  /**
+   * The section and how the rest relates to it (RF-M6-08): what it links to, what links to it,
+   * its neighbours in the same file, and the live facts that cite its file.
+   */
+  neighbours(
+    ref: string,
+    limit = 12,
+  ): {
+    center: MemoryHit;
+    links: { hit: MemoryHit; relation: 'links' | 'linked_by' | 'near' }[];
+    facts: MemoryFact[];
+  } {
     const r = this.findSection(ref);
     const self = refOf(r.path, r.anchor);
-    const out = new Map<number, MemoryHit>();
-    const add = (row: Row | undefined, score: number) => {
+    const out = new Map<number, { hit: MemoryHit; relation: 'links' | 'linked_by' | 'near' }>();
+    const relation = { 3: 'links', 2: 'linked_by', 1: 'near' } as const;
+    const add = (row: Row | undefined, score: 1 | 2 | 3) => {
       if (row && Number(row.id) !== Number(r.id) && !out.has(Number(row.id)))
-        out.set(Number(row.id), this.toHit(row, score));
+        out.set(Number(row.id), { hit: this.toHit(row, score), relation: relation[score] });
     };
     const links = JSON.parse(
       (this.db.prepare('select links from section where id = ?').get(r.id) as { links: string }).links,
@@ -660,7 +676,43 @@ export class Knowledge {
       .prepare(`select * from section where path = ? and id != ? order by abs(start_line - ?) limit 3`)
       .all(r.path, r.id, r.start_line) as unknown as Row[];
     for (const row of near) add(row, 1);
-    return [...out.values()].slice(0, limit);
+    const now = this.now();
+    const facts = (
+      this.db
+        .prepare(
+          `select * from fact where status = 'active' and (expires_at is null or expires_at > ?)
+           and (instr(coalesce(evidence, ''), ?) > 0 or instr(text, ?) > 0) order by created_at desc limit 8`,
+        )
+        .all(now, r.path, r.path) as unknown as FactRow[]
+    ).map((f) => this.toFact(f));
+    const { score: _, ...center } = this.toHit(r, 0);
+    return { center: { ...center, score: 0 }, links: [...out.values()].slice(0, limit), facts };
+  }
+
+  /**
+   * The index to browse without searching: its files with how many sections and tokens each,
+   * and, for `path`, that file's sections in order.
+   */
+  outline(path?: string): {
+    files: { path: string; kind: SectionKind; sections: number; tokens: number }[];
+    sections: MemoryHit[];
+  } {
+    const files = this.db
+      .prepare(
+        'select path, min(kind) kind, count(*) sections, sum(tokens) tokens from section group by path order by path',
+      )
+      .all() as unknown as { path: string; kind: SectionKind; sections: number; tokens: number }[];
+    const sections = path
+      ? (
+          this.db
+            .prepare('select * from section where path = ? order by start_line')
+            .all(path.replaceAll('\\', '/').replace(/^\.\//, '')) as unknown as Row[]
+        ).map((r) => this.toHit(r, 0))
+      : [];
+    return {
+      files: files.map((f) => ({ ...f, sections: Number(f.sections), tokens: Number(f.tokens) })),
+      sections,
+    };
   }
 
   // ------------------------------------------------------------------ facts
@@ -744,6 +796,29 @@ export class Knowledge {
           )
           .all(now, o.sessionId ?? null, o.sessionId ?? null, limit);
     return (rows as unknown as FactRow[]).map((r) => this.toFact(r));
+  }
+
+  /** A person rewrites a fact (RF-M6-08); its provenance stays. */
+  editFact(id: string, o: { text: string; evidence?: string | undefined }): MemoryFact {
+    const text = o.text.trim();
+    if (!text) throw new MemoryError('invalid', 'el hecho está vacío');
+    this.fact(id);
+    const old = this.db.prepare('select n, text, evidence from fact where id = ?').get(id) as {
+      n: number;
+      text: string;
+      evidence: string | null;
+    };
+    const evidence = o.evidence === undefined ? old.evidence : o.evidence.trim() || null;
+    this.db
+      .prepare("insert into fact_fts(fact_fts, rowid, text, evidence) values ('delete', ?, ?, ?)")
+      .run(old.n, old.text, old.evidence ?? '');
+    this.db.prepare('update fact set text = ?, evidence = ? where id = ?').run(text, evidence, id);
+    this.db
+      .prepare('insert into fact_fts(rowid, text, evidence) values (?, ?, ?)')
+      .run(old.n, text, evidence ?? '');
+    const f = this.fact(id);
+    if (f.scope === 'project') this.writeMap();
+    return f;
   }
 
   forget(id: string): MemoryFact {

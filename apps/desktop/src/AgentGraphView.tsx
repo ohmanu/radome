@@ -12,9 +12,9 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { layered } from './graph-layout.ts';
 
 /**
  * AGENTES as a graph (RF-M5-03, RF-M5-05; ADR-0016): the agents of the session, what each one
@@ -32,27 +32,12 @@ const SIZE: Record<GNode['kind'], [number, number]> = {
 };
 const LIVE = /^(agent\.(started|state|reassigned|tool)|memory\.query|artifact\.created|workflow\.started)$/;
 
-const elk = new ELK();
-
 /** Positions by ELK (layered, left to right): only when the shape of the graph changes. */
-async function layout(g: AgentGraph): Promise<Map<string, { x: number; y: number }>> {
-  const ids = new Set(g.nodes.map((n) => n.id));
-  const out = await elk.layout({
-    id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': 'RIGHT',
-      'elk.spacing.nodeNode': '28',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-    },
-    children: g.nodes.map((n) => ({ id: n.id, width: SIZE[n.kind][0], height: SIZE[n.kind][1] })),
-    edges: g.edges
-      .filter((e) => ids.has(e.from) && ids.has(e.to))
-      .map((e) => ({ id: e.id, sources: [e.from], targets: [e.to] })),
-  });
-  return new Map((out.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]));
-}
+const layout = (g: AgentGraph) =>
+  layered(
+    g.nodes.map((n) => ({ id: n.id, width: SIZE[n.kind][0], height: SIZE[n.kind][1] })),
+    g.edges,
+  );
 
 function GraphNodeBox({ data }: NodeProps<Node<Data>>) {
   const { n, on } = data;

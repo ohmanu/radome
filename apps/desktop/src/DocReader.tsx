@@ -2,6 +2,7 @@ import type { ThemeId } from '@radome/ui';
 import { renderMarkdown, type RenderedDoc, type TocEntry } from '@radome/ui/markdown';
 import { useEffect, useLayoutEffect, useState, type MouseEvent, type RefObject } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { docReaders, readersLine } from './usage-text.ts';
 import { externalUrl } from './links.ts';
 
 /**
@@ -84,6 +85,8 @@ export function DocReader({
   const [shown, setShown] = useState<Shown | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [note, setNote] = useState<string | undefined>();
+  /** Who analysed this document through the memory, and when (RF-M7-05). */
+  const [analysed, setAnalysed] = useState('');
   const scope = target?.dir ? { dir: target.dir } : { sessionId };
 
   useEffect(() => {
@@ -100,6 +103,10 @@ export function DocReader({
         setShown({ ...out, path: r.path, mtime: r.mtime });
         setError(undefined);
         onShown?.({ path: r.path, mtime: r.mtime, toc: out.toc });
+        client
+          .call('memory.usage', { ...scope, path: r.path })
+          .then((u) => live && setAnalysed(readersLine(docReaders(u.sections))))
+          .catch(() => live && setAnalysed(''));
       })
       .catch((e: Error) => live && setError(e.message));
     return () => {
@@ -159,6 +166,7 @@ export function DocReader({
   return (
     <article className="dv-doc" ref={articleRef} onClick={onLink}>
       {error ? <p className="rail-err">{error}</p> : note ? <p className="dv-note">{note}</p> : null}
+      {analysed ? <p className="dv-analysed">Analizado por {analysed}</p> : null}
       {shown?.frontmatter ? (
         <dl className="dv-front">
           {Object.entries(shown.frontmatter).map(([k, v]) => (

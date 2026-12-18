@@ -169,6 +169,17 @@ export const TimelineItem = z.object({
 });
 export type TimelineItem = z.infer<typeof TimelineItem>;
 
+/** Who read a section of the memory and when (RF-M7-05). */
+export const SectionUsage = z.object({
+  ref: z.string(),
+  path: z.string(),
+  reads: z.number().int().nonnegative(),
+  shown: z.number().int().nonnegative(),
+  lastAt: z.string(),
+  readers: z.array(z.object({ who: z.string(), reads: z.number().int().nonnegative(), lastAt: z.string() })),
+});
+export type SectionUsage = z.infer<typeof SectionUsage>;
+
 /** The schematic graph of the agents (RF-M5-03): agents, artifacts, memory and docs. */
 export const GraphNode = z.object({
   id: z.string(),
@@ -458,6 +469,51 @@ export const Methods = {
     result: z.object({ facts: z.array(MemoryFact), tokens: z.number().int().nonnegative() }),
   },
   'memory.forget': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
+  /** A person rewrites a fact (RF-M6-08); `evidence: ''` clears it. */
+  'memory.edit': {
+    params: MemoryScope.extend({
+      id: z.string(),
+      fact: z.string().min(1).max(2000),
+      evidence: z.string().max(500).optional(),
+    }),
+    result: MemoryFact,
+  },
+  /** Browse the index: its files and, with `path`, that file's sections. */
+  'memory.outline': {
+    params: MemoryScope.extend({ path: z.string().optional() }).optional(),
+    result: z.object({
+      files: z.array(
+        z.object({
+          path: z.string(),
+          kind: z.enum(['doc', 'symbol', 'file']),
+          sections: z.number().int().nonnegative(),
+          tokens: z.number().int().nonnegative(),
+        }),
+      ),
+      sections: z.array(MemoryHit),
+    }),
+  },
+  /**
+   * A section's neighbourhood (RF-M6-08): what it links to, what links to it, its neighbours in
+   * the file, the facts that cite it, and who read each one (RF-M7-05). Not charged to anyone.
+   */
+  'memory.graph': {
+    params: MemoryScope.extend({ ref: z.string().min(1) }),
+    result: z.object({
+      center: MemoryHit,
+      links: z.array(z.object({ hit: MemoryHit, relation: z.enum(['links', 'linked_by', 'near']) })),
+      facts: z.array(MemoryFact),
+      usage: z.array(SectionUsage),
+    }),
+  },
+  /** The «analizado» marks: who read which section and when, most read first (RF-M7-05). */
+  'memory.usage': {
+    params: MemoryScope.extend({
+      path: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    }).optional(),
+    result: z.object({ sections: z.array(SectionUsage) }),
+  },
   /** A person approves a session fact as project memory (RF-M6-05). */
   'memory.promote': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
   'memory.reindex': {

@@ -17,12 +17,17 @@ export { resolveDocPath, splitTarget } from './DocReader.tsx';
 const asked = new Map<string, string>();
 export function trackDocs(client: DaemonClient): () => void {
   return client.on('rad.event', (e) => {
-    if (e.type === 'doc.opened') asked.set(e.sessionId, e.path);
+    if (e.type !== 'doc.opened') return;
+    asked.set(e.sessionId, e.path);
+    // A tab that mounts later opens on the document, not on the board.
+    localStorage.setItem(modeKey(e.sessionId), 'docs');
   });
 }
 
 const memoKey = (sessionId: string) => `radome.docs.${sessionId}`;
-const modeKey = (sessionId: string) => `radome.docs.mode.${sessionId}`;
+function modeKey(sessionId: string) {
+  return `radome.docs.mode.${sessionId}`;
+}
 
 export function DocsView({
   client,

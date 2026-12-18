@@ -11,3 +11,4 @@ export * from './schedule.ts';
 export * from './reflect.ts';
 export * from './timeline.ts';
 export * from './agent-graph.ts';
+export * from './memory-usage.ts';
