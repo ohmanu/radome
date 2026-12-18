@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   Engine,
@@ -170,6 +170,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await agentCmd(client, p, agentEnv(env));
       case 'open':
         return await open(client, p, env);
+      case 'docs':
+        return await docsCmd(client, p, env);
       case 'memory':
         return await memoryCmd(client, p, env);
       case 'task':
@@ -325,6 +327,51 @@ async function open(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
     ...(title ? { title } : {}),
   });
   return ok([`${mark('ok', env.style)} ${r.view.title} · pestaña de la sesión ${r.session.name}`], r);
+}
+
+/**
+ * `rad docs [ruta]` (M7): with a RADOME window, the session's DOCS tab at that document;
+ * without one, the list of documents, or the document's Markdown here. The path is relative
+ * to where you are, like any other.
+ */
+async function docsCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const sessionId = env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  // The documents are the session's that will show them (this terminal's, else the focused
+  // one); with no window, the project you are in.
+  const scope = sessionId ? { sessionId } : gui ? {} : { dir: env.cwd };
+  const list = await c.call('docs.list', scope);
+  const asked = p.args[0];
+  let path: string | undefined;
+  if (asked) {
+    const rel = relative(list.root, resolve(env.cwd, asked));
+    path = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replaceAll('\\', '/') : asked;
+  }
+  if (gui) {
+    const r = await c.call('docs.open', { ...(sessionId ? { sessionId } : {}), ...(path ? { path } : {}) });
+    return ok(
+      [
+        `${mark('ok', env.style)} DOCS${r.path ? ` · ${r.path}` : ''} · pestaña de la sesión ${r.session.name}`,
+      ],
+      r,
+    );
+  }
+  if (path) {
+    const d = await c.call('docs.read', { ...scope, path });
+    return ok(d.text.split(/\r?\n/), d);
+  }
+  if (!list.docs.length) return ok(['Este proyecto no tiene documentos Markdown.'], list);
+  return ok(
+    [
+      ...table(
+        ['DOCUMENTO', 'TÍTULO'],
+        list.docs.map((d) => [d.path, d.title]),
+      ),
+      '',
+      'Con una ventana de RADOME abierta, rad docs <ruta> lo muestra renderizado en la pestaña DOCS.',
+    ],
+    list,
+  );
 }
 
 // ---------------------------------------------------------------- sessions

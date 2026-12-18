@@ -80,6 +80,14 @@ const MemoryScope = z.object({
 /** The repository a git, task or MR call is about: `dir`, else the session's folder (or the focused one's). */
 const RepoScope = z.object({ dir: z.string().optional(), sessionId: z.string().optional() });
 
+export const DocEntry = z.object({
+  path: z.string(),
+  /** The first `# ` heading, else the file name. */
+  title: z.string(),
+  bytes: z.number().int().nonnegative(),
+});
+export type DocEntry = z.infer<typeof DocEntry>;
+
 export const SkillsSyncResult = z.object({
   packs: z.array(
     z.object({
@@ -698,6 +706,29 @@ export const Methods = {
       confirm: z.boolean().optional(),
     }),
     result: z.object({ published: z.boolean(), url: z.string().optional() }),
+  },
+
+  /**
+   * Project documentation (M7): Markdown files of the session's folder (or `dir`), as the
+   * memory index sees them (git's files, .gitignore respected). Paths are relative, with `/`.
+   */
+  'docs.list': {
+    params: RepoScope.optional(),
+    result: z.object({ root: z.string(), docs: z.array(DocEntry) }),
+  },
+  'docs.read': {
+    params: RepoScope.extend({ path: z.string().min(1) }),
+    result: z.object({ path: z.string(), text: z.string(), mtime: z.string() }),
+  },
+  /** An image a document shows (png, jpg, gif, webp, svg), as a data URL. */
+  'docs.asset': {
+    params: RepoScope.extend({ path: z.string().min(1) }),
+    result: z.object({ path: z.string(), url: z.string() }),
+  },
+  /** rad docs [ruta]: open the session's DOCS tab, at this document (`doc.opened`). */
+  'docs.open': {
+    params: z.object({ sessionId: z.string().optional(), path: z.string().min(1).optional() }),
+    result: z.object({ session: Session, view: SessionView, path: z.string().optional() }),
   },
 
   'doctor.run': {

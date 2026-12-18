@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
 import { AgentsView } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
+import { DocsView, trackDocs } from './DocsView.tsx';
 import { Hud } from './Hud.tsx';
 import { MemoryView } from './MemoryView.tsx';
 import { GitView, MrView, TasksView } from './WorkViews.tsx';
@@ -62,6 +63,7 @@ export function App() {
   }, []);
 
   const client = link.state === 'ready' ? link.client : undefined;
+  useEffect(() => client && trackDocs(client), [client]);
   const s = useSessions(client);
   const { agents, loaded, limits, setLimits } = useAgents(client);
   const branches = useBranches(client, s.sessions);
@@ -595,6 +597,7 @@ function ViewHost({
             {v.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
             {v.kind === 'git' && <GitView client={client} sessionId={session.id} />}
             {v.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
+            {v.kind === 'docs' && <DocsView client={client} sessionId={session.id} theme={theme} />}
           </div>
         );
       })}

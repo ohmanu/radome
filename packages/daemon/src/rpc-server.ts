@@ -36,6 +36,7 @@ import {
   replayAgents,
   type AgentsState,
 } from '@radome/core';
+import { DocsError, listDocs, readAsset, readDoc } from './docs.ts';
 import {
   Methods,
   RpcErrorCode,
@@ -190,6 +191,11 @@ function toFailure(e: unknown): RpcFailure {
       {
         kind: e.kind,
       },
+    );
+  if (e instanceof DocsError)
+    return new RpcFailure(
+      e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.InvalidParams,
+      e.message,
     );
   if (e instanceof MemoryError)
     return new RpcFailure(
@@ -767,6 +773,27 @@ export class ConnectionHandler implements PtySubscriber {
         case 'view.focus': {
           const session = targetSession(d.sessions, str('sessionId'));
           return this.sessionAfter(d.emit(planFocusView(session, str('viewId'))));
+        }
+        case 'docs.list': {
+          const root = this.memoryDir(p);
+          return { root, docs: listDocs(root) };
+        }
+        case 'docs.read':
+          return readDoc(this.memoryDir(p), str('path'));
+        case 'docs.asset':
+          return readAsset(this.memoryDir(p), str('path'));
+        case 'docs.open': {
+          const session = targetSession(d.sessions, p['sessionId'] as string | undefined);
+          // Check the document before opening anything: a wrong path is the person's to fix.
+          const path = p['path'] ? readDoc(session.cwd, p['path'] as string).path : undefined;
+          const e = d.emit(planOpenView(session, { kind: 'docs' })) as { viewId: string };
+          if (path) d.emit({ type: 'doc.opened', sessionId: session.id, path });
+          const after = findSession(d.sessions, session.id);
+          return {
+            session: after,
+            view: after.views.find((v) => v.id === e.viewId),
+            ...(path ? { path } : {}),
+          };
         }
         case 'ui.splash': {
           const id = (p['sessionId'] as string | undefined) ?? d.sessions.focused;

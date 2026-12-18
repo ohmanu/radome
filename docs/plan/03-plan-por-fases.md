@@ -194,7 +194,7 @@ gantt
 
 **Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente. Guion de la demo: [demo-f6.md](demo-f6.md).
 
-**Estado (2026-12-17)**: en curso. La fase se parte en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
+**Estado (2026-12-18)**: hecha. La fase se partió en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
 
 | Entrega | Estado |
 |---|---|
@@ -213,6 +213,14 @@ gantt
 | `rad agents --graphic` | React Flow + ELK: roles, artefactos, handoffs animados, memoria y docs consultados. |
 | `rad docs` | Visor Markdown con Mermaid, Shiki, callouts, índice; tablero y timeline de tareas; diagramas autogenerados. |
 | Vista de memoria | Explorar hechos, secciones y relaciones. |
+
+**Estado (2026-12-18)**: en curso. Tres entregas: el visor de documentación, el grafo de agentes y la vista de memoria ampliada.
+
+| Entrega | Estado |
+|---|---|
+| 1 · `rad docs` y la pestaña DOCS | En curso. Hecho el visor (RF-M7-01 y RF-M7-04): `rad docs [ruta]` abre la pestaña DOCS en ese documento (sin ventana, lo imprime). El daemon lista, lee y sirve las imágenes de los documentos de la sesión (`docs.*`), solo dentro del proyecto, y registra `doc.opened`. El cliente pinta GFM, frontmatter, callouts y código con Shiki, saneado, y dibuja Mermaid con el tema de tinta. Tiene índice lateral, enlaces entre documentos con «Atrás», imágenes del proyecto y búsqueda en la memoria. Decisión en [ADR-0015](../adr/0015-visor-de-documentacion.md). Falta el tablero y la línea temporal de tareas (RF-M7-02) y los diagramas generados (RF-M7-03) |
+| 2 · `rad agents --graphic` | Pendiente |
+| 3 · Vista de memoria | Pendiente. La pestaña MEMORIA existe desde F4; falta explorar relaciones entre hechos y secciones |
 
 ## F8 · Oficina 16 bits (3 sem)
 

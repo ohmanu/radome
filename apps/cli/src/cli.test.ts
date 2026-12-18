@@ -242,7 +242,7 @@ describe('rad open (RF-M1-03)', () => {
       'Agentes · pestaña de la sesión web',
     );
     expect((await rad('open')).data).toMatchObject({ view: { id: 'terminal-2', kind: 'terminal' } });
-    expect((await rad('open', 'docs')).lines[0]).toBe('la vista DOCS llega en F7');
+    expect((await rad('open', 'config')).lines[0]).toBe('la vista CONFIG llega en una fase posterior');
   });
 
   it('runs the app right here without a RADOME window', async () => {
@@ -262,6 +262,37 @@ describe('rad open (RF-M1-03)', () => {
       if (p.action) expect(ACTIONS[p.resource!]).toContain(p.action);
       expect(HELP).toContain(`rad ${p.resource}`);
     }
+  });
+});
+
+describe('rad docs (M7)', () => {
+  it('lists or prints documents here, and opens them in the DOCS tab with a window', async () => {
+    const { rad, cwd, env, daemon } = setup();
+    expect((await rad('docs')).lines).toEqual(['Este proyecto no tiene documentos Markdown.']);
+    mkdirSync(join(cwd, 'docs'));
+    writeFileSync(join(cwd, 'docs', 'guia.md'), '# Guía\n\nhola');
+    expect((await rad('docs')).lines.slice(0, 2)).toEqual([
+      expect.stringMatching(/^DOCUMENTO\s+TÍTULO$/),
+      expect.stringMatching(/^docs\/guia\.md\s+Guía$/),
+    ]);
+    // Relative to where you are.
+    await expect(rad('docs', 'guia.md')).rejects.toMatchObject({ message: 'no existe: guia.md' });
+    env.cwd = join(cwd, 'docs');
+    expect((await rad('docs', 'guia.md')).lines).toEqual(['# Guía', '', 'hola']);
+    await rad('session', 'new', 'web', '--cwd', cwd);
+    env.env['RADOME_SESSION'] = 'web';
+    const gui = daemon.connect({ send: () => {}, close: () => {} });
+    await gui.onMessage(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'daemon.hello',
+        params: { token: 't', client: 'desktop' },
+      }),
+    );
+    expect((await rad('docs', './guia.md')).lines).toEqual([
+      '■ DOCS · docs/guia.md · pestaña de la sesión web',
+    ]);
   });
 });
 

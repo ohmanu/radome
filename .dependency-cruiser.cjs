@@ -55,7 +55,8 @@ module.exports = {
         'An import that does not resolve is usually a package used without declaring it (pnpm is strict).',
       severity: 'error',
       from: {},
-      to: { couldNotResolve: true },
+      // hast and mdast are type-only (@types/hast, @types/mdast): there is no module to resolve.
+      to: { couldNotResolve: true, pathNot: '^(hast|mdast)$' },
     },
     {
       name: 'no-circular',

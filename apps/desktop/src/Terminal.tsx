@@ -92,7 +92,8 @@ export function Terminal({
       // them, leaving pieces. Drop them whole (the splash redraws itself while it plays).
       if ((c !== term.cols || r !== term.rows) && images.storageUsage > 0) images.reset();
       if (ptyId && (c !== term.cols || r !== term.rows)) {
-        void client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows });
+        // The shell may have ended meanwhile (radomed restarted): nothing to resize then.
+        client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows }).catch(() => undefined);
         report();
       }
     };
@@ -123,7 +124,7 @@ export function Terminal({
         shell = a.pty.shell;
         term.reset();
         term.write(a.scrollback);
-        void client.call('pty.resize', { id, cols: term.cols, rows: term.rows });
+        client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
         if (splashRef.current.take()) splashRef.current.fallback();
       } else {
         const wantSplash = !view.command && splashRef.current.take();

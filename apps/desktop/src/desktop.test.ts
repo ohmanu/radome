@@ -1,6 +1,7 @@
 import type { AgentRun, AgentState } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import { alertText, alertsFor, snapshot } from './alerts.ts';
+import { resolveDocPath, splitTarget } from './DocsView.tsx';
 import { externalUrl } from './links.ts';
 import { matchShortcut, type KeyLike } from './shortcuts.ts';
 
@@ -81,5 +82,17 @@ describe('external links', () => {
     expect(externalUrl('mailto:a@b.c')).toBe('mailto:a@b.c');
     for (const h of [undefined, null, '', '#x', '/local', 'javascript:alert(1)', 'file:///C:/x'])
       expect(externalUrl(h)).toBeUndefined();
+  });
+});
+
+describe('DOCS links (RF-M7-04)', () => {
+  it('resolves a link from the document it is in, as GitHub does', () => {
+    expect(resolveDocPath('docs/plan/03.md', 'demo-f6.md')).toBe('docs/plan/demo-f6.md');
+    expect(resolveDocPath('docs/plan/03.md', '../adr/./0012.md')).toBe('docs/adr/0012.md');
+    expect(resolveDocPath('docs/plan/03.md', '/README.md')).toBe('README.md');
+    expect(resolveDocPath('README.md', 'docs/')).toBe('docs');
+    expect(splitTarget('0012.md#6-l%C3%ADmite')).toEqual({ path: '0012.md', anchor: '6-límite' });
+    expect(splitTarget('#arriba')).toEqual({ path: '', anchor: 'arriba' });
+    expect(splitTarget('x.md#%E0%A4%A')).toEqual({ path: 'x.md', anchor: '%E0%A4%A' });
   });
 });

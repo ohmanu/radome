@@ -94,6 +94,9 @@ TAREAS, RAMAS Y MR
   rad mr review [n] [--engine motor] [--publish] [--yes]
                                   revisión independiente; --publish la comenta en la MR
 
+DOCUMENTACIÓN
+  rad docs [ruta]                 la pestaña DOCS en ese documento (sin ventana: la lista o el texto)
+
 MEMORIA DEL PROYECTO
   rad memory search "<consulta>" [--limit n] [--scope ruta/] [--kind doc|symbol|file]
   rad memory show <ref>           lee una sección (ruta#ancla)

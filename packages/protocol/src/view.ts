@@ -37,7 +37,7 @@ export const VIEW_CATALOG: Record<ViewKind, ViewSpec> = {
   },
   git: { title: 'GIT', phase: 'F5', ready: true, single: true, summary: 'Grafo de ramas, worktrees y MR' },
   mr: { title: 'MR', phase: 'F5', ready: true, single: true, summary: 'Crear y validar la merge request' },
-  docs: { title: 'DOCS', phase: 'F7', ready: false, single: true, summary: 'Documentación del proyecto' },
+  docs: { title: 'DOCS', phase: 'F7', ready: true, single: true, summary: 'Documentación del proyecto' },
   memory: { title: 'MEMORIA', phase: 'F4', ready: true, single: true, summary: 'Memoria compartida' },
   config: {
     title: 'CONFIG',

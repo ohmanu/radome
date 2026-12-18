@@ -238,6 +238,30 @@
         },
         "type": {
           "type": "string",
+          "const": "doc.opened"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "sessionId", "path"]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "agent.started"
         },
         "sessionId": {

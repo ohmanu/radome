@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -379,6 +379,38 @@ describe('projects, doctor and shutdown', () => {
   });
 });
 
+describe('docs (M7)', () => {
+  it('lists and reads the session folder documents and opens them in the DOCS tab', async () => {
+    const { call, notes } = await authed();
+    const dir = tmp();
+    writeFileSync(join(dir, 'README.md'), '# Hola\n');
+    await call('session.create', { cwd: dir, name: 'web' });
+    expect((await call('docs.list', { sessionId: 'web' })).result).toEqual({
+      root: dir,
+      docs: [{ path: 'README.md', title: 'Hola', bytes: 7 }],
+    });
+    expect((await call('docs.read', { sessionId: 'web', path: 'README.md' })).result).toMatchObject({
+      text: '# Hola\n',
+    });
+    expect((await call('docs.read', { sessionId: 'web', path: '../x.md' })).error).toMatchObject({
+      code: -32602,
+    });
+    expect((await call('docs.open', { sessionId: 'web', path: 'nada.md' })).error).toMatchObject({
+      code: -32004,
+      message: 'no existe: nada.md',
+    });
+    const opened = (await call('docs.open', { sessionId: 'web', path: 'README.md' })).result!;
+    expect(opened).toMatchObject({ view: { id: 'docs', kind: 'docs' }, path: 'README.md' });
+    expect(notes('rad.event').slice(-2)).toMatchObject([
+      { type: 'view.opened', viewId: 'docs' },
+      { type: 'doc.opened', sessionId: 'web', path: 'README.md' },
+    ]);
+    // Once open, the tab is focused, not opened again.
+    await call('docs.open', { sessionId: 'web' });
+    expect(notes('rad.event').at(-1)).toMatchObject({ type: 'view.focused', viewId: 'docs' });
+  });
+});
+
 describe('views (tabs) and terminals per view', () => {
   it('opens, focuses and closes tabs in the focused session; closing a terminal tab kills its shell', async () => {
     const { call, notes } = await authed();
@@ -403,7 +435,7 @@ describe('views (tabs) and terminals per view', () => {
     ).toMatchObject({
       code: -32004,
     });
-    expect((await call('view.open', { sessionId: 'web', kind: 'docs' })).error).toMatchObject({
+    expect((await call('view.open', { sessionId: 'web', kind: 'config' })).error).toMatchObject({
       code: -32012,
     });
     expect((await call('view.focus', { sessionId: 'web', viewId: 'terminal' })).result).toMatchObject({
