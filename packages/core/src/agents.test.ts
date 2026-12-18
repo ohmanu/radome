@@ -227,10 +227,10 @@ describe('agents projection', () => {
 
   it('AC3: keeps the ten frontend skills within the role context budget', () => {
     const rolesYaml = readFileSync(new URL('../../../kit/roles.yaml', import.meta.url), 'utf8');
-    const frontendBlock = /^  frontend:\r?\n([\s\S]*?)(?=^  [a-z-]+:|$)/m.exec(rolesYaml)?.[1];
+    const frontendBlock = rolesYaml.split(/^ {2}frontend:\r?$/m)[1]?.split(/^ {2}[a-z-]+:/m)[0];
     expect(frontendBlock).toBeDefined();
     const list = (source: string, key: string, indent = 4) => {
-      const value = new RegExp(`^${' '.repeat(indent)}${key}: \\[([^\\]]*)\\]`, 'm').exec(source)?.[1];
+      const value = new RegExp(`^ {${indent}}${key}: \\[([^\\]]*)\\]`, 'm').exec(source)?.[1];
       expect(value).toBeDefined();
       return value!.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, ''));
     };
@@ -245,9 +245,11 @@ describe('agents projection', () => {
       const name = separator < 0 ? ref : ref.slice(separator + 1);
       return { name, path: `.radome/skills/${pack}/${name}/SKILL.md` };
     });
-    const budget = Number(/^  context_budget: (\d+)$/m.exec(rolesYaml)?.[1]);
-    const tools = list(rolesYaml, 'memory_tools', 2);
-    const goal = /^    goal: (.+)$/m.exec(frontendBlock!)?.[1];
+    const defaultsBlock = rolesYaml.split(/^defaults:\r?$/m)[1]?.split(/^[a-z-]+:/m)[0];
+    expect(defaultsBlock).toBeDefined();
+    const budget = Number(/^ {2}context_budget: (\d+)$/m.exec(defaultsBlock!)?.[1]);
+    const tools = list(defaultsBlock!, 'memory_tools', 2);
+    const goal = /^ {4}goal: (.+)$/m.exec(frontendBlock!)?.[1];
     const brief = composeBrief({
       role: 'frontend',
       goal,

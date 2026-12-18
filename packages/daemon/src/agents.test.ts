@@ -98,7 +98,7 @@ describe('agents', () => {
       ['radome', 'implement-feature'],
       ['addy', 'test-driven-development'],
       ['radome', 'intake'],
-    ]) {
+    ] as const) {
       mkdirSync(join(skillsDir, pack, name), { recursive: true });
       writeFileSync(join(skillsDir, pack, name, 'SKILL.md'), `# ${name}\n`);
     }
@@ -106,7 +106,6 @@ describe('agents', () => {
       join(dir, '.radome', 'skills.lock.yaml'),
       'version: 1\npacks:\n  radome:\n    source: local:kit/skills\n    commit: v1\n    path: skills\n    skills:\n      implement-feature: sha\n      test-driven-development: sha\n      intake: sha\n  addy:\n    source: github:addyosmani/agent-skills\n    commit: abc\n    path: skills\n    skills:\n      test-driven-development: sha\ngenerated: []\n',
     );
-
     const r = await call('agent.ask', { prompt: 'Implementa', role: 'backend', cwd: dir });
     expect(r.error).toBeUndefined();
     const prompt = fake.last.opts.request.prompt;

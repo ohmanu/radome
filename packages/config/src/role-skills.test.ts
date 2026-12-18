@@ -31,7 +31,7 @@ describe('roleSkills', () => {
       for (const [pack, name] of [
         ['radome', 'implement-feature'],
         ['addy', 'test-driven-development'],
-      ]) {
+      ] as const) {
         const dir = join(root, '.radome', 'skills', pack, name);
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, 'SKILL.md'), `# ${name}\n`);
