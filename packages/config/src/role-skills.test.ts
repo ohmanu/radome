@@ -81,9 +81,9 @@ describe('roleSkills', () => {
         path.endsWith('/intake/SKILL.md'),
     });
     expect(result.map((s) => s.name)).toEqual(['implement-feature']);
-    expect(
-      roleSkills(roles, lock({}), 'backend', { root: '.', hasUi: false, exists: () => true }),
-    ).toEqual([]);
+    expect(roleSkills(roles, lock({}), 'backend', { root: '.', hasUi: false, exists: () => true })).toEqual(
+      [],
+    );
     expect(
       roleSkills(undefined, installed, 'backend', { root: '.', hasUi: false, exists: () => true }),
     ).toEqual([]);
@@ -91,7 +91,12 @@ describe('roleSkills', () => {
 
   it('includes conditional skills only for projects with UI', () => {
     const installed = lock({
-      radome: { source: 'local:kit/skills', commit: 'v1', path: 'skills', skills: { 'implement-feature': 'sha' } },
+      radome: {
+        source: 'local:kit/skills',
+        commit: 'v1',
+        path: 'skills',
+        skills: { 'implement-feature': 'sha' },
+      },
       emil: {
         source: 'github:emilkowalski/skills',
         commit: 'abc',
@@ -99,8 +104,7 @@ describe('roleSkills', () => {
         skills: { 'emil-design-eng': 'sha' },
       },
     });
-    const exists = (path: string) =>
-      path.includes('implement-feature') || path.includes('emil-design-eng');
+    const exists = (path: string) => path.includes('implement-feature') || path.includes('emil-design-eng');
     expect(
       roleSkills(roles, installed, 'frontend', { root: '.', hasUi: false, exists }).map((s) => s.name),
     ).toEqual(['implement-feature']);

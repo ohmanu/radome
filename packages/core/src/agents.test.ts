@@ -234,10 +234,7 @@ describe('agents projection', () => {
       expect(value).toBeDefined();
       return value!.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, ''));
     };
-    const refs = [
-      ...list(frontendBlock!, 'skills'),
-      ...list(frontendBlock!, 'skills_if_stack_has_ui'),
-    ];
+    const refs = [...list(frontendBlock!, 'skills'), ...list(frontendBlock!, 'skills_if_stack_has_ui')];
     expect(refs).toHaveLength(10);
     const skills = refs.map((ref) => {
       const separator = ref.indexOf(':');
