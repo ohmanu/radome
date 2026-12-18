@@ -1,0 +1,38 @@
+task_id: '8'
+feature_id: AGENTS.BRIEF_SKILLS
+base_sha: 69523d7ce349dcbc8ec86b2aaaf8aebd3fec1e7b
+scope:
+  - packages/config/src/skills.ts
+  - packages/config/src/role-skills.test.ts
+  - packages/core/src/agents.ts
+  - packages/core/src/agents.test.ts
+  - packages/daemon/src/agents.ts
+  - packages/daemon/src/agents.test.ts
+  - packages/daemon/src/rpc-server.ts
+  - docs/agentic/README.md
+acceptance_criteria:
+  - id: AC1
+    description: 'Con un lockfile y un SKILL.md en disco para skills del rol, el brief del agente lista cada una con su nombre y la ruta .radome/skills/<pack>/<skill>/SKILL.md (refs sin pack van al pack radome). Lo prueban la función pura de config y un agent.ask de integración en el daemon.'
+    mandatory: true
+    verify: 'pnpm vitest run packages/config/src/role-skills.test.ts packages/daemon/src/agents.test.ts -t "AC1"'
+  - id: AC2
+    description: 'Las skills del rol que no están en el lockfile, o cuyo SKILL.md no existe en disco, no aparecen; las skills instaladas de otros roles tampoco; sin ninguna skill instalada el brief es idéntico al actual (los tests previos de composeBrief no cambian).'
+    mandatory: true
+    verify: 'pnpm vitest run packages/config/src/role-skills.test.ts packages/core/src/agents.test.ts -t "AC2"'
+  - id: AC3
+    description: 'Con las skills del rol más cargado del kit real (frontend con UI, 10 skills), un mapa de 2 000 tokens y una tarea de 1 000, estimateTokens(brief) < context_budget de kit/roles.yaml (6 000); la sección de skills ocupa ≤ 400 tokens.'
+    mandatory: true
+    verify: 'pnpm vitest run packages/core/src/agents.test.ts -t "AC3"'
+  - id: AC4
+    description: 'Si el kit o el lockfile no se pueden leer, el agente arranca igual con el brief sin skills.'
+    mandatory: true
+    verify: 'pnpm vitest run packages/daemon/src/agents.test.ts -t "AC4"'
+  - id: AC5
+    description: 'pnpm typecheck, pnpm lint y pnpm test pasan en verde.'
+    mandatory: true
+    verify: 'pnpm typecheck && pnpm lint && pnpm test'
+risk: low
+budget:
+  tokens: 400000
+  minutes: 45
+approval: approved

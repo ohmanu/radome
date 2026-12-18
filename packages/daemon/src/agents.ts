@@ -40,6 +40,8 @@ export interface AgentHost {
   engines(): Promise<EngineInfo[]>;
   /** Goal of a role, from the kit's roles.yaml. */
   roleGoal(role: Role): string | undefined;
+  /** Installed skills named by a role, relative to the agent's project. */
+  roleSkills?(a: Pick<AgentRun, 'role' | 'cwd'>): { name: string; path: string }[];
   /** Shared memory for an agent: the radome-memory server and the knowledge map (F4). None without a project. */
   memory?(a: Pick<AgentRun, 'id' | 'sessionId' | 'role' | 'cwd'>): Promise<AgentMemory | undefined>;
   /** Context percentage at which an agent is compacted on its own (policy compact_at_context_pct). */
@@ -116,7 +118,7 @@ export class AgentManager {
     const path = await this.enginePath(engine);
     const id = nextAgentId(this.host.agents(), i.role);
     const memory = await this.memoryFor({ id, sessionId: i.sessionId, role: i.role, cwd: i.cwd });
-    const brief = this.brief(i.role, i.prompt, memory);
+    const brief = this.brief(i.role, i.prompt, memory, i.cwd);
     this.host.emit({
       type: 'agent.started',
       agentRunId: id,
@@ -172,7 +174,7 @@ export class AgentManager {
     this.launch(
       moved,
       path,
-      this.brief(moved.role, continuationPrompt(moved), memory),
+      this.brief(moved.role, continuationPrompt(moved), memory, moved.cwd),
       undefined,
       memory?.mcp,
     );
@@ -232,7 +234,7 @@ export class AgentManager {
       this.launch(
         fresh,
         path,
-        this.brief(fresh.role, compactedPrompt(fresh, summary), memory),
+        this.brief(fresh.role, compactedPrompt(fresh, summary), memory, fresh.cwd),
         undefined,
         memory?.mcp,
       );
@@ -278,13 +280,20 @@ export class AgentManager {
     }
   }
 
-  /** Role, knowledge map and task: what the agent starts with. */
-  private brief(role: Role, task: string, memory: AgentMemory | undefined): string {
+  /** Role, installed skills, knowledge map and task: what the agent starts with. */
+  private brief(role: Role, task: string, memory: AgentMemory | undefined, cwd: string): string {
+    let skills: { name: string; path: string }[] = [];
+    try {
+      skills = this.host.roleSkills?.({ role, cwd }) ?? [];
+    } catch {
+      /* skills are optional context; a missing kit or lock must not stop the agent */
+    }
     return composeBrief({
       role,
       goal: this.host.roleGoal(role),
       map: memory?.map,
       tools: memory?.mcp.tools,
+      skills,
       task,
     });
   }
