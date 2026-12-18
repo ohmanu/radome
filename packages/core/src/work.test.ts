@@ -408,5 +408,11 @@ describe('ciLogExcerpt', () => {
     ]);
     expect(out.at(-1)).toBe('línea 199');
     expect(ciLogExcerpt('')).toEqual([]);
+    // The log of one job (gh run view --job): a BOM, then timestamped lines without job and step.
+    expect(
+      ciLogExcerpt(
+        '\uFEFF2026-12-18T09:31:44.3550425Z ##[group]Run pnpm format:check\n2026-12-18T09:31:45.1Z [warn] a.ts',
+      ),
+    ).toEqual(['Run pnpm format:check', '[warn] a.ts']);
   });
 });

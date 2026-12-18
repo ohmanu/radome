@@ -9,3 +9,5 @@ coverage/
 *.md
 .claude/
 .changeset/*.md
+# Artefactos de las tareas (brief, plan, manifiesto, revisión): los escriben los agentes, no son código.
+.radome/tasks/
