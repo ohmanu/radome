@@ -84,7 +84,7 @@ Subir de nivel exige datos de fiabilidad **por clase de tarea**, no un modelo m�
 
 ## Contexto limpio: cómo arranca un agente
 
-1. Recibe: reglas del rol (≤ 500 tokens), las skills instaladas que corresponden a su rol con su ruta, `INDEX.md` de memoria (≤ 2 k) y el brief/manifest de la tarea.
+1. Recibe: reglas del rol (≤ 500 tokens), las skills instaladas que corresponden a su rol con su ruta, `INDEX.md` de memoria (≤ 2 k) y el brief/manifest de la tarea. El brief lista cada skill instalada con la ruta a su `.radome/skills/<pack>/<skill>/SKILL.md`.
 2. Usa `radome-memory.search` → `read_section` para traer **solo** lo necesario.
 3. Registra hallazgos con `remember` (con SHA y procedencia) para el siguiente agente.
 4. Si su contexto supera el 85 %, el orquestador ejecuta `compact`: resume a memoria y reinicia limpio.
