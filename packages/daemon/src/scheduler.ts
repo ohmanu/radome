@@ -2,6 +2,7 @@ import {
   flowKey,
   overBudget,
   planStep,
+  spentBudget,
   type AgentsState,
   type Budget,
   type FlowRun,
@@ -189,14 +190,11 @@ export class Scheduler {
     return { tokens: p?.tokens_per_task ?? 400_000, minutes: p?.minutes_per_task ?? 60 };
   }
 
-  /** Tokens of every agent that worked in the task's checkout since the budget window opened. */
+  /** What the task's agents spent since the budget window opened (working time, not waiting). */
   private spent(run: FlowRun): Budget {
-    const since = run.autoSince ? Date.parse(run.autoSince) : this.host.now();
-    let tokens = 0;
-    for (const a of this.host.agents().agents.values())
-      if (a.cwd === run.root && a.usage && Date.parse(a.startedAt) >= since)
-        tokens += a.usage.input + a.usage.output;
-    return { tokens, minutes: (this.host.now() - since) / 60_000 };
+    const now = this.host.now();
+    const since = run.autoSince ? Date.parse(run.autoSince) : now;
+    return spentBudget(this.host.agents().agents.values(), run.root, since, now);
   }
 
   /** Over budget: stop what runs and hand it to a person. */
