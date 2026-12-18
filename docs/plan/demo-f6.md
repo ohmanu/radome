@@ -133,11 +133,10 @@ Se hizo el 17 y el 18 de diciembre de 2026. **El criterio de salida se cumple**:
 4. El título de commits y MR repetía el tipo y conservaba `[skip ci]`, y la política rechazaba el push del propio commit de RADOME (`ef938ba`).
 5. Cuando fallaba la CI, el worker solo recibía «fallan node»; ahora recibe el log de los jobs que fallaron (`e0d58c5`).
 6. Prettier revisaba los artefactos de `.radome/tasks/`, que ningún worker puede tocar (`81666f2`).
-7. El worker solo recibía los fallos de los gates del workflow, no los que añade el stack (`56fe761`).
+7. El worker solo recibía los fallos de los gates del workflow, no los que añade el stack (`56fe761`). Al reanudar una tarea parecía que el scheduler lanzaba al worker antes de verificar. No era así: el commit no había cambiado y su evidencia seguía en FAIL, así que el worker tenía que volver, pero llegaba sin saber qué fallaba. Lo fija un test de reanudación.
 8. El encargo del revisor, con el diff entero, superaba el límite de la línea de comandos de Windows: Claude y Codex lo reciben por stdin (`d4d13f9`).
 
 **Pendientes.**
-- Al reanudar una tarea bloqueada, el scheduler lanza al worker antes de verificar; el worker no recibe fallos y gasta el intento. En la demo se esquivó ejecutando `rad run verify` antes de `rad flow approve`.
 - Los presupuestos que propone el Analyst (80 k–200 k tokens) no dan para un worker real con Codex, que gastó 0,8–1,5 M tokens sin caché por tarea. Hay que recalibrar la guía del Analyst y el límite de la política.
 - Los hallazgos de las dos revisiones quedan para que los mire una persona antes de fusionar. El importante de #7 está resuelto; queda abierto el de #8 (un test de AC4 que no prueba un kit ilegible).
 

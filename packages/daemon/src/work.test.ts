@@ -947,6 +947,48 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
     },
   );
 
+  it(
+    'resumed after a worker could not fix it, sends the next worker what still fails',
+    { timeout: 60_000 },
+    async () => {
+      const { call, fake } = await setup({ shell: shell(() => 1) });
+      const dir = await project(call);
+      await call('task.new', { dir, title: 'Terca', type: 'feat' });
+      const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
+        'worktree'
+      ] as string;
+      analysis(wt, 'L1');
+      await call('flow.run', { dir: wt });
+      await vi.waitFor(async () => expect((await status(call, wt))['state']).toBe('PLANNED'));
+      await call('flow.approve', { dir: wt, gate: 'scope_approved', approved: true });
+
+      // The worker commits, lint fails; the retry changes nothing, so the run blocks.
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(1), { timeout: 20_000 });
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
+      fake.last.play({ kind: 'done' });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(2), { timeout: 20_000 });
+      fake.last.play({ kind: 'done' });
+      const b = await vi.waitFor(
+        async () => {
+          const x = await status(call, wt);
+          expect(x['state']).toBe('BLOCKED');
+          return x;
+        },
+        { timeout: 20_000 },
+      );
+      expect(b['pending']).toBe('arreglar lo que falló: ya se intentó (implement) y sigue faltando');
+
+      // A person resumes it: the commit has not changed and its evidence still fails, so a worker
+      // goes back to it at once, told what fails and where its log is.
+      await call('flow.approve', { dir: wt, approved: true });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(3), { timeout: 20_000 });
+      expect(fake.last.opts.request.prompt).toMatch(
+        /- gate:lint: salió con código 1 \(log: \.radome\/tasks\/L1\/runs\/[0-9a-f]{12}\/gate_lint\.log\)\n {4}\$ pnpm lint/,
+      );
+      await call('flow.stop', { dir: wt });
+    },
+  );
+
   it('blocks a run over budget and stops its agent', { timeout: 60_000 }, async () => {
     const { call, fake } = await setup();
     const dir = await project(call);
