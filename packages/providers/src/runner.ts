@@ -45,7 +45,15 @@ export function processLauncher(deps: LauncherDeps = {}): Launcher {
     const adapter = ADAPTERS[o.engine];
     const parser = adapter.parser(o.request);
     const [cmd, pre] = launchCommand(o.path, fs);
-    const child = spawnFn(cmd, [...pre, ...adapter.args(o.request)], { cwd: o.request.cwd, env: o.env });
+    const child = spawnFn(cmd, [...pre, ...adapter.args(o.request)], {
+      cwd: o.request.cwd,
+      env: o.env,
+      ...(adapter.promptOnStdin ? { stdin: true } : {}),
+    });
+    if (adapter.promptOnStdin) {
+      child.stdin?.on('error', () => undefined); // a process that dies early: its exit says why
+      child.stdin?.end(o.request.prompt);
+    }
     let stopped = false;
     let ended = false;
     let buf = '';

@@ -37,10 +37,10 @@ export const claude: EngineAdapter = {
       }
     },
   },
+  promptOnStdin: true,
   args(r: RunRequest) {
     return [
-      '-p',
-      r.prompt,
+      '-p', // the prompt is read from stdin
       '--output-format',
       'stream-json',
       '--verbose',
