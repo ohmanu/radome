@@ -98,3 +98,46 @@ Zona probable: `packages/core/src/agents.ts` (`composeBrief`), `packages/daemon/
 ## Qué anotar para el plan
 
 Para cada tarea: el tiempo de punta a punta, los tokens por agente (`rad agent list --all`), los reintentos, los motores usados y cualquier intervención no prevista. El resultado va en el estado de F6 de [03-plan-por-fases.md](03-plan-por-fases.md), igual que en F0–F5.
+
+## Resultado
+
+Se hizo el 17 y el 18 de diciembre de 2026. **El criterio de salida se cumple**: las dos tareas llegan a `READY_FOR_MR` con la CI de GitHub en verde, y su evidencia (`overall: PASS`) y su revisión independiente (veredicto APTO) son del mismo commit en el que pasa la CI.
+
+| | #7 · aviso de `[skip ci]` | #8 · skills en el brief |
+| --- | --- | --- |
+| MR | [#9](https://github.com/ohmanu/radome/pull/9), commit `da09cea` | [#10](https://github.com/ohmanu/radome/pull/10), commit `8f6d987` |
+| Evidencia | 4 gates y AC1–AC4 en PASS | 4 gates y AC1–AC5 en PASS |
+| Revisión (Claude) | APTO: 5 menores, ninguno importante | APTO: 1 importante, 5 menores |
+| Agentes | 1 Analyst, 6 workers, 6 revisores | 1 Analyst, 11 workers, 2 revisores |
+| Tokens sin caché | ~839 k (workers 808 k) | ~1,56 M (workers 1,55 M) |
+| Tokens de caché | ~13,3 M | ~25,4 M |
+| Minutos de agente | 36 | 70 |
+
+**Motores.** El Analyst iba a Codex, pero `~/.codex/config.toml` pide un modelo que la cuenta de ChatGPT no admite. El respaldo entre motores (RF-M2-07) lo pasó solo a Claude. Después se fijó `gpt-6-luna` para los roles de Codex: los workers usaron Codex y los revisores Claude.
+
+**Intervenciones de una persona.**
+- Las previstas: aprobar el alcance de las dos tareas y abrir cada MR.
+- Las no previstas, todas por fallos de RADOME o por presupuestos cortos:
+  - reanudar tareas bloqueadas;
+  - subir el presupuesto de tokens (de 80 k y 200 k a 400 k);
+  - reescribir dos mensajes de commit que llevaban `[skip ci]`;
+  - corregir el título de la MR #9;
+  - borrar una carpeta temporal que un worker dejó fuera del alcance;
+  - fusionar `main` en las ramas para que verificaran con el kit corregido.
+
+**Fallos de RADOME encontrados y corregidos** (en `main`, cada uno con su test):
+
+1. Un worktree nuevo no tenía dependencias y todos los gates fallaban: el runner ejecuta antes el `install` del stack. ESLint ignora `.radome/`.
+2. El presupuesto de minutos contaba el tiempo esperando a una persona (`2401f6a`).
+3. El runner no comprobaba el formato que sí comprueba la CI: gate `format` en `node-ts` (`c3bf5af`).
+4. El título de commits y MR repetía el tipo y conservaba `[skip ci]`, y la política rechazaba el push del propio commit de RADOME (`ef938ba`).
+5. Cuando fallaba la CI, el worker solo recibía «fallan node»; ahora recibe el log de los jobs que fallaron (`e0d58c5`).
+6. Prettier revisaba los artefactos de `.radome/tasks/`, que ningún worker puede tocar (`81666f2`).
+7. El worker solo recibía los fallos de los gates del workflow, no los que añade el stack (`56fe761`).
+8. El encargo del revisor, con el diff entero, superaba el límite de la línea de comandos de Windows: Claude y Codex lo reciben por stdin (`d4d13f9`).
+
+**Pendientes.**
+- Al reanudar una tarea bloqueada, el scheduler lanza al worker antes de verificar; el worker no recibe fallos y gasta el intento. En la demo se esquivó ejecutando `rad run verify` antes de `rad flow approve`.
+- Los presupuestos que propone el Analyst (80 k–200 k tokens) no dan para un worker real con Codex, que gastó 0,8–1,5 M tokens sin caché por tarea. Hay que recalibrar la guía del Analyst y el límite de la política.
+- Los hallazgos de las dos revisiones quedan para que los mire una persona antes de fusionar. El importante de #7 está resuelto; queda abierto el de #8 (un test de AC4 que no prueba un kit ilegible).
+
