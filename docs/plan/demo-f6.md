@@ -89,7 +89,7 @@ Zona probable: `packages/core/src/agents.ts` (`composeBrief`), `packages/daemon/
 | Síntoma | Qué hacer |
 | --- | --- |
 | `BLOCKED` | `rad flow status <n>` dice por qué. `rad flow approve <n>` la reanuda con los reintentos y el presupuesto a cero; `rad flow reject <n>` la da por fallida. |
-| Presupuesto agotado | El del manifiesto o el de la política (400 k tokens, 60 min). Sube `budget` en el manifiesto o reanuda. |
+| Presupuesto agotado | El del manifiesto, con el de la política como techo (1,5 M tokens y 120 min de trabajo). Sube `budget` en el manifiesto, hasta ese techo, o reanuda. |
 | El worker tocó fuera del alcance | No se hace commit de nada. Corrige el `scope` del manifiesto o deshaz el cambio en el worktree y reanuda. |
 | Un motor sin cuota | El scheduler reasigna el agente a otro motor instalado. Si no queda ninguno, `BLOCKED`. |
 | Contexto lleno | El daemon compacta solo al 85 %. A mano: `rad compact <agente>`. |
@@ -137,6 +137,6 @@ Se hizo el 17 y el 18 de diciembre de 2026. **El criterio de salida se cumple**:
 8. El encargo del revisor, con el diff entero, superaba el límite de la línea de comandos de Windows: Claude y Codex lo reciben por stdin (`d4d13f9`).
 
 **Pendientes.**
-- Los presupuestos que propone el Analyst (80 k–200 k tokens) no dan para un worker real con Codex, que gastó 0,8–1,5 M tokens sin caché por tarea. Hay que recalibrar la guía del Analyst y el límite de la política.
+- ~~Recalibrar los presupuestos~~. Hecho: la política es un techo de 1,5 M tokens y 120 min, y el Analyst propone un tercio, dos tercios o el techo entero según el riesgo (`low`, `medium` o `high`).
 - Los hallazgos de las dos revisiones quedan para que los mire una persona antes de fusionar. El importante de #7 está resuelto; queda abierto el de #8 (un test de AC4 que no prueba un kit ilegible).
 

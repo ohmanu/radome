@@ -127,6 +127,33 @@ export function spentBudget(
   return { tokens, minutes: ms / 60_000 };
 }
 
+/** What a task may spend when the policy says nothing (kit/policy.yaml, measured in the F6 demo). */
+export const DEFAULT_BUDGET: Budget = { tokens: 1_500_000, minutes: 120 };
+
+/**
+ * What a run may spend: the manifest's budget, never above the policy's. The policy is a ceiling a
+ * person sets for the project; a manifest, written by an agent, can only ask for less.
+ */
+export function effectiveBudget(manifest: Budget | undefined, policy: Budget | undefined): Budget {
+  const ceiling = policy ?? DEFAULT_BUDGET;
+  if (!manifest) return ceiling;
+  return {
+    tokens: Math.min(manifest.tokens, ceiling.tokens),
+    minutes: Math.min(manifest.minutes, ceiling.minutes),
+  };
+}
+
+/**
+ * The budget to propose for a task by its risk, as a share of the ceiling. Measured in the F6
+ * demo: one Codex worker pass spends 150–230 k tokens outside the cache; a healthy task (analysis,
+ * one to three worker passes, review) 0.3–0.7 M.
+ */
+export function suggestedBudget(risk: 'low' | 'medium' | 'high', ceiling: Budget = DEFAULT_BUDGET): Budget {
+  const share = { low: 1 / 3, medium: 2 / 3, high: 1 }[risk];
+  const round = (n: number, step: number) => Math.max(step, Math.round(n / step) * step);
+  return { tokens: round(ceiling.tokens * share, 50_000), minutes: round(ceiling.minutes * share, 15) };
+}
+
 export function overBudget(limit: Budget, spent: Budget): string | undefined {
   if (spent.tokens > limit.tokens) return `presupuesto agotado: ${spent.tokens} tokens de ${limit.tokens}`;
   if (spent.minutes > limit.minutes)

@@ -22,8 +22,9 @@ Con ADR-0011 cada tarea tiene una ejecución de workflow, pero solo avanza cuand
 4. **El worker no hace commits; los hace RADOME.** El worker edita con permiso de escritura. Al terminar, RADOME hace el commit de lo que ha dejado solo si cae dentro del `scope` del manifiesto. Si toca algo fuera, la ejecución queda BLOCKED y no se hace commit de nada. El mensaje es el título de la MR, así que la política de push lo valida. La revisión no entra en el commit.
 5. **Paralelismo.** Como mucho hay `max_parallel_workers` trabajos a la vez entre todas las ejecuciones. El resto espera turno y se recoge cuando termina un trabajo. La verificación y el push corren en segundo plano, como los agentes.
 6. **Presupuesto por ventana.**
-   - **Límite:** sale del `budget` del manifiesto o, si no lo tiene, de `execution.budget` de la política.
-   - **Gasto:** los tokens de entrada y salida de los agentes que trabajaron en el checkout de la tarea, más los minutos.
+   - **Límite:** el `budget` del manifiesto, con `execution.budget` de la política como techo: un manifiesto puede pedir menos, nunca más. Sin manifiesto, el techo. Sin política, 1,5 M tokens y 120 min.
+   - **Calibración (demo de F6):** una pasada de worker con Codex gasta 150–230 k tokens sin caché, y una tarea sana 0,3–0,7 M. El Analyst propone el `budget` según el riesgo: un tercio del techo para `low`, dos tercios para `medium` y el techo entero para `high`.
+   - **Gasto:** los tokens de entrada y salida sin caché de los agentes que trabajaron en el checkout de la tarea, y sus minutos de trabajo. El tiempo esperando a una persona o a la CI no cuenta.
    - **Ventana:** se cuenta desde que se activó el modo automático o desde la última reanudación. Así una persona puede reanudar una ejecución bloqueada por presupuesto.
    - **Al pasarse:** se detiene el agente y la ejecución queda BLOCKED.
 7. **Fallback de motor (RF-M2-07).** Si un agente del scheduler falla, se reasigna a otro motor instalado y autenticado que aún no haya probado (`agent.reassigned`), y sigue la conversación con el brief de nuevo. Si se agotan los motores, la ejecución queda BLOCKED con el error y la lista de motores probados.

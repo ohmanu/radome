@@ -2,6 +2,7 @@ import {
   flowKey,
   overBudget,
   planStep,
+  effectiveBudget,
   spentBudget,
   type AgentsState,
   type Budget,
@@ -185,9 +186,11 @@ export class Scheduler {
   private limit(run: FlowRun): Budget {
     const tf = readTaskFiles(run.root, run.taskId);
     const b = tf.manifest?.ok ? tf.manifest.value.budget : undefined;
-    if (b && typeof b === 'object') return { tokens: b.tokens, minutes: b.minutes };
     const p = this.host.policy()?.execution.budget;
-    return { tokens: p?.tokens_per_task ?? 400_000, minutes: p?.minutes_per_task ?? 60 };
+    return effectiveBudget(
+      b && typeof b === 'object' ? { tokens: b.tokens, minutes: b.minutes } : undefined,
+      p ? { tokens: p.tokens_per_task, minutes: p.minutes_per_task } : undefined,
+    );
   }
 
   /** What the task's agents spent since the budget window opened (working time, not waiting). */
