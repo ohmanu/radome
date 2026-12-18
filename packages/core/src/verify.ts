@@ -9,6 +9,7 @@ import type { EvidenceReport, GateStatus, TaskManifest, VerifyCheck } from '@rad
 /** Which stack command proves each gate, in order of preference. */
 export const GATE_COMMANDS: Readonly<Record<string, readonly string[]>> = {
   compile: ['typecheck', 'build'],
+  format: ['format', 'format:check'],
   lint: ['lint'],
   tests: ['test'],
   architecture: ['arch', 'architecture'],

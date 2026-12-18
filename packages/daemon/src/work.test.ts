@@ -464,7 +464,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     install = 0;
     ran.length = 0;
     r = (await call('run.verify', { dir: wt })).result!;
-    expect(ran).toEqual(['pnpm install', 'pnpm typecheck', 'pnpm lint', 'pnpm test']);
+    expect(ran).toEqual(['pnpm install', 'pnpm typecheck', 'pnpm format:check', 'pnpm lint', 'pnpm test']);
     expect(r).toMatchObject({ taskId: 'L1', sha, environment: 'isolated-test', overall: 'BLOCKED' });
     expect(r['checks'].find((c: { id: string }) => c.id === 'AC1')).toMatchObject({
       status: 'BLOCKED',
@@ -478,6 +478,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     expect(ran).toEqual([
       'pnpm install',
       'pnpm typecheck',
+      'pnpm format:check',
       'pnpm lint',
       'pnpm test',
       'pnpm vitest run -t AC1',
@@ -487,6 +488,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     expect(ev).toMatchObject({ task_id: 'L1', commit: sha, overall: 'PASS', runner: 'radome' });
     expect(ev.criteria.map((c: { id: string }) => c.id)).toEqual([
       'gate:compile',
+      'gate:format',
       'gate:lint',
       'gate:tests',
       'AC1',
@@ -499,7 +501,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     const v = (await call('mr.validate', { dir: wt })).result!;
     expect(v['steps'].find((s: { id: string }) => s.id === 'evidence')).toMatchObject({ status: 'PASS' });
     const verifyGates = events().filter((e) => e.type === 'gate.result' && e.gate.startsWith('verify.'));
-    expect(verifyGates).toHaveLength(15);
+    expect(verifyGates).toHaveLength(18);
     expect(
       events().some((e) => e.type === 'artifact.created' && e.kind === 'evidence' && e.sha === sha),
     ).toBe(true);
@@ -508,7 +510,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     lint = 1;
     r = (await call('run.verify', { dir: wt })).result!;
     expect(r).toMatchObject({ overall: 'FAIL', errors: ['overall must be PASS', 'gate:lint: not PASS'] });
-    expect(r['checks'][1]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
+    expect(r['checks'][2]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
 
     // Outside a task branch there is nothing to verify.
     expect((await call('run.verify', { dir })).error?.message).toContain('no sé qué tarea verificar');
