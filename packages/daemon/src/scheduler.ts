@@ -258,10 +258,16 @@ export class Scheduler {
         m.tried.add(step.job);
         const failed = gates.filter((g) => g.status === 'FAIL');
         // A run sent back from REVIEWING by CI no longer has that gate in view: ask the forge.
-        const ci = step.job === 'implement' ? await this.flows.ciFailures(run).catch(() => []) : [];
+        const fix =
+          step.job === 'implement'
+            ? [
+                ...(await this.flows.evidenceFailures(run).catch(() => [])),
+                ...(await this.flows.ciFailures(run).catch(() => [])),
+              ]
+            : [];
         await this.start(key, run, step.job, step.why, [
           ...failed.map((g) => `${g.gate}: ${g.detail}`),
-          ...ci,
+          ...fix,
         ]);
         return;
       }
