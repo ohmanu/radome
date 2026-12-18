@@ -310,6 +310,7 @@ const ANSI = /\x1b\[[0-9;]*m|\^\[\[[0-9;]*m/g;
 
 export function ciLogExcerpt(log: string, max = 30): string[] {
   const lines = log
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((l) =>
       l
