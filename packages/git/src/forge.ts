@@ -34,6 +34,8 @@ export interface ForgeClient {
   mrDiff(n: number): Promise<string>;
   /** Publish a comment; returns its URL (or the MR's). */
   comment(n: number, body: string): Promise<string>;
+  /** The log of a failed check's steps, when the forge can give it ('' if not). */
+  checkLog?(check: CheckRun): Promise<string>;
 }
 
 type J = Record<string, unknown>;
@@ -261,6 +263,11 @@ export class GitHubForge extends CliForge implements ForgeClient {
 
   mrDiff(n: number): Promise<string> {
     return this.run(['pr', 'diff', String(n), '--color', 'never']);
+  }
+
+  async checkLog(check: CheckRun): Promise<string> {
+    const job = /\/job\/(\d+)/.exec(check.url ?? '')?.[1];
+    return job ? this.run(['run', 'view', '--job', job, '--log-failed']) : '';
   }
 
   async comment(n: number, body: string): Promise<string> {

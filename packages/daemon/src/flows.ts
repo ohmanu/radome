@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   advanceFlow,
+  ciLogExcerpt,
   compileWorkflow,
   dirtyOutsideTasks,
   evaluateGates,
@@ -120,6 +121,30 @@ export class FlowService {
       ...(branch ? { branch } : {}),
     });
     return this.status(dir, { ref: taskId });
+  }
+
+  /**
+   * What CI said about the head commit, for a worker sent to fix it: per failed check, the lines of
+   * its log worth reading. Without them a worker only knows that "node" failed.
+   */
+  async ciFailures(run: FlowRun): Promise<string[]> {
+    const repo = await this.work.repo(run.root);
+    const branch = (await repo.head()).branch;
+    const client = (await this.work.forge(repo)).client;
+    if (!branch || !client?.checkLog) return [];
+    const mr = await client.mrForBranch(branch).catch(() => null);
+    const head = (await repo.git(['rev-parse', 'HEAD'])).trim();
+    if (!mr || (mr.headSha && mr.headSha !== head)) return []; // that CI is about another commit
+    const out: string[] = [];
+    for (const c of mr.checks.filter((k) => k.status === 'fail')) {
+      const lines = ciLogExcerpt(await client.checkLog(c).catch(() => ''));
+      out.push(
+        lines.length
+          ? `CI · ${c.name}, su log:\n${lines.map((l) => `    ${l}`).join('\n')}`
+          : `CI · ${c.name} falló; su log no está disponible${c.url ? `: ${c.url}` : ''}`,
+      );
+    }
+    return out;
   }
 
   /** What the daemon can find about the run's checkout right now. */

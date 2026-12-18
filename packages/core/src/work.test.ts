@@ -15,6 +15,7 @@ import {
   taskTypeFromLabels,
   validateMr,
   type MrFacts,
+  ciLogExcerpt,
 } from './work.ts';
 import { isProtectedBranch } from './policy.ts';
 
@@ -85,6 +86,17 @@ describe('branches', () => {
   it('titles a merge request after its task', () => {
     expect(mrTitle({ id: '12', title: 'Login', type: 'feat', source: 'github' })).toBe('feat: Login (#12)');
     expect(mrTitle({ id: 'L1', title: 'Docs', type: 'docs', source: 'local' })).toBe('docs: Docs (L1)');
+    // The issue title is not trusted to be a good commit subject: no repeated type, no CI skip.
+    const t = mrTitle({
+      id: '7',
+      title: 'feat: avisa si un commit lleva [skip ci]',
+      type: 'feat',
+      source: 'github',
+    });
+    expect(t).toBe('feat: avisa si un commit lleva skip ci (#7)');
+    expect(
+      mrTitle({ id: '3', title: 'chore(ci): x\nskip-checks: true', type: 'chore', source: 'github' }),
+    ).not.toMatch(/skip-checks:/);
   });
 });
 
@@ -363,5 +375,38 @@ describe('validateMr', () => {
   it('blocks on a check it does not know', () => {
     const r = validateMr({ ...wf, steps: [{ id: 'x', check: 'magic', on_fail: 'y' }] }, good);
     expect(r.next).toMatchObject({ status: 'BLOCKED', action: 'y' });
+  });
+});
+
+describe('ciLogExcerpt', () => {
+  it('keeps what a worker can act on from a GitHub Actions log', () => {
+    const log = [
+      'node\tFormato\t2026-12-18T00:44:00.1Z ##[group]Run pnpm format:check',
+      'node\tFormato\t2026-12-18T00:44:00.2Z shell: C:\\pwsh.EXE -command ". \'{0}\'"',
+      'node\tFormato\t2026-12-18T00:44:00.3Z env:',
+      'node\tFormato\t2026-12-18T00:44:00.4Z   PNPM_HOME: C:\\pnpm',
+      'node\tFormato\t2026-12-18T00:44:00.5Z ##[endgroup]',
+      'node\tFormato\t2026-12-18T00:44:00.6Z [\x1b[33mwarn\x1b[39m] packages/daemon/src/work.ts',
+      'node\tFormato\t2026-12-18T00:44:00.7Z ##[error]Process completed with exit code 1.',
+    ].join('\r\n');
+    expect(ciLogExcerpt(log)).toEqual([
+      'Run pnpm format:check',
+      '[warn] packages/daemon/src/work.ts',
+      '##[error]Process completed with exit code 1.',
+    ]);
+  });
+
+  it('keeps the failures of a long log and its end, within the limit', () => {
+    const log = Array.from({ length: 200 }, (_, i) => (i % 50 === 7 ? `× test ${i} failed` : `línea ${i}`));
+    const out = ciLogExcerpt(log.join('\n'), 14);
+    expect(out).toHaveLength(14);
+    expect(out.slice(0, 4)).toEqual([
+      '× test 7 failed',
+      '× test 57 failed',
+      '× test 107 failed',
+      '× test 157 failed',
+    ]);
+    expect(out.at(-1)).toBe('línea 199');
+    expect(ciLogExcerpt('')).toEqual([]);
   });
 });

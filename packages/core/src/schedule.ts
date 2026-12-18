@@ -2,6 +2,8 @@
  * The scheduler's decisions (RF-M3-03/05, ADR-0012). Pure: given a run, its evaluated gates and
  * what is on disk, say what to do next. The daemon runs the job, then asks again.
  */
+import type { AgentRun } from '@radome/protocol';
+import { isRunning } from './agents.ts';
 import type { GateEval } from './flows.ts';
 import { agentFor, isFinal, type Workflow } from './workflow.ts';
 
@@ -101,6 +103,28 @@ export function planStep(i: ScheduleInput): SchedulerStep {
 export interface Budget {
   tokens: number;
   minutes: number;
+}
+
+/**
+ * What the agents that worked in a checkout spent since the budget window opened. Minutes are the
+ * agents' working time, not the clock: a run waiting for a person (a gate, the MR) or for CI spends
+ * nothing.
+ */
+export function spentBudget(
+  agents: Iterable<Pick<AgentRun, 'cwd' | 'state' | 'startedAt' | 'updatedAt' | 'usage'>>,
+  cwd: string,
+  since: number,
+  now: number,
+): Budget {
+  let tokens = 0;
+  let ms = 0;
+  for (const a of agents) {
+    const start = Date.parse(a.startedAt);
+    if (a.cwd !== cwd || start < since) continue;
+    if (a.usage) tokens += a.usage.input + a.usage.output;
+    ms += Math.max(0, (isRunning(a.state) ? now : Date.parse(a.updatedAt)) - start);
+  }
+  return { tokens, minutes: ms / 60_000 };
 }
 
 export function overBudget(limit: Budget, spent: Budget): string | undefined {

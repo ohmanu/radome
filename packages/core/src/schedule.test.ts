@@ -1,7 +1,7 @@
-import type { StateWorkflowFile } from '@radome/protocol';
+import type { AgentRun, StateWorkflowFile } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import type { GateEval } from './flows.ts';
-import { overBudget, planStep, type JobKind, type ScheduleInput } from './schedule.ts';
+import { overBudget, planStep, type JobKind, type ScheduleInput, spentBudget } from './schedule.ts';
 import { compileWorkflow } from './workflow.ts';
 
 const def: StateWorkflowFile = {
@@ -186,5 +186,39 @@ describe('overBudget', () => {
     expect(overBudget({ tokens: 100, minutes: 10 }, { tokens: 0, minutes: 12.4 })).toBe(
       'presupuesto agotado: 12 min de 10',
     );
+  });
+});
+
+describe('spentBudget', () => {
+  const t = (min: number) => new Date(Date.UTC(2026, 11, 17, 22, 0) + min * 60_000).toISOString();
+  const agent = (o: {
+    cwd?: string;
+    state: AgentRun['state'];
+    from: number;
+    to: number;
+    tokens?: number;
+  }) => ({
+    cwd: o.cwd ?? '/wt',
+    state: o.state,
+    startedAt: t(o.from),
+    updatedAt: t(o.to),
+    ...(o.tokens ? { usage: { input: o.tokens, output: 0, cacheRead: 0, cacheWrite: 0 } } : {}),
+  });
+
+  it('counts the agents working time, not the time spent waiting for a person', () => {
+    const since = Date.parse(t(0));
+    const now = Date.parse(t(120));
+    const s = spentBudget(
+      [
+        agent({ state: 'done', from: 0, to: 10, tokens: 500 }), // analysis, then 80 min waiting for scope
+        agent({ state: 'thinking', from: 90, to: 95, tokens: 300 }), // the worker, still running
+        agent({ cwd: '/otro', state: 'done', from: 0, to: 60, tokens: 9_000 }),
+        agent({ state: 'done', from: -30, to: -1, tokens: 9_000 }), // before the window
+      ],
+      '/wt',
+      since,
+      now,
+    );
+    expect(s).toEqual({ tokens: 800, minutes: 40 });
   });
 });
