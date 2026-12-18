@@ -78,9 +78,18 @@ export function nextLocalId(taken: Iterable<string>): string {
 }
 
 /** Conventional title: `feat: Login con passkeys (#12)`. */
+/**
+ * Title of a task's commits and MR. The issue title is someone else's text: a type it already
+ * carries (`feat: …`) is not repeated, and markers that would skip CI (`[skip ci]`, ADR-0010) lose
+ * their brackets, or the policy would refuse to push RADOME's own commit.
+ */
 export function mrTitle(task: Pick<Task, 'id' | 'title' | 'type' | 'source'>): string {
   const ref = task.source === 'local' ? task.id : `#${task.id}`;
-  return `${task.type}: ${task.title} (${ref})`.slice(0, 200);
+  const title = task.title
+    .replace(/^\s*[a-z]+(\([^)]*\))?!?:\s*/i, '')
+    .replace(/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/gi, '$1')
+    .replace(/skip-checks:/gi, 'skip-checks');
+  return `${task.type}: ${title} (${ref})`.slice(0, 200);
 }
 
 // ---------------------------------------------------------------- scope
@@ -290,6 +299,33 @@ export interface MrFacts {
   secrets: readonly SecretFinding[];
   /** What the policy forbids an agent to do on its own (core/policy.ts). */
   policy: readonly PolicyFinding[];
+}
+
+/**
+ * The part of a failed CI log a worker can act on: the lines that name an error, a failure or a
+ * warning, then the end of the log. Runner noise (groups, shell, env, timestamps, colours) goes.
+ */
+// eslint-disable-next-line no-control-regex -- ANSI colours are exactly what this strips.
+const ANSI = /\x1b\[[0-9;]*m|\^\[\[[0-9;]*m/g;
+
+export function ciLogExcerpt(log: string, max = 30): string[] {
+  const lines = log
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(ANSI, '')
+        .replace(/^[^\t]*\t[^\t]*\t/, '')
+        .replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, '')
+        .replace(/^##\[group\]/, '')
+        .trimEnd(),
+    )
+    .filter((l) => l.trim() && !/^(##\[endgroup\]|shell:|env:|\s+[A-Z_]+: )/.test(l));
+  const tail = lines.slice(-10);
+  const hits = lines
+    .slice(0, -10)
+    .filter((l) => /error|fail|warn|×|✕|expected|exit code/i.test(l))
+    .slice(-(max - tail.length));
+  return [...hits, ...tail];
 }
 
 /** CI on the head commit, as the MR reports it (step `ci`, gate `ci_pass_on_final_sha`). */

@@ -2,6 +2,7 @@ import {
   flowKey,
   overBudget,
   planStep,
+  spentBudget,
   type AgentsState,
   type Budget,
   type FlowRun,
@@ -189,14 +190,11 @@ export class Scheduler {
     return { tokens: p?.tokens_per_task ?? 400_000, minutes: p?.minutes_per_task ?? 60 };
   }
 
-  /** Tokens of every agent that worked in the task's checkout since the budget window opened. */
+  /** What the task's agents spent since the budget window opened (working time, not waiting). */
   private spent(run: FlowRun): Budget {
-    const since = run.autoSince ? Date.parse(run.autoSince) : this.host.now();
-    let tokens = 0;
-    for (const a of this.host.agents().agents.values())
-      if (a.cwd === run.root && a.usage && Date.parse(a.startedAt) >= since)
-        tokens += a.usage.input + a.usage.output;
-    return { tokens, minutes: (this.host.now() - since) / 60_000 };
+    const now = this.host.now();
+    const since = run.autoSince ? Date.parse(run.autoSince) : now;
+    return spentBudget(this.host.agents().agents.values(), run.root, since, now);
   }
 
   /** Over budget: stop what runs and hand it to a person. */
@@ -258,13 +256,13 @@ export class Scheduler {
         const max = this.host.policy()?.execution.max_parallel_workers ?? 2;
         if (this.running() >= max) return; // queued: picked up when a job ends
         m.tried.add(step.job);
-        await this.start(
-          key,
-          run,
-          step.job,
-          step.why,
-          gates.filter((g) => g.status === 'FAIL').map((g) => `${g.gate}: ${g.detail}`),
-        );
+        const failed = gates.filter((g) => g.status === 'FAIL');
+        // A run sent back from REVIEWING by CI no longer has that gate in view: ask the forge.
+        const ci = step.job === 'implement' ? await this.flows.ciFailures(run).catch(() => []) : [];
+        await this.start(key, run, step.job, step.why, [
+          ...failed.map((g) => `${g.gate}: ${g.detail}`),
+          ...ci,
+        ]);
         return;
       }
     }

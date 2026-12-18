@@ -72,6 +72,18 @@ const issue12 = {
 function fakeGh() {
   const prs: Record<string, unknown>[] = [];
   const calls: string[][] = [];
+  /** CI of every PR, as GitHub reports it now; a test can make it fail. */
+  const ci: { checks: Record<string, unknown>[]; log: string } = {
+    checks: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    log: '',
+  };
+  /** A PR as GitHub shows it now: its head follows the pushed branch, its CI is `ci`. */
+  const live = async (p: Record<string, unknown>, o: Parameters<Exec>[2]) => {
+    const sha = (
+      await realExec('git', ['rev-parse', `refs/remotes/origin/${String(p['headRefName'])}`], o)
+    ).stdout.trim();
+    return { ...p, ...(sha ? { headRefOid: sha } : {}), statusCheckRollup: ci.checks };
+  };
   const ok = (v: unknown) => ({ code: 0, stdout: typeof v === 'string' ? v : JSON.stringify(v), stderr: '' });
   const exec: Exec = async (cmd, args, o) => {
     if (cmd !== 'gh') return realExec(cmd, args, o);
@@ -82,11 +94,12 @@ function fakeGh() {
       return c === '12' ? ok(issue12) : { code: 1, stdout: '', stderr: 'Could not resolve to an issue' };
     if (a === 'pr' && b === 'list') {
       const head = args[args.indexOf('--head') + 1];
-      return ok(args.includes('--head') ? prs.filter((p) => p['headRefName'] === head) : prs);
+      const list = args.includes('--head') ? prs.filter((p) => p['headRefName'] === head) : prs;
+      return ok(await Promise.all(list.map((p) => live(p, o))));
     }
     if (a === 'pr' && b === 'view') {
       const p = prs.find((x) => String(x['number']) === c);
-      return p ? ok(p) : { code: 1, stdout: '', stderr: 'no pull requests found' };
+      return p ? ok(await live(p, o)) : { code: 1, stdout: '', stderr: 'no pull requests found' };
     }
     if (a === 'pr' && b === 'create') {
       const head = args[args.indexOf('--head') + 1]!;
@@ -112,10 +125,11 @@ function fakeGh() {
       return ok(`https://github.com/o/r/pull/${n}\n`);
     }
     if (a === 'pr' && b === 'comment') return ok(`https://github.com/o/r/pull/${c}#issuecomment-1\n`);
+    if (a === 'run' && b === 'view') return ok(ci.log);
     if (a === 'pr' && b === 'diff') return ok('diff --git a/x b/x\n+++ b/x\n@@ -0,0 +1 @@\n+x\n');
     return { code: 1, stdout: '', stderr: `gh: ${args.join(' ')}` };
   };
-  return { exec, prs, calls };
+  return { exec, prs, calls, ci };
 }
 
 async function setup(work: { shell?: ShellRun; pollMs?: number } = {}, engines = ENGINES) {
@@ -464,7 +478,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     install = 0;
     ran.length = 0;
     r = (await call('run.verify', { dir: wt })).result!;
-    expect(ran).toEqual(['pnpm install', 'pnpm typecheck', 'pnpm lint', 'pnpm test']);
+    expect(ran).toEqual(['pnpm install', 'pnpm typecheck', 'pnpm format:check', 'pnpm lint', 'pnpm test']);
     expect(r).toMatchObject({ taskId: 'L1', sha, environment: 'isolated-test', overall: 'BLOCKED' });
     expect(r['checks'].find((c: { id: string }) => c.id === 'AC1')).toMatchObject({
       status: 'BLOCKED',
@@ -478,6 +492,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     expect(ran).toEqual([
       'pnpm install',
       'pnpm typecheck',
+      'pnpm format:check',
       'pnpm lint',
       'pnpm test',
       'pnpm vitest run -t AC1',
@@ -487,6 +502,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     expect(ev).toMatchObject({ task_id: 'L1', commit: sha, overall: 'PASS', runner: 'radome' });
     expect(ev.criteria.map((c: { id: string }) => c.id)).toEqual([
       'gate:compile',
+      'gate:format',
       'gate:lint',
       'gate:tests',
       'AC1',
@@ -499,7 +515,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     const v = (await call('mr.validate', { dir: wt })).result!;
     expect(v['steps'].find((s: { id: string }) => s.id === 'evidence')).toMatchObject({ status: 'PASS' });
     const verifyGates = events().filter((e) => e.type === 'gate.result' && e.gate.startsWith('verify.'));
-    expect(verifyGates).toHaveLength(15);
+    expect(verifyGates).toHaveLength(18);
     expect(
       events().some((e) => e.type === 'artifact.created' && e.kind === 'evidence' && e.sha === sha),
     ).toBe(true);
@@ -508,7 +524,7 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     lint = 1;
     r = (await call('run.verify', { dir: wt })).result!;
     expect(r).toMatchObject({ overall: 'FAIL', errors: ['overall must be PASS', 'gate:lint: not PASS'] });
-    expect(r['checks'][1]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
+    expect(r['checks'][2]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
 
     // Outside a task branch there is nothing to verify.
     expect((await call('run.verify', { dir })).error?.message).toContain('no sé qué tarea verificar');
@@ -789,7 +805,7 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
     { timeout: 60_000 },
     async () => {
       let lint = 1;
-      const { call, fake, events } = await setup({ shell: shell(() => lint) });
+      const { call, fake, events, gh } = await setup({ shell: shell(() => lint) });
       const dir = await project(call);
       await call('task.new', { dir, title: 'Auto', type: 'feat' });
       const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
@@ -843,14 +859,49 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
       expect(fake.last.opts.request.write).toBe(false);
       fake.last.play({ kind: 'text', text: 'VEREDICTO: APTO' }, { kind: 'done' });
       await until('REVIEWING', (x) => x['pending']?.includes('rad mr create'));
+
+      // CI fails on GitHub: the worker is sent back with what its log says, not just the job's name.
+      gh.ci.checks = [
+        {
+          __typename: 'CheckRun',
+          name: 'node',
+          status: 'COMPLETED',
+          conclusion: 'FAILURE',
+          detailsUrl: 'https://github.com/o/r/actions/runs/5/job/77',
+        },
+      ];
+      gh.ci.log = [
+        'node\tFormato\t2026-12-18T00:44:00.1Z ##[group]Run pnpm format:check',
+        'node\tFormato\t2026-12-18T00:44:00.2Z [\x1b[33mwarn\x1b[39m] src/a.ts',
+        'node\tFormato\t2026-12-18T00:44:00.3Z ##[error]Process completed with exit code 1.',
+      ].join('\n');
       await call('mr.create', { dir: wt, confirm: true });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(5), { timeout: 20_000 });
+      expect(gh.calls).toContainEqual(['run', 'view', '--job', '77', '--log-failed']);
+      expect(fake.last.opts.request.prompt).toContain('CI · node, su log:\n    Run pnpm format:check');
+      expect(fake.last.opts.request.prompt).toContain('    [warn] src/a.ts');
+      gh.ci.checks = [{ __typename: 'CheckRun', name: 'node', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+      writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
+      fake.last.play({ kind: 'done' });
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(6), { timeout: 20_000 });
+      fake.last.play({ kind: 'text', text: 'VEREDICTO: APTO' }, { kind: 'done' });
       p = await until('READY_FOR_MR');
       expect(p).toMatchObject({ final: true, auto: true });
       expect(
         events()
           .filter((e) => e.type === 'workflow.transition')
           .map((e) => (e as { to: string }).to),
-      ).toEqual(['PLANNED', 'IMPLEMENTING', 'IMPLEMENTING', 'VERIFYING', 'REVIEWING', 'READY_FOR_MR']);
+      ).toEqual([
+        'PLANNED',
+        'IMPLEMENTING',
+        'IMPLEMENTING',
+        'VERIFYING',
+        'REVIEWING',
+        'IMPLEMENTING', // CI failed on the MR
+        'VERIFYING',
+        'REVIEWING',
+        'READY_FOR_MR',
+      ]);
     },
   );
 
