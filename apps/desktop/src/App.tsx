@@ -1,4 +1,4 @@
-import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session, type SessionView } from '@radome/protocol';
+import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session } from '@radome/protocol';
 import { Palette, Toasts, isWorking, needsAttention, type PaletteItem, type Toast } from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
@@ -24,23 +24,12 @@ export function dtg(d = new Date()): string {
   return `${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}Z ${M[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
 }
 
-/** E-ink full refresh: ink, paper, ink, paper (≤ 400 ms). Skipped with prefers-reduced-motion. */
-function useFullRefresh(): [boolean, () => void] {
-  const [on, setOn] = useState(false);
-  const run = useCallback(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    [true, false, true, false].forEach((v, i) => setTimeout(() => setOn(v), i * 80));
-  }, []);
-  return [on, run];
-}
-
 type Item = PaletteItem & { run: () => void };
 
 export function App() {
   const [link, setLink] = useState<Link>({ state: 'connecting' });
   const [pty, setPty] = useState<PtyInfo | undefined>();
   const [clock, setClock] = useState(dtg());
-  const [flash, refresh] = useFullRefresh();
   const { theme, choice, choose } = useTheme();
   const [osAlerts, setOsAlerts] = usePref('radome.osNotify', false);
   const [palette, setPalette] = useState(false);
@@ -57,11 +46,10 @@ export function App() {
         client.onClose = (reason) => setLink({ state: 'down', reason: `conexión cerrada: ${reason}` });
         const ui = await client.call('ui.splash', {}).catch(() => ({ enabled: false }));
         setLink({ state: 'ready', client, version: hello.version, splash: ui.enabled });
-        refresh();
       })
       .catch((e: Error) => setLink({ state: 'down', reason: e.message }));
     return client;
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     const c = connect();
@@ -100,12 +88,10 @@ export function App() {
     [link],
   );
 
-  // A new session is a full refresh, as on an e-ink panel.
-  const lastSession = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (lastSession.current && s.active && lastSession.current !== s.active) refresh();
-    lastSession.current = s.active;
-  }, [s.active, refresh]);
+  // Sessions already shown stay mounted (hidden), so coming back to one is instant: no new
+  // terminals to attach, no views to load again.
+  const shown = useRef(new Set<string>());
+  if (current) shown.current.add(current.id);
 
   const toast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -417,21 +403,25 @@ export function App() {
           <Hud agents={sessionAgents} />
         </nav>
         <section className="view">
-          {link.state === 'ready' && current && (
-            <ViewHost
-              key={current.id}
-              client={link.client}
-              session={current}
-              activeView={activeView}
-              theme={theme}
-              splash={ticket}
-              onInfo={setPty}
-              agents={agents}
-              limits={limits}
-              onLimits={setLimits}
-              onNewTerminal={newTerminal}
-            />
-          )}
+          {link.state === 'ready' &&
+            s.sessions
+              .filter((x) => shown.current.has(x.id))
+              .map((x) => (
+                <div key={x.id} className="pane" hidden={x.id !== current?.id}>
+                  <ViewHost
+                    client={link.client}
+                    session={x}
+                    visible={x.id === current?.id}
+                    theme={theme}
+                    splash={ticket}
+                    onInfo={setPty}
+                    agents={agents}
+                    limits={limits}
+                    onLimits={setLimits}
+                    onNewTerminal={newTerminal}
+                  />
+                </div>
+              ))}
           {link.state === 'ready' && !current && <div className="notice">Sin sesiones abiertas.</div>}
           {link.state === 'connecting' && <div className="notice">Conectando con radomed…</div>}
           {link.state === 'down' && (
@@ -461,15 +451,11 @@ export function App() {
               {pty.exited !== undefined ? ` · FIN ${pty.exited}` : ''}
             </span>
           )}
-          <span className="rm">
-            {theme === 'radome-eink-hc' ? 'ALTO CONTRASTE · ' : ''}
-            {flash ? 'REFRESCO COMPLETO' : 'REFRESCO PARCIAL'}
-          </span>
+          {theme === 'radome-eink-hc' ? <span className="rm">ALTO CONTRASTE</span> : null}
         </footer>
       </main>
       {palette && <Palette items={items} onRun={(i) => i.run()} onClose={() => setPalette(false)} />}
       <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((t) => t.id !== id))} />
-      {flash && <div className="refresh" />}
     </div>
   );
 }
@@ -536,11 +522,14 @@ function SessionItem({
 
 const ignore = () => undefined;
 
-/** The session's tabs. Terminals stay mounted while hidden, so switching tabs is instant. */
+/**
+ * The session's tabs. A tab stays mounted (hidden) once shown, so switching tabs is instant:
+ * terminals keep their screen and the other views their data, which they refresh themselves.
+ */
 function ViewHost({
   client,
   session,
-  activeView,
+  visible,
   theme,
   splash,
   onInfo,
@@ -551,7 +540,8 @@ function ViewHost({
 }: {
   client: DaemonClient;
   session: Session;
-  activeView: SessionView | undefined;
+  /** This session is the one on screen. */
+  visible: boolean;
   theme: ReturnType<typeof useTheme>['theme'];
   splash: SplashTicket;
   onInfo: (i: PtyInfo) => void;
@@ -560,6 +550,9 @@ function ViewHost({
   onLimits: Parameters<typeof AgentsView>[0]['onLimits'];
   onNewTerminal: () => void;
 }) {
+  const active = session.views.find((v) => v.id === session.activeView);
+  const shown = useRef(new Set<string>());
+  if (active) shown.current.add(active.id);
   if (!session.views.length)
     return (
       <div className="notice">
@@ -571,33 +564,40 @@ function ViewHost({
     );
   return (
     <>
-      {session.views
-        .filter((v) => v.kind === 'terminal')
-        .map((v) => (
-          <Terminal
-            key={v.id}
-            client={client}
-            sessionId={session.id}
-            view={v}
-            visible={v.id === activeView?.id}
-            theme={theme}
-            splash={splash}
-            onInfo={v.id === activeView?.id ? onInfo : ignore}
-          />
-        ))}
-      {activeView?.kind === 'agents' && (
-        <AgentsView
-          client={client}
-          sessionId={session.id}
-          agents={agents}
-          limits={limits}
-          onLimits={onLimits}
-        />
-      )}
-      {activeView?.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'git' && <GitView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
+      {session.views.map((v) => {
+        const on = visible && v.id === active?.id;
+        if (v.kind === 'terminal')
+          return (
+            <Terminal
+              key={v.id}
+              client={client}
+              sessionId={session.id}
+              view={v}
+              visible={on}
+              theme={theme}
+              splash={splash}
+              onInfo={on ? onInfo : ignore}
+            />
+          );
+        if (!shown.current.has(v.id)) return null;
+        return (
+          <div key={v.id} className="pane" hidden={v.id !== active?.id}>
+            {v.kind === 'agents' && (
+              <AgentsView
+                client={client}
+                sessionId={session.id}
+                agents={agents}
+                limits={limits}
+                onLimits={onLimits}
+              />
+            )}
+            {v.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
+            {v.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
+            {v.kind === 'git' && <GitView client={client} sessionId={session.id} />}
+            {v.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
+          </div>
+        );
+      })}
     </>
   );
 }

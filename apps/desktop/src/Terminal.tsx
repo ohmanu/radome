@@ -51,7 +51,7 @@ export function Terminal({
   onInfo: (i: PtyInfo) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const api = useRef<{ term: XTerm; fit: () => void } | undefined>(undefined);
+  const api = useRef<{ term: XTerm; fit: () => void; report: () => void } | undefined>(undefined);
   const info = useRef(onInfo);
   info.current = onInfo;
   const splashRef = useRef(splash);
@@ -97,7 +97,8 @@ export function Terminal({
       }
     };
     fit();
-    api.current = { term, fit };
+    // The status bar shows the visible terminal's shell: tell it again when this one comes back.
+    api.current = { term, fit, report: () => ptyId && report() };
     const key = terminalKey(sessionId, view.id);
 
     void (async () => {
@@ -194,6 +195,7 @@ export function Terminal({
   useEffect(() => {
     if (!visible || !api.current) return;
     api.current.fit();
+    api.current.report();
     api.current.term.focus();
   }, [visible]);
 

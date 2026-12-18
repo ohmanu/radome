@@ -338,6 +338,13 @@ code {
 .term-host.hidden {
   display: none;
 }
+/* A session or tab kept mounted while hidden; its views place themselves in .view. */
+.pane {
+  display: contents;
+}
+.pane[hidden] {
+  display: none;
+}
 .term-host .xterm-viewport {
   background: var(--paper) !important;
 }
@@ -848,10 +855,4 @@ a.chip {
 }
 .status .rm {
   margin-left: auto;
-}
-.refresh {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  background: var(--ink);
 }
