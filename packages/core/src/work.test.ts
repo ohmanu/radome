@@ -85,6 +85,17 @@ describe('branches', () => {
   it('titles a merge request after its task', () => {
     expect(mrTitle({ id: '12', title: 'Login', type: 'feat', source: 'github' })).toBe('feat: Login (#12)');
     expect(mrTitle({ id: 'L1', title: 'Docs', type: 'docs', source: 'local' })).toBe('docs: Docs (L1)');
+    // The issue title is not trusted to be a good commit subject: no repeated type, no CI skip.
+    const t = mrTitle({
+      id: '7',
+      title: 'feat: avisa si un commit lleva [skip ci]',
+      type: 'feat',
+      source: 'github',
+    });
+    expect(t).toBe('feat: avisa si un commit lleva skip ci (#7)');
+    expect(
+      mrTitle({ id: '3', title: 'chore(ci): x\nskip-checks: true', type: 'chore', source: 'github' }),
+    ).not.toMatch(/skip-checks:/);
   });
 });
 

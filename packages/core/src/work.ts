@@ -78,9 +78,18 @@ export function nextLocalId(taken: Iterable<string>): string {
 }
 
 /** Conventional title: `feat: Login con passkeys (#12)`. */
+/**
+ * Title of a task's commits and MR. The issue title is someone else's text: a type it already
+ * carries (`feat: …`) is not repeated, and markers that would skip CI (`[skip ci]`, ADR-0010) lose
+ * their brackets, or the policy would refuse to push RADOME's own commit.
+ */
 export function mrTitle(task: Pick<Task, 'id' | 'title' | 'type' | 'source'>): string {
   const ref = task.source === 'local' ? task.id : `#${task.id}`;
-  return `${task.type}: ${task.title} (${ref})`.slice(0, 200);
+  const title = task.title
+    .replace(/^\s*[a-z]+(\([^)]*\))?!?:\s*/i, '')
+    .replace(/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/gi, '$1')
+    .replace(/skip-checks:/gi, 'skip-checks');
+  return `${task.type}: ${title} (${ref})`.slice(0, 200);
 }
 
 // ---------------------------------------------------------------- scope
