@@ -301,6 +301,33 @@ export interface MrFacts {
   policy: readonly PolicyFinding[];
 }
 
+/**
+ * The part of a failed CI log a worker can act on: the lines that name an error, a failure or a
+ * warning, then the end of the log. Runner noise (groups, shell, env, timestamps, colours) goes.
+ */
+// eslint-disable-next-line no-control-regex -- ANSI colours are exactly what this strips.
+const ANSI = /\x1b\[[0-9;]*m|\^\[\[[0-9;]*m/g;
+
+export function ciLogExcerpt(log: string, max = 30): string[] {
+  const lines = log
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(ANSI, '')
+        .replace(/^[^\t]*\t[^\t]*\t/, '')
+        .replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, '')
+        .replace(/^##\[group\]/, '')
+        .trimEnd(),
+    )
+    .filter((l) => l.trim() && !/^(##\[endgroup\]|shell:|env:|\s+[A-Z_]+: )/.test(l));
+  const tail = lines.slice(-10);
+  const hits = lines
+    .slice(0, -10)
+    .filter((l) => /error|fail|warn|×|✕|expected|exit code/i.test(l))
+    .slice(-(max - tail.length));
+  return [...hits, ...tail];
+}
+
 /** CI on the head commit, as the MR reports it (step `ci`, gate `ci_pass_on_final_sha`). */
 export function ciOnHead(mr: MergeRequest | null, headSha: string): { status: GateStatus; detail: string } {
   if (!mr) return { status: 'BLOCKED', detail: 'no hay MR para esta rama: rad mr create' };

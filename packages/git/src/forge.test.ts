@@ -198,6 +198,7 @@ describe('GitHub (gh)', () => {
       'gh pr view 7': { stdout: JSON.stringify(ghPr) },
       'gh pr diff 7': { stdout: 'diff --git a/x b/x' },
       'gh pr comment 7': { stdout: 'https://github.com/o/r/pull/7#issuecomment-1\n' },
+      'gh run view --job 77 --log-failed': { stdout: 'node\tFormato\t[warn] a.ts\n' },
     });
     const gh = forgeClient('github', '/r', f.exec);
     const mr = await gh.createMr({ title: 'T', body: 'B', head: 'feat/12-login', base: 'main', draft: true });
@@ -220,6 +221,17 @@ describe('GitHub (gh)', () => {
       input: 'B',
     });
     expect(await gh.mrDiff(7)).toContain('diff --git');
+    expect(
+      await gh.checkLog!({
+        name: 'node',
+        status: 'fail',
+        url: 'https://github.com/o/r/actions/runs/5/job/77',
+      }),
+    ).toBe('node\tFormato\t[warn] a.ts\n');
+    expect(f.calls.at(-1)!.args).toEqual(['run', 'view', '--job', '77', '--log-failed']);
+    const calls = f.calls.length;
+    expect(await gh.checkLog!({ name: 'status', status: 'fail', url: 'https://ci.example.com/1' })).toBe('');
+    expect(f.calls).toHaveLength(calls); // not a GitHub Actions job: nothing to ask
     expect(await gh.comment(7, 'hola')).toBe('https://github.com/o/r/pull/7#issuecomment-1');
     expect(f.calls.at(-1)!.input).toBe('hola');
   });

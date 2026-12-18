@@ -256,13 +256,13 @@ export class Scheduler {
         const max = this.host.policy()?.execution.max_parallel_workers ?? 2;
         if (this.running() >= max) return; // queued: picked up when a job ends
         m.tried.add(step.job);
-        await this.start(
-          key,
-          run,
-          step.job,
-          step.why,
-          gates.filter((g) => g.status === 'FAIL').map((g) => `${g.gate}: ${g.detail}`),
-        );
+        const failed = gates.filter((g) => g.status === 'FAIL');
+        // A run sent back from REVIEWING by CI no longer has that gate in view: ask the forge.
+        const ci = step.job === 'implement' ? await this.flows.ciFailures(run).catch(() => []) : [];
+        await this.start(key, run, step.job, step.why, [
+          ...failed.map((g) => `${g.gate}: ${g.detail}`),
+          ...ci,
+        ]);
         return;
       }
     }
