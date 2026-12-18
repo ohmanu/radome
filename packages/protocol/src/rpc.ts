@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
+import { AgentRun, AgentState, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, GateStatus, Role } from './common.ts';
 import { VerifyCheck } from './evidence.ts';
 import { RadEvent } from './events.ts';
@@ -169,6 +169,28 @@ export const TimelineItem = z.object({
 });
 export type TimelineItem = z.infer<typeof TimelineItem>;
 
+/** The schematic graph of the agents (RF-M5-03): agents, artifacts, memory and docs. */
+export const GraphNode = z.object({
+  id: z.string(),
+  kind: z.enum(['agent', 'artifact', 'memory', 'doc']),
+  label: z.string(),
+  sub: z.string().optional(),
+  agentId: z.string().optional(),
+  state: AgentState.optional(),
+  path: z.string().optional(),
+  taskId: z.string().optional(),
+});
+export const GraphEdge = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  kind: z.enum(['produces', 'handoff', 'memory', 'reads']),
+  label: z.string().optional(),
+  live: z.boolean(),
+});
+export const AgentGraph = z.object({ nodes: z.array(GraphNode), edges: z.array(GraphEdge) });
+export type AgentGraph = z.infer<typeof AgentGraph>;
+
 export const FlowSummary = z.object({
   taskId: z.string(),
   repo: z.string(),
@@ -248,6 +270,8 @@ export const Methods = {
       kind: ViewKind.optional(),
       command: z.array(z.string().min(1)).min(1).optional(),
       title: z.string().min(1).max(32).optional(),
+      /** How a native view shows itself (AGENTES: `table` or `graph`); sent as `view.mode`. */
+      mode: z.string().min(1).max(32).optional(),
     }),
     result: z.object({ session: Session, view: SessionView }),
   },
@@ -365,6 +389,11 @@ export const Methods = {
     result: z.object({ agents: z.array(AgentRun) }),
   },
   'agent.get': { params: z.object({ id: z.string() }), result: AgentRun },
+  /** rad agents --graphic: the graph of a session's agents (of every session with `all`). */
+  'agents.graph': {
+    params: z.object({ sessionId: z.string().optional(), all: z.boolean().optional() }).optional(),
+    result: AgentGraph,
+  },
   'agent.pause': { params: z.object({ id: z.string() }), result: AgentRun },
   'agent.resume': { params: z.object({ id: z.string(), prompt: z.string().optional() }), result: AgentRun },
   'agent.stop': { params: z.object({ id: z.string() }), result: AgentRun },

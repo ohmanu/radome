@@ -2,7 +2,7 @@ import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session } from '@radome/prot
 import { Palette, Toasts, isWorking, needsAttention, type PaletteItem, type Toast } from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
-import { AgentsView } from './AgentsView.tsx';
+import { AgentsView, trackAgentModes } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
 import { DocsView, trackDocs } from './DocsView.tsx';
 import { Hud } from './Hud.tsx';
@@ -64,6 +64,7 @@ export function App() {
 
   const client = link.state === 'ready' ? link.client : undefined;
   useEffect(() => client && trackDocs(client), [client]);
+  useEffect(() => client && trackAgentModes(client), [client]);
   const s = useSessions(client);
   const { agents, loaded, limits, setLimits } = useAgents(client);
   const branches = useBranches(client, s.sessions);

@@ -13,6 +13,7 @@ import {
 } from '@radome/config';
 import {
   SessionError,
+  agentGraph,
   applyEvent,
   findAgent,
   findSession,
@@ -762,6 +763,8 @@ export class ConnectionHandler implements PtySubscriber {
               title: p['title'] as string | undefined,
             }),
           ) as { viewId: string };
+          if (p['mode'])
+            d.emit({ type: 'view.mode', sessionId: session.id, viewId: e.viewId, mode: p['mode'] as string });
           const after = findSession(d.sessions, session.id);
           return { session: after, view: after.views.find((v) => v.id === e.viewId) };
         }
@@ -775,6 +778,10 @@ export class ConnectionHandler implements PtySubscriber {
           const session = targetSession(d.sessions, str('sessionId'));
           return this.sessionAfter(d.emit(planFocusView(session, str('viewId'))));
         }
+        case 'agents.graph':
+          return agentGraph(o.store.list(), {
+            sessionId: p['all'] ? undefined : ((p['sessionId'] as string | undefined) ?? d.sessions.focused),
+          });
         case 'docs.list': {
           const root = this.memoryDir(p);
           return { root, docs: listDocs(root) };

@@ -1275,3 +1275,122 @@ a.chip {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* AGENTES as a graph (ADR-0016): React Flow, inked like the rest. */
+.av-body.graph {
+  grid-template-rows: minmax(260px, 1fr) minmax(0, 32%);
+}
+.av-body.graph .av-detail {
+  border-top: 1px solid var(--rule);
+  overflow: auto;
+}
+.av-head .dv-modes {
+  margin-right: 8px;
+}
+.av-docs {
+  margin: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.ag-graph {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+.ag-graph .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-edge-stroke: var(--graphite);
+  --xy-edge-label-background-color: var(--paper);
+  --xy-edge-label-color: var(--ink);
+  --xy-controls-button-background-color: var(--paper);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--rule);
+  --xy-background-pattern-dots-color: var(--rule);
+  font-family: inherit;
+}
+.ag-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.25;
+  cursor: default;
+}
+.react-flow__node-box {
+  width: auto;
+}
+.ag-agent {
+  width: 190px;
+  height: 58px;
+  border-width: 2px;
+  cursor: pointer;
+}
+.ag-agent.working {
+  border-style: double;
+  border-width: 4px;
+}
+.ag-agent.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.ag-agent.on .mut,
+.ag-agent.on .ag-sub {
+  color: var(--paper);
+}
+.ag-artifact {
+  width: 160px;
+  height: 38px;
+  border-style: solid;
+  background: var(--paper2);
+}
+.ag-memory {
+  width: 170px;
+  height: 40px;
+  border-style: dashed;
+}
+.ag-doc {
+  width: 170px;
+  height: 34px;
+  border-color: var(--rule);
+}
+.ag-label {
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-doc .ag-label,
+.ag-artifact .ag-label {
+  font-weight: 400;
+}
+.ag-sub {
+  color: var(--graphite);
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-label .mk {
+  margin-right: 4px;
+}
+.ag-e-handoff path.react-flow__edge-path {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.ag-e-memory path.react-flow__edge-path,
+.ag-e-reads path.react-flow__edge-path {
+  stroke-dasharray: 3 3;
+}
+.ag-e.live path.react-flow__edge-path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ag-graph .react-flow__handle {
+  opacity: 0;
+}

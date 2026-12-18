@@ -9,8 +9,29 @@ import {
   fmtTokens,
   isWorking,
 } from '@radome/ui';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+
+// React Flow and ELK (~1.5 MB) load the first time a graph is shown.
+const AgentGraphView = lazy(() =>
+  import('./AgentGraphView.tsx').then((m) => ({ default: m.AgentGraphView })),
+);
+
+type Mode = 'table' | 'graph';
+const modeKey = (sessionId: string) => `radome.agents.mode.${sessionId}`;
+const readMode = (sessionId: string): Mode =>
+  localStorage.getItem(modeKey(sessionId)) === 'graph' ? 'graph' : 'table';
+
+/**
+ * `rad agents --graphic` opens AGENTES as a graph (`view.mode`). Recorded here, for the whole
+ * app, so a view that is not mounted yet opens in that mode.
+ */
+export function trackAgentModes(client: DaemonClient): () => void {
+  return client.on('rad.event', (e) => {
+    if (e.type === 'view.mode' && e.viewId === 'agents' && (e.mode === 'graph' || e.mode === 'table'))
+      localStorage.setItem(modeKey(e.sessionId), e.mode);
+  });
+}
 
 /**
  * AGENTES view: the session's agents (or all), their context and what they are doing, with
@@ -32,6 +53,22 @@ export function AgentsView({
   const [all, setAll] = useState(false);
   const [selected, setSelected] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  const [mode, setModeState] = useState<Mode>(() => readMode(sessionId));
+  const setMode = (m: Mode) => {
+    localStorage.setItem(modeKey(sessionId), m);
+    setModeState(m);
+  };
+  const [docs, setDocs] = useState<Map<string, string[]>>(new Map());
+  const onDocs = useCallback((d: Map<string, string[]>) => setDocs(d), []);
+
+  useEffect(
+    () =>
+      client.on('rad.event', (e) => {
+        if (e.type === 'view.mode' && e.sessionId === sessionId && e.viewId === 'agents')
+          setModeState(e.mode === 'graph' ? 'graph' : 'table');
+      }),
+    [client, sessionId],
+  );
   const shown = agents
     .filter((a) => all || a.sessionId === sessionId)
     .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -53,6 +90,14 @@ export function AgentsView({
     <div className="agents-view">
       <header className="av-head">
         <b>AGENTES</b>
+        <span className="dv-modes" role="group" aria-label="Cómo se muestran">
+          <button type="button" className={mode === 'table' ? 'on' : ''} onClick={() => setMode('table')}>
+            TABLA
+          </button>
+          <button type="button" className={mode === 'graph' ? 'on' : ''} onClick={() => setMode('graph')}>
+            GRAFO
+          </button>
+        </span>
         <span className="mut">
           {shown.filter((a) => isWorking(a.state)).length} trabajando · {shown.length} en total
         </span>
@@ -62,64 +107,77 @@ export function AgentsView({
         </label>
       </header>
       {shown.length ? (
-        <div className="av-body">
-          <table className="av-table">
-            <thead>
-              <tr>
-                <th />
-                <th>AGENTE</th>
-                <th>MOTOR</th>
-                <th>ESTADO</th>
-                <th>CONTEXTO</th>
-                <th>ACCIÓN</th>
-                <th className="num" title="Tokens servidos por la memoria compartida">
-                  MEM
-                </th>
-                <th className="num">TOKENS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((a) => {
-                const pct = contextPct(a);
-                const u = a.usage;
-                return (
-                  <tr
-                    key={a.id}
-                    className={a.id === current?.id ? 'on' : ''}
-                    onClick={() => setSelected(a.id)}
-                    aria-selected={a.id === current?.id}
-                  >
-                    <td>
-                      <Mark kind={agentMark(a.state)} />
-                    </td>
-                    <td>
-                      <b>{a.id}</b>
-                      {all ? <span className="mut"> · {a.sessionId}</span> : null}
-                    </td>
-                    <td>
-                      <EngineBadge engine={a.engine} model={a.model || undefined} />
-                    </td>
-                    <td>{STATE_LABEL[a.state]}</td>
-                    <td className="av-ctx">
-                      {pct === undefined ? (
-                        '—'
-                      ) : (
-                        <>
-                          <ContextBar pct={pct} /> {a.context?.estimated ? '~' : ''}
-                          {pct}%
-                        </>
-                      )}
-                    </td>
-                    <td className="av-tool">{a.lastTool && isWorking(a.state) ? a.lastTool : ''}</td>
-                    <td className="num">{a.memoryTokens ? `~${fmtTokens(a.memoryTokens)}` : '—'}</td>
-                    <td className="num">
-                      {u ? fmtTokens(u.input + u.output + u.cacheRead + u.cacheWrite) : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className={`av-body${mode === 'graph' ? ' graph' : ''}`}>
+          {mode === 'graph' ? (
+            <Suspense fallback={<p className="mut tb-pad">cargando el grafo…</p>}>
+              <AgentGraphView
+                client={client}
+                sessionId={sessionId}
+                all={all}
+                selected={current?.id}
+                onSelect={setSelected}
+                onDocs={onDocs}
+              />
+            </Suspense>
+          ) : (
+            <table className="av-table">
+              <thead>
+                <tr>
+                  <th />
+                  <th>AGENTE</th>
+                  <th>MOTOR</th>
+                  <th>ESTADO</th>
+                  <th>CONTEXTO</th>
+                  <th>ACCIÓN</th>
+                  <th className="num" title="Tokens servidos por la memoria compartida">
+                    MEM
+                  </th>
+                  <th className="num">TOKENS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((a) => {
+                  const pct = contextPct(a);
+                  const u = a.usage;
+                  return (
+                    <tr
+                      key={a.id}
+                      className={a.id === current?.id ? 'on' : ''}
+                      onClick={() => setSelected(a.id)}
+                      aria-selected={a.id === current?.id}
+                    >
+                      <td>
+                        <Mark kind={agentMark(a.state)} />
+                      </td>
+                      <td>
+                        <b>{a.id}</b>
+                        {all ? <span className="mut"> · {a.sessionId}</span> : null}
+                      </td>
+                      <td>
+                        <EngineBadge engine={a.engine} model={a.model || undefined} />
+                      </td>
+                      <td>{STATE_LABEL[a.state]}</td>
+                      <td className="av-ctx">
+                        {pct === undefined ? (
+                          '—'
+                        ) : (
+                          <>
+                            <ContextBar pct={pct} /> {a.context?.estimated ? '~' : ''}
+                            {pct}%
+                          </>
+                        )}
+                      </td>
+                      <td className="av-tool">{a.lastTool && isWorking(a.state) ? a.lastTool : ''}</td>
+                      <td className="num">{a.memoryTokens ? `~${fmtTokens(a.memoryTokens)}` : '—'}</td>
+                      <td className="num">
+                        {u ? fmtTokens(u.input + u.output + u.cacheRead + u.cacheWrite) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
           {current ? (
             <section className="av-detail" aria-label={`Detalle de ${current.id}`}>
               <div className="av-actions">
@@ -153,6 +211,9 @@ export function AgentsView({
                 </p>
               ) : null}
               <p className="av-prompt">› {current.prompt}</p>
+              {docs.get(current.id)?.length ? (
+                <p className="av-docs mut">Consultó: {docs.get(current.id)!.join(' · ')}</p>
+              ) : null}
               <pre className="av-text">{current.text || '…'}</pre>
             </section>
           ) : null}

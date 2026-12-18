@@ -379,6 +379,42 @@ describe('projects, doctor and shutdown', () => {
   });
 });
 
+describe('agents graph (RF-M5-03)', () => {
+  it('draws the session agents from the log and opens AGENTES as a graph', async () => {
+    const store = new SqliteEventStore(':memory:');
+    const { call, notes } = await authed(makeDaemon({}, store));
+    await call('session.create', { cwd: tmp(), name: 'web' });
+    const start = (id: string, sessionId: string) =>
+      store.append({
+        type: 'agent.started',
+        sessionId,
+        agentRunId: id,
+        role: 'analyst',
+        engine: 'codex',
+        model: '',
+        prompt: 'p',
+        cwd: `/w/${id}`,
+      });
+    start('a1', 'web');
+    start('a2', 'otra');
+    expect((await call('agents.graph', { sessionId: 'web' })).result).toEqual({
+      nodes: [
+        { id: 'agent:a1', kind: 'agent', label: 'analyst', sub: 'codex', agentId: 'a1', state: 'starting' },
+      ],
+      edges: [],
+    });
+    expect(((await call('agents.graph', { all: true })).result!['nodes'] as unknown[]).length).toBe(2);
+    // The focused session by default.
+    await call('session.focus', { id: 'web' });
+    expect(((await call('agents.graph')).result!['nodes'] as unknown[]).length).toBe(1);
+    await call('view.open', { sessionId: 'web', kind: 'agents', mode: 'graph' });
+    expect(notes('rad.event').slice(-2)).toMatchObject([
+      { type: 'view.opened', viewId: 'agents' },
+      { type: 'view.mode', sessionId: 'web', viewId: 'agents', mode: 'graph' },
+    ]);
+  });
+});
+
 describe('docs (M7)', () => {
   it('lists and reads the session folder documents and opens them in the DOCS tab', async () => {
     const { call, notes } = await authed();

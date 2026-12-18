@@ -49,6 +49,7 @@ AGENTES Y MOTORES
   rad ask [--role rol] "<instrucción>" [--engine motor] [--model modelo] [--write] [--detach]
                                   también rad ask '@rol' "…" (en PowerShell, @rol sin comillas no llega)
   rad agents                      visor en vivo (q para salir)
+  rad agents --graphic            grafo de agentes, artefactos, memoria y documentos
   rad agent [list|pause|resume|stop] <agente>
   rad agent reassign <agente> --engine motor [--model modelo]
   rad compact [<agente>]          resume a memoria y reinicia limpio (sin agente: el de más contexto)

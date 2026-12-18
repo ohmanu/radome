@@ -44,6 +44,14 @@ export const RadEvent = z.discriminatedUnion('type', [
   }),
   z.object({ ...base, type: z.literal('view.closed'), sessionId: z.string(), viewId: z.string() }),
   z.object({ ...base, type: z.literal('view.focused'), sessionId: z.string(), viewId: z.string() }),
+  /** How a native view shows itself (rad agents --graphic: AGENTES as a graph). */
+  z.object({
+    ...base,
+    type: z.literal('view.mode'),
+    sessionId: z.string(),
+    viewId: z.string(),
+    mode: z.string(),
+  }),
   /** A person opened a document in the DOCS tab (rad docs). */
   z.object({ ...base, type: z.literal('doc.opened'), sessionId: z.string(), path: z.string() }),
   z.object({

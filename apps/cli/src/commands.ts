@@ -10,6 +10,7 @@ import {
   type DoctorCheck,
   type Session,
 } from '@radome/protocol';
+import { graphLines } from './agent-graph-text.ts';
 import { ACTIONS, UsageError, flagList, flagStr, type Parsed } from './args.ts';
 import {
   DaemonUnavailable,
@@ -193,11 +194,14 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
       case 'reflect':
         return await reflectCmd(client, p, workEnv(env));
       case 'agents':
-        if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
+        if (p.flags['cute'] || p.flags['skins'])
           return {
             code: Exit.OK,
-            lines: ['Los modos gráfico, cute y la galería de skins llegan en F6. De momento: rad agents'],
+            lines: [
+              'La oficina 16 bits (--cute) y la galería de skins llegan en F8. De momento: rad agents --graphic',
+            ],
           };
+        if (p.flags['graphic']) return await graphCmd(client, p, env);
         if (env.json || !env.tui)
           return await agentCmd(
             client,
@@ -334,6 +338,39 @@ async function open(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
  * without one, the list of documents, or the document's Markdown here. The path is relative
  * to where you are, like any other.
  */
+/**
+ * rad agents --graphic: AGENTES as a graph in the RADOME window; with none, the handoff chains
+ * as text (ADR-0016).
+ */
+async function graphCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const sessionId = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  if (gui && !env.json) {
+    const r = await c.call('view.open', {
+      ...(sessionId ? { sessionId } : {}),
+      kind: 'agents',
+      mode: 'graph',
+    });
+    return ok([`${mark('ok', env.style)} AGENTES · grafo · pestaña de la sesión ${r.session.name}`], r);
+  }
+  const all = !!p.flags['all'] || !sessionId;
+  const g = await c.call('agents.graph', all ? { all: true } : { sessionId });
+  if (env.json) return ok([], g);
+  if (!g.nodes.length) return ok(['No hay agentes que dibujar.'], g);
+  const docs = g.nodes.filter((n) => n.kind === 'doc').map((n) => n.label);
+  const memory = g.edges.filter((e) => e.kind === 'memory').length;
+  return ok(
+    [
+      ...graphLines(g),
+      ...(memory ? ['', `memoria compartida → ${memory} agente${memory === 1 ? '' : 's'}`] : []),
+      ...(docs.length ? [`documentos consultados: ${docs.join(' · ')}`] : []),
+      '',
+      '* trabajando · con una ventana de RADOME abierta, rad agents --graphic lo dibuja en la pestaña AGENTES.',
+    ],
+    g,
+  );
+}
+
 async function docsCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
   const sessionId = env.env['RADOME_SESSION'];
   const { gui } = await c.call('daemon.status');
