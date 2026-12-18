@@ -21,6 +21,7 @@ import {
   type Workflow,
 } from '@radome/core';
 import { readTaskFiles, taskDir } from '@radome/git';
+import { EvidenceReport } from '@radome/protocol';
 import type {
   FlowStatus,
   FlowSummary,
@@ -145,6 +146,30 @@ export class FlowService {
       );
     }
     return out;
+  }
+
+  /**
+   * The rows of the head commit's evidence that did not pass, each with the end of its log. A
+   * workflow names only some gates; a stack can add more (format), and the worker must see them all.
+   */
+  async evidenceFailures(run: FlowRun): Promise<string[]> {
+    const repo = await this.work.repo(run.root);
+    const head = (await repo.git(['rev-parse', 'HEAD'])).trim();
+    const raw = readTaskFiles(repo.root, run.taskId).evidence;
+    const ev = raw?.ok ? EvidenceReport.safeParse(raw.value) : undefined;
+    if (!ev?.success || ev.data.commit !== head) return [];
+    return ev.data.criteria
+      .filter((c) => c.status === 'FAIL')
+      .map((c) => {
+        let log = '';
+        try {
+          log = c.artifact ? readFileSync(join(repo.root, c.artifact), 'utf8') : '';
+        } catch {
+          /* the log is gone: the row is still worth naming */
+        }
+        const lines = ciLogExcerpt(log, 15);
+        return `${c.id}: ${c.reason ?? 'falló'}${c.artifact ? ` (log: ${c.artifact})` : ''}${lines.length ? `\n${lines.map((l) => `    ${l}`).join('\n')}` : ''}`;
+      });
   }
 
   /** What the daemon can find about the run's checkout right now. */

@@ -847,6 +847,10 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
       await vi.waitFor(() => expect(fake.runs).toHaveLength(3), { timeout: 20_000 });
       expect(fake.last.opts.request.prompt).toContain('La última verificación falló');
       expect(fake.last.opts.request.prompt).toContain('- lint');
+      // Every failing row of the evidence, with its log: a stack's gate may not be in the workflow.
+      expect(fake.last.opts.request.prompt).toMatch(
+        /- gate:lint: salió con código 1 \(log: \.radome\/tasks\/L1\/runs\/[0-9a-f]{12}\/gate_lint\.log\)\n {4}\$ pnpm lint/,
+      );
       expect(git(wt, 'log', '-1', '--format=%s')).toBe('feat: Auto (L1)');
       p = await status(call, wt);
       expect(p).toMatchObject({ state: 'IMPLEMENTING', retries: 1, job: { kind: 'implement' } });
