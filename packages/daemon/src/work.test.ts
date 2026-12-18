@@ -536,9 +536,7 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     const { call, events } = await setup();
     const dir = await project(call);
     await call('task.new', { dir, title: 'Aviso CI', type: 'feat' });
-    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
-      'worktree'
-    ] as string;
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
 
     writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
     const markedCommits = [
@@ -550,13 +548,7 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
       ['ci: saltar', 'skip-checks: true'],
     ] as const;
     for (const [index, [subject, marker]] of markedCommits.entries())
-      git(
-        wt,
-        'commit',
-        '-q',
-        ...(index ? ['--allow-empty', '-m'] : ['-am']),
-        `${subject}\n\n${marker}`,
-      );
+      git(wt, 'commit', '-q', ...(index ? ['--allow-empty', '-m'] : ['-am']), `${subject}\n\n${marker}`);
 
     const preview = (await call('mr.create', { dir: wt })).result!;
     expect(preview).toMatchObject({ created: false, warnings: expect.any(Array) });
@@ -574,9 +566,7 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     const { call } = await setup();
     const dir = await project(call);
     await call('task.new', { dir, title: 'Trabajo normal', type: 'feat' });
-    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
-      'worktree'
-    ] as string;
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
 
     writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
     git(wt, 'commit', '-q', '-am', 'feat: normal');
@@ -590,9 +580,7 @@ describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
     const { call } = await setup();
     const dir = await project(call);
     await call('task.new', { dir, title: 'Rama subida', type: 'feat' });
-    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result![
-      'worktree'
-    ] as string;
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
 
     writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 3;\n');
     git(wt, 'commit', '-q', '-am', 'feat: skip ci\n\n[skip ci]');
