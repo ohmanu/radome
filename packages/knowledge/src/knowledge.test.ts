@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chunkCode } from './code.ts';
+import { nextRequest } from './embed-queue.ts';
 import { hashEmbedder } from './embedder.ts';
 import { indexable } from './files.ts';
 import { ftsExpression, Knowledge, MemoryError, rrf } from './knowledge.ts';
@@ -290,6 +291,45 @@ describe('Knowledge', () => {
     expect(s.hits[0]!.ref).toBe('docs/arch.md#decisión');
     slow = false;
     expect((await k.search('websocket')).mode).toBe('hybrid');
+  });
+
+  it('keeps the vector of a late query for the next time it is asked', async () => {
+    const root = project(FILES);
+    const embedder = hashEmbedder();
+    let slow = false;
+    let queries = 0;
+    const k = knowledge({
+      root,
+      git: noGit,
+      queryWaitMs: 20,
+      embedder: {
+        ...embedder,
+        embed: async (t, kind) => {
+          if (kind === 'query') queries += 1;
+          if (slow) await new Promise((r) => setTimeout(r, 60));
+          return embedder.embed(t, kind);
+        },
+      },
+    });
+    await k.reindex();
+    await k.settled();
+    slow = true;
+    expect((await k.search('websocket event sourcing')).mode).toBe('lexical');
+    await new Promise((r) => setTimeout(r, 80));
+    expect((await k.search('  WebSocket event sourcing ')).mode).toBe('hybrid');
+    expect(queries).toBe(1);
+  });
+
+  it('serves queries before passage batches in the embeddings process', () => {
+    const q = [
+      { id: 1, kind: 'passage' as const },
+      { id: 2, kind: 'passage' as const },
+      { id: 3, kind: 'query' as const },
+      { id: 4, kind: 'query' as const },
+    ];
+    expect(
+      [nextRequest(q), nextRequest(q), nextRequest(q), nextRequest(q), nextRequest(q)].map((r) => r?.id),
+    ).toEqual([3, 4, 1, 2, undefined]);
   });
 
   it('does not wait for a model that is not loaded, and starts loading it', async () => {

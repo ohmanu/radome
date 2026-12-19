@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "bench": "node packages/knowledge/bench/memory.ts",
     "arch": "depcruise packages apps/desktop/src apps/cli/src --config .dependency-cruiser.cjs",
     "kit:check": "node packages/config/src/cli.ts kit",
     "format": "prettier --write .",

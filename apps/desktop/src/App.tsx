@@ -11,6 +11,7 @@ import { GitView, MrView, TasksView } from './WorkViews.tsx';
 import { handleExternalLinks } from './links.ts';
 import { useAgents, useBranches, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
+import { end } from './perf.ts';
 import { Splash } from './Splash.tsx';
 import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } from './Terminal.tsx';
 
@@ -74,6 +75,13 @@ export function App() {
     [agents, current?.id],
   );
   const activeView = current?.views.find((v) => v.id === current.activeView);
+
+  // RNF-01: each measurement ends with the first paint that shows its result.
+  useEffect(() => {
+    if (client && current) end('startup');
+  }, [client, current]);
+  useEffect(() => end('switch'), [s.active, activeView?.id]);
+  useEffect(() => end('hud'), [agents]);
 
   // The splash plays once per window, in the first terminal that opens.
   const splashUsed = useRef(false);

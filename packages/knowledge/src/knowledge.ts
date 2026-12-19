@@ -45,7 +45,9 @@ export interface KnowledgeOptions {
   git?: Git;
   /**
    * How long a search waits for the query's vector (ms). While the model is not loaded (~1 s
-   * after a while without use) searches answer with BM25 alone and start loading it.
+   * after a while without use) searches answer with BM25 alone and start loading it. The default
+   * leaves room under RNF-02 (p95 < 150 ms): a late vector costs the search its semantic half,
+   * never its deadline.
    */
   queryWaitMs?: number;
 }
@@ -158,6 +160,13 @@ create table if not exists query_log(
 `;
 
 const DAY = 86_400_000;
+const QUERY_CACHE = 256;
+/**
+ * Sections embedded per request. Small on purpose: a search's query waits for the batch already
+ * running (8 sections took ~205 ms with e5-small, 2 take ~47 ms), and the throughput per section
+ * is about the same.
+ */
+const EMBED_BATCH = 2;
 
 /** Words of a query as an FTS5 expression: any word, prefix match, accents folded. */
 export function ftsExpression(q: string): string {
@@ -220,6 +229,8 @@ export class Knowledge {
   private vec: 'on' | 'off' | 'unavailable';
   private vecDim = 0;
   private embedding: Promise<void> | undefined;
+  /** Vectors of recent queries: agents repeat them, and a hit skips the embedder. */
+  private readonly queryVectors = new Map<string, Float32Array>();
   private closed = false;
   /** Serialises index writes (reindex and watcher updates). */
   private queue: Promise<unknown> = Promise.resolve();
@@ -230,7 +241,7 @@ export class Knowledge {
     this.embedder = o.embedder;
     this.now = o.now ?? Date.now;
     this.git = o.git ?? realGit;
-    this.queryWaitMs = o.queryWaitMs ?? 150;
+    this.queryWaitMs = o.queryWaitMs ?? 100;
     const path = o.dbPath ?? join(o.root, '.radome', 'memory', 'index.db');
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
@@ -448,7 +459,7 @@ export class Knowledge {
         for (;;) {
           if (this.closed) return;
           const batch = this.db
-            .prepare('select id, heading, summary, body from section where embedded = 0 limit 8')
+            .prepare(`select id, heading, summary, body from section where embedded = 0 limit ${EMBED_BATCH}`)
             .all() as { id: number; heading: string; summary: string; body: string }[];
           if (!batch.length) return;
           const vectors = await this.embedder!.embed(
@@ -515,6 +526,13 @@ export class Knowledge {
 
   /** The query's vector, or undefined if the embedder takes longer than `queryWaitMs` (it keeps loading). */
   private queryVector(query: string): Promise<Float32Array | undefined> {
+    const key = query.trim().toLowerCase();
+    const cached = this.queryVectors.get(key);
+    if (cached) {
+      this.queryVectors.delete(key);
+      this.queryVectors.set(key, cached);
+      return Promise.resolve(cached);
+    }
     const e = this.embedder!;
     if (e.ready?.() === false) {
       // Load the model in the background; this search does not wait for it.
@@ -522,7 +540,15 @@ export class Knowledge {
       return Promise.resolve(undefined);
     }
     const vector = e.embed([query], 'query').then(
-      ([v]) => v,
+      ([v]) => {
+        // Kept even when it arrives late: the next identical query will not wait.
+        if (v) {
+          this.queryVectors.set(key, v);
+          if (this.queryVectors.size > QUERY_CACHE)
+            this.queryVectors.delete(this.queryVectors.keys().next().value!);
+        }
+        return v;
+      },
       () => undefined,
     );
     let timer: NodeJS.Timeout | undefined;
