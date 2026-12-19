@@ -241,6 +241,16 @@ gantt
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
 
+**Estado (2026-12-19)**: en curso, por entregas. Las de instaladores firmados y auto-update necesitan un certificado de firma y un sitio donde publicar las actualizaciones, que tiene que decidir una persona.
+
+| Entrega | Estado |
+|---|---|
+| 1 · Auditoría de seguridad | Hecho. [Auditoría](../security/01-auditoria-seguridad.md) con diez puntos. Cada ejecución de agente tiene su propia credencial, y radomed decide por la conexión: un agente solo puede consultar, usar la memoria y comprobar su tarea; aprobar, abrir MR, escribir en terminales o tocar la configuración es de la persona, y cada intento queda como `policy.denied` (RNF-06, RNF-07). Un agente no puede hacerse pasar por otro en la memoria, y su entorno ya no lleva credenciales de forja. Abiertos: el token de la persona sigue legible con el mismo usuario de Windows, y el runner de verificación no aísla. Decisión en [ADR-0019](../adr/0019-identidad-del-que-llama.md) |
+| 2 · Rendimiento | Pendiente. Medir y cumplir RNF-01 y RNF-02 (arranque, cambio de sesión, búsqueda en 10 000 secciones) |
+| 3 · Diagnóstico e i18n | Pendiente. Export de diagnóstico sin datos sensibles (RNF-10) y la interfaz en español e inglés (RNF-12) |
+| 4 · Evals de skills | Pendiente. Casos de `kit/evals` con umbrales |
+| 5 · Instaladores, auto-update y E2E | Pendiente. Necesita el certificado y el canal de actualizaciones |
+
 ---
 
 ## Definición de "hecho" (todas las fases)

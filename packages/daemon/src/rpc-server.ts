@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import {
@@ -64,7 +65,7 @@ import {
   type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
-import { estimateTokens } from '@radome/core';
+import { estimateTokens, mayCall, type Caller } from '@radome/core';
 import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@radome/knowledge';
 import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
@@ -272,6 +273,8 @@ export class Daemon {
         this.emit({ type: 'memory.fact', root: k.root, action: 'remembered', fact });
         return fact.id;
       },
+      credential: (id) => this.credential(id),
+      revoke: (id) => this.revoke(id),
       roleGoal: (role: Role) => {
         try {
           return this.kit().roles?.roles[role]?.goal;
@@ -300,6 +303,8 @@ export class Daemon {
               opts.home,
               '--agent',
               a.id,
+              '--credential',
+              this.credential(a.id),
               '--session',
               a.sessionId,
               '--dir',
@@ -597,6 +602,33 @@ export class Daemon {
   }
 
   /** rad flow stop: the agent working the run stops too. */
+  /** Credentials of running agents: credential → agent run, and back. */
+  private readonly credentials = new Map<string, string>();
+  private readonly credentialOf = new Map<string, string>();
+
+  credential(agentRunId: string): string {
+    let c = this.credentialOf.get(agentRunId);
+    if (!c) {
+      c = randomBytes(24).toString('base64url');
+      this.credentials.set(c, agentRunId);
+      this.credentialOf.set(agentRunId, c);
+    }
+    return c;
+  }
+
+  revoke(agentRunId: string): void {
+    const c = this.credentialOf.get(agentRunId);
+    if (c) this.credentials.delete(c);
+    this.credentialOf.delete(agentRunId);
+  }
+
+  /** Who a `daemon.hello` token belongs to, if anyone. */
+  callerFor(token: string): Caller | undefined {
+    if (token === this.opts.token) return { kind: 'person' };
+    const agentRunId = this.credentials.get(token);
+    return agentRunId ? { kind: 'agent', agentRunId } : undefined;
+  }
+
   agentManagerStop(id: string): void {
     this.agentManager.stop(id);
   }
@@ -613,13 +645,15 @@ export class Daemon {
 
 export class ConnectionHandler implements PtySubscriber {
   private authed = false;
+  /** Set by `daemon.hello`: a person, or the agent whose credential it showed. */
+  caller: Caller = { kind: 'person' };
   private closed = false;
   private readonly daemon: Daemon;
   private readonly conn: Connection;
   readonly client: { name: string } = { name: '?' };
 
   get isDesktop(): boolean {
-    return this.authed && this.client.name === 'desktop';
+    return this.authed && this.caller.kind === 'person' && this.client.name === 'desktop';
   }
 
   constructor(daemon: Daemon, conn: Connection) {
@@ -689,11 +723,27 @@ export class ConnectionHandler implements PtySubscriber {
     if (!(method in Methods))
       throw new RpcFailure(RpcErrorCode.MethodNotFound, `method not found: ${method}`);
     const name = method as MethodName;
+    if (name !== 'daemon.hello' && !this.authed)
+      throw new RpcFailure(RpcErrorCode.Unauthorized, 'call daemon.hello first');
+    // Who asks comes before what is asked.
+    const c = this.caller;
+    if (c.kind === 'agent' && !mayCall(c, name)) {
+      const reason = `${name}: solo una persona puede hacerlo, no un agente (${c.agentRunId})`;
+      this.daemon.emit({ type: 'policy.denied', action: name, rule: 'person_only', reason });
+      throw new RpcFailure(RpcErrorCode.PolicyDenied, reason, { kind: 'policy', rule: 'person_only' });
+    }
     const parsed = Methods[name].params.safeParse(params);
     if (!parsed.success)
       throw new RpcFailure(RpcErrorCode.InvalidParams, 'invalid params', parsed.error.issues);
-    if (name !== 'daemon.hello' && !this.authed)
-      throw new RpcFailure(RpcErrorCode.Unauthorized, 'call daemon.hello first');
+    if (c.kind === 'agent') {
+      // An agent is who its credential says, whatever it puts in the call (MemoryScope is
+      // the only place a caller names an agent).
+      if (name.startsWith('memory.'))
+        return this.handle(name, {
+          ...(parsed.data as object | undefined),
+          agentRunId: c.agentRunId,
+        } as MethodParams<typeof name>);
+    }
     return this.handle(name, parsed.data as MethodParams<typeof name>);
   }
 
@@ -705,11 +755,14 @@ export class ConnectionHandler implements PtySubscriber {
     const str = (k: string) => p[k] as string;
     const result = await (async (): Promise<unknown> => {
       switch (name) {
-        case 'daemon.hello':
-          if (p['token'] !== o.token) throw new RpcFailure(RpcErrorCode.Unauthorized, 'bad token');
+        case 'daemon.hello': {
+          const caller = d.callerFor(str('token'));
+          if (!caller) throw new RpcFailure(RpcErrorCode.Unauthorized, 'bad token');
           this.authed = true;
+          this.caller = caller;
           this.client.name = str('client');
-          return { version: o.version, pid: process.pid };
+          return { version: o.version, pid: process.pid, caller };
+        }
         case 'daemon.ping':
           return { pong: true, uptimeMs: d.uptime() };
         case 'daemon.status':

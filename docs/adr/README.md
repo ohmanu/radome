@@ -20,5 +20,6 @@
 | [0016](0016-grafo-de-agentes.md) | El grafo de agentes sale del registro de eventos y se dibuja con React Flow y ELK | Propuesta |
 | [0017](0017-vista-de-memoria.md) | La vista de memoria explora el índice, las relaciones de cada sección y quién la leyó | Propuesta |
 | [0018](0018-oficina-16-bits.md) | La oficina 16 bits se pinta en Canvas 2D desde un paquete puro, sin PixiJS | Propuesta |
+| [0019](0019-identidad-del-que-llama.md) | Cada agente tiene su credencial y radomed decide por la conexión qué puede pedir | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

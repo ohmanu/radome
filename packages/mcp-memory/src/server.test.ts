@@ -188,5 +188,6 @@ describe('arguments', () => {
       tools: ['search', 'recall'],
     });
     expect(parseArgs([]).tools).toHaveLength(5);
+    expect(parseArgs(['--agent', 'a-1', '--credential', 'c']).credential).toBe('c');
   });
 });

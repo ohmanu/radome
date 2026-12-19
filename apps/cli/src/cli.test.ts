@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { RAD_COMMANDS } from '@radome/protocol';
 import { ACTIONS, UsageError, parseArgs } from './args.ts';
 import type { RadClient } from './client.ts';
-import { DaemonUnavailable, RpcCallError } from './client.ts';
+import { DaemonUnavailable, RpcCallError, readInfo } from './client.ts';
 import { Exit, exitFor, getPath, run, viewKind, type Env } from './commands.ts';
 import { completionScript } from './completion.ts';
 import { HELP, mark, table } from './output.ts';
@@ -345,5 +345,24 @@ describe('rad memory (M6)', () => {
     await expect(rad('memory', 'forget')).rejects.toThrow(UsageError);
     expect((await rad('memory', 'recall', '--limit', '5')).lines).toHaveLength(1);
     await expect(rad('memory', 'recall', '--limit', '0')).rejects.toThrow('--limit');
+  });
+});
+
+describe('the token rad shows (RNF-06)', () => {
+  it("uses the person's token, and inside an agent only that agent's credential", () => {
+    const home = mkdtempSync(join(tmpdir(), 'radome-info-'));
+    try {
+      writeFileSync(
+        join(home, 'daemon.json'),
+        JSON.stringify({ port: 1, token: 'person', pid: 2, version: '1' }),
+      );
+      expect(readInfo(home, {})?.token).toBe('person');
+      expect(readInfo(home, { RADOME_AGENT: 'backend-1', RADOME_AGENT_CREDENTIAL: 'c' })?.token).toBe('c');
+      // An agent whose engine dropped the credential gets nothing it can use.
+      expect(readInfo(home, { RADOME_AGENT: 'backend-1' })?.token).toBe('');
+      expect(readInfo(join(home, 'nope'), {})).toBeUndefined();
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

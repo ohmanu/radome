@@ -5,6 +5,7 @@ import type { EngineInfo } from '@radome/protocol';
 import { FakeEngine } from '@radome/providers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
+import { agentEnv } from './agents.ts';
 import { Daemon } from './rpc-server.ts';
 
 type Msg = {
@@ -83,7 +84,20 @@ function setup(store = new SqliteEventStore(':memory:'), fake = new FakeEngine()
     );
     return sent.find((m) => m.id === id)!;
   };
-  return { daemon, fake, call, sent, home };
+  /** Another client of the same daemon (an agent's rad or radome-memory). */
+  const connect = () => {
+    const out: Msg[] = [];
+    const c = daemon.connect({ send: (t) => out.push(JSON.parse(t) as Msg), close: () => {} });
+    let k = 0;
+    return async (method: string, params?: unknown) => {
+      const id = ++k;
+      await c.onMessage(
+        JSON.stringify({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) }),
+      );
+      return out.find((m) => m.id === id)!;
+    };
+  };
+  return { daemon, fake, call, sent, home, connect };
 }
 
 describe('agents', () => {
@@ -347,6 +361,77 @@ describe('agents', () => {
     expect((await two.call('agent.get', { id: 'verifier-1' })).result).toMatchObject({ state: 'paused' });
     expect((await two.call('daemon.status')).result).toMatchObject({ agents: 0 });
     two.daemon.shutdown();
+  });
+});
+
+describe('who is calling (RNF-06, RNF-07)', () => {
+  it('gives each agent run its own credential, lets it do only what an agent may and revokes it when it ends', async () => {
+    const { call, sent, fake, connect } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const dir = tmp();
+    await call('project.init', { dir, stack: ['node-ts'] });
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(join(dir, 'docs', 'a.md'), '# Puertos\n\nEl daemon escucha en local.\n');
+    const id = (await call('agent.ask', { prompt: 'p', role: 'analyst', cwd: dir })).result!['id'] as string;
+    const run = fake.last;
+    const credential = run.opts.env['RADOME_AGENT_CREDENTIAL']!;
+    expect(credential).toMatch(/^[\w-]{32}$/);
+    // Its radome-memory gets the same one.
+    const args = run.opts.request.mcp!.args;
+    expect(args[args.indexOf('--credential') + 1]).toBe(credential);
+
+    const agent = connect();
+    expect((await agent('daemon.hello', { token: credential, client: 'rad' })).result).toMatchObject({
+      caller: { kind: 'agent', agentRunId: id },
+    });
+    // It reads and searches, as itself whatever it claims to be.
+    await agent('memory.search', { dir, agentRunId: 'reviewer-9', query: 'daemon' });
+    const q = sent.filter((m) => (m.params as { type?: string })?.type === 'memory.query').at(-1)!;
+    expect(q.params).toMatchObject({ agentRunId: id });
+    expect((await agent('agent.list')).result).toBeDefined();
+    // What a person decides is refused, and recorded.
+    for (const [method, params] of [
+      ['flow.approve', { taskId: '1' }],
+      ['memory.forget', { dir, id: 'f-1' }],
+      ['pty.write', { id: 'p', data: 'x' }],
+      ['agent.ask', { prompt: 'p', role: 'analyst', cwd: dir }],
+    ] as const) {
+      const r = await agent(method, params);
+      expect(r.error, method).toMatchObject({ code: -32013 });
+    }
+    const denied = sent.filter((m) => (m.params as { type?: string })?.type === 'policy.denied');
+    expect(denied.at(-1)!.params).toMatchObject({ action: 'agent.ask', rule: 'person_only' });
+
+    // The person's connection is unaffected.
+    expect((await call('daemon.hello', { token: 't', client: 'x' })).result).toMatchObject({
+      caller: { kind: 'person' },
+    });
+
+    run.play({ kind: 'done', text: 'ok' } as never);
+    await run.finished;
+    await new Promise((r) => setTimeout(r, 0));
+    const late = connect();
+    expect((await late('daemon.hello', { token: credential, client: 'rad' })).error).toMatchObject({
+      code: -32001,
+    });
+  });
+});
+
+describe("an agent's environment", () => {
+  it('drops forge credentials and says who the agent is', () => {
+    const env = agentEnv(
+      { PATH: 'p', GH_TOKEN: 'x', github_token: 'y', GITLAB_TOKEN: 'z', ANTHROPIC_API_KEY: 'k' },
+      { id: 'backend-1', sessionId: 's' },
+      'c',
+    );
+    expect(env).toEqual({
+      PATH: 'p',
+      ANTHROPIC_API_KEY: 'k',
+      RADOME: '1',
+      RADOME_SESSION: 's',
+      RADOME_AGENT: 'backend-1',
+      RADOME_AGENT_CREDENTIAL: 'c',
+    });
   });
 });
 

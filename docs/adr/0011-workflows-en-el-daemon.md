@@ -31,7 +31,7 @@
 + El runner, la política y la revisión se conectan: el mismo `evidence.json` alimenta `rad mr validate` y los gates del workflow.
 + El scheduler podrá lanzar agentes por estado y decidir cuándo una ejecución pasa a BLOCKED, sin cambiar este modelo.
 − Una ejecución es por tarea, no por worker: dos workers en paralelo sobre la misma tarea los coordinará el scheduler.
-− Las aprobaciones llegan por RPC, sin distinguir a una persona de un agente con shell que ejecute `rad flow approve`. Esa separación (identidad del que llama, token distinto para agentes) queda para la auditoría de seguridad de F9. Mientras tanto, cada decisión queda registrada como `approval.resolved`.
+− Las aprobaciones llegan por RPC, sin distinguir a una persona de un agente con shell que ejecute `rad flow approve`. Esa separación (identidad del que llama, token distinto para agentes) queda para la auditoría de seguridad de F9 (resuelto en ADR-0019). Mientras tanto, cada decisión queda registrada como `approval.resolved`.
 
 ## Alternativas
 - **Pasar a BLOCKED en cuanto falte una precondición, como hace `step()` en core:** con un uso manual, cualquier `advance` adelantado obligaría a una persona a desbloquear. Se mantiene en la máquina pura para el scheduler.

@@ -65,7 +65,10 @@ export const RpcErrorCode = {
   NotFound: -32004,
   Conflict: -32009,
   FailedPrecondition: -32012,
-  /** The policy forbids it (kit/policy.yaml); `data` is `{ kind: 'policy', rule }`. */
+  /**
+   * The policy forbids it (kit/policy.yaml); `data` is `{ kind: 'policy', rule }`. An agent
+   * calling what only a person may gets it too, with the rule `person_only`.
+   */
   PolicyDenied: -32013,
 } as const;
 
@@ -233,9 +236,23 @@ const ComposedStacks = z.object({
 
 /** Request methods: params and result schemas. */
 export const Methods = {
+  /**
+   * `token` is the person's (daemon.json) or the credential of an agent run
+   * (`RADOME_AGENT_CREDENTIAL`): the connection then acts as that agent and may only call what
+   * an agent may (core/caller.ts).
+   */
   'daemon.hello': {
     params: z.object({ token: z.string(), client: z.string() }),
-    result: z.object({ version: z.string(), pid: z.number().int() }),
+    result: z.object({
+      version: z.string(),
+      pid: z.number().int(),
+      caller: z
+        .discriminatedUnion('kind', [
+          z.object({ kind: z.literal('person') }),
+          z.object({ kind: z.literal('agent'), agentRunId: z.string() }),
+        ])
+        .optional(),
+    }),
   },
   'daemon.ping': {
     params: z.object({}).optional(),
