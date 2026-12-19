@@ -102,6 +102,8 @@ export interface DaemonOptions {
   cwd: () => string;
   env?: () => Record<string, string>;
   hub?: HubOptions;
+  /** How radomed ends a terminal's processes when it leaves (main.ts: the whole tree, see releaseAll). */
+  endPty?: (pid: number) => void;
   kitDir?: string;
   /** Override for `doctor.run` (tests). */
   doctor?: (dir?: string) => Promise<DoctorCheck[]>;
@@ -664,7 +666,8 @@ export class Daemon {
     this.scheduler.stop();
     this.agentManager.shutdown();
     this.memory.close();
-    this.hub.killAll();
+    if (this.opts.endPty) this.hub.releaseAll(this.opts.endPty);
+    else this.hub.killAll();
     for (const c of this.connections) c.close(1001, 'daemon shutting down');
     this.opts.store.close();
   }

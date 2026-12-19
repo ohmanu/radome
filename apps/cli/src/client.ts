@@ -135,6 +135,8 @@ export class RadClient {
 
 /** Entry point of radomed inside the workspace (resolved, not imported: clients only speak protocol). */
 export function daemonEntry(): string {
+  // The installed app runs bundles: each entry point is next to the others (scripts/sidecar.ts).
+  if (process.env['RADOME_ENTRY_RADOMED']) return process.env['RADOME_ENTRY_RADOMED'];
   const pkg = createRequire(import.meta.url).resolve('@radome/daemon/package.json');
   return join(dirname(pkg), 'src', 'main.ts');
 }

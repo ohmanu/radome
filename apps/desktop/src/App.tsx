@@ -23,6 +23,7 @@ import { handleExternalLinks } from './links.ts';
 import { useAgents, useBranches, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
 import { end } from './perf.ts';
+import { findUpdate, updatesSupported, type AppUpdate } from './updates.ts';
 import { Splash } from './Splash.tsx';
 import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } from './Terminal.tsx';
 
@@ -142,6 +143,37 @@ export function App() {
     if (t.mark !== 'blocked' && t.mark !== 'waiting' && t.mark !== 'fail')
       setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), 6000);
   }, []);
+
+  // Once per window: an update on offer stays as a notice until it is installed or dismissed.
+  const offerUpdate = useCallback(
+    (u: AppUpdate) =>
+      toast({
+        mark: 'waiting',
+        title: t('RADOME {version} disponible', { version: u.version }),
+        detail: t('Al actualizar, radomed se reinicia con la versión nueva y las terminales se cierran.'),
+        action: {
+          label: t('Actualizar y reiniciar'),
+          run: () => {
+            toast({ mark: 'running', title: t('Descargando RADOME {version}…', { version: u.version }) });
+            // radomed runs from the installed files: it stops before the installer replaces them.
+            void (client?.call('daemon.shutdown', {}).catch(() => undefined) ?? Promise.resolve())
+              .then(() => u.install())
+              .catch((e: Error) =>
+                toast({ mark: 'fail', title: t('NO SE PUDO ACTUALIZAR'), detail: e.message }),
+              );
+          },
+        },
+      }),
+    [client, toast],
+  );
+  const checkedUpdates = useRef(false);
+  useEffect(() => {
+    if (!client || checkedUpdates.current) return;
+    checkedUpdates.current = true;
+    findUpdate()
+      .then((u) => u && offerUpdate(u))
+      .catch(() => undefined); // offline or no release yet: try again next time
+  }, [client, offerUpdate]);
 
   // Issues, MR and CI runs open in the person's browser, also from the native window.
   useEffect(
@@ -300,6 +332,21 @@ export function App() {
               group: t('ACCIONES'),
               label: t('Idioma: según el sistema'),
               run: () => chooseLang('auto'),
+            },
+          ]
+        : []),
+      ...(updatesSupported()
+        ? [
+            {
+              id: 'a:update',
+              group: t('ACCIONES'),
+              label: t('Buscar actualizaciones'),
+              run: () =>
+                findUpdate()
+                  .then((u) => (u ? offerUpdate(u) : toast({ mark: 'pass', title: t('RADOME está al día') })))
+                  .catch((e: Error) =>
+                    toast({ mark: 'fail', title: t('NO SE PUDO BUSCAR ACTUALIZACIONES'), detail: e.message }),
+                  ),
             },
           ]
         : []),

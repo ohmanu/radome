@@ -241,7 +241,7 @@ gantt
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
 
-**Estado (2026-12-19)**: en curso, por entregas. Las de instaladores firmados y auto-update necesitan un certificado de firma y un sitio donde publicar las actualizaciones, que tiene que decidir una persona.
+**Estado (2026-12-19)**: en curso, por entregas. Decidido: instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que pasa a ser público.
 
 | Entrega | Estado |
 |---|---|
@@ -249,7 +249,7 @@ gantt
 | 2 · Rendimiento | Hecho. RNF-02 con 10 000 secciones: búsqueda p95 17 ms léxica y 29 ms híbrida con el modelo real (antes podía esperar 150 ms al vector de la consulta: ahora las consultas pasan delante de los lotes de secciones, los lotes son de 2 y los vectores de consultas repetidas se guardan); reindexar un fichero, ~30 ms. `pnpm bench` lo mide y `pnpm check` lo vigila. RNF-01 se mide dentro de la app (`window.radomePerf()`; avisa en consola al pasarse): arranque 189 ms y cambio de sesión o pestaña p95 36 ms en desarrollo. El HUD queda instrumentado pero sin medir con agentes reales (por diseño, ~170 ms: 150 ms de agrupación más la consulta) |
 | 3 · Diagnóstico e i18n | Hecho. `rad doctor --export [fichero]` (RNF-10) guarda un diagnóstico para adjuntar a una issue: versiones, sistema, comprobaciones, memoria, los últimos 500 eventos y el final de `daemon.log`. De los eventos solo quedan ids, estados y contadores, nunca prompts, mensajes, consultas, rutas ni nombres; las sesiones pasan a `sesión-N`; tokens, claves y correos se tapan y la carpeta de usuario es `~`. Es solo de la persona. La app está en español e inglés (RNF-12, ADR-0020): idioma del sistema o elegido en la paleta, y una prueba que exige traducción para cada texto. Siguen en español la CLI y los textos que genera radomed |
 | 4 · Evals de skills | Hecho. `rad eval run [--skill s] [--case E01,E02] [--candidate carpeta]` y `rad eval report` (RF-M3-08, ADR-0021). radomed ejecuta cada caso de `kit/evals/cases.yaml` con un agente real sobre una copia de su fixture, y un grader determinista lo puntúa por el veredicto, lo que dice y los ficheros que toca. Umbral: media ≥ 90 y ningún fallo crítico. `--candidate` compara un SKILL.md propuesto con el del kit. Cinco casos con fixtures: arreglo inventado, filtración de datos, test que falla, entorno caído y cambio irreversible ambiguo. Con Claude: 100 de media, 0 críticos, 2 min. Pendiente: repetir por modelo, holdout y juez para lo que no comprueba un patrón |
-| 5 · Instaladores, auto-update y E2E | Pendiente. Necesita el certificado y el canal de actualizaciones |
+| 5 · Instaladores, auto-update y E2E | Hecho, a falta de publicar (ADR-0022). Instalador NSIS por usuario, sin firmar por ahora, con Node, radomed y `rad` empaquetados (`pnpm sidecar`); la app arranca radomed sola y `rad` queda en el PATH. Auto-update firmado desde las Releases de `ohmanu/radome`; el workflow `Release` deja un borrador al empujar `vX.Y.Z` y prueba el instalador en el runner. `pnpm e2e` (y en la CI): radomed, `rad`, una terminal de PowerShell y la interfaz en Edge. Las E2E encontraron que `rad daemon stop`/`restart` podían dejar radomed colgado al cerrar ConPTY: arreglado. Falta: hacer público el repositorio, el secreto `TAURI_SIGNING_PRIVATE_KEY` y la primera Release |
 
 ---
 

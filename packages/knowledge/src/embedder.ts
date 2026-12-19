@@ -69,7 +69,10 @@ export class WorkerEmbedder implements Embedder {
     this.model = o.model ?? DEFAULT_MODEL;
     this.cacheDir = o.cacheDir;
     this.idleMs = o.idleMs ?? 10 * 60_000;
-    this.workerPath = o.workerPath ?? fileURLToPath(new URL('./embed-worker.ts', import.meta.url));
+    this.workerPath =
+      o.workerPath ??
+      process.env['RADOME_ENTRY_EMBED'] ??
+      fileURLToPath(new URL('./embed-worker.ts', import.meta.url));
   }
 
   embed(texts: string[], kind: 'query' | 'passage'): Promise<Float32Array[]> {

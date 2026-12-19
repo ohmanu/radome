@@ -1,5 +1,14 @@
 /** English texts of the interface, keyed by the Spanish source (RNF-12, see i18n.ts). */
 export const EN: Readonly<Record<string, string>> = {
+  'RADOME {version} disponible': 'RADOME {version} available',
+  'Al actualizar, radomed se reinicia con la versión nueva y las terminales se cierran.':
+    'Updating restarts radomed with the new version and closes the terminals.',
+  'Actualizar y reiniciar': 'Update and restart',
+  'Descargando RADOME {version}…': 'Downloading RADOME {version}…',
+  'NO SE PUDO ACTUALIZAR': 'COULD NOT UPDATE',
+  'Buscar actualizaciones': 'Check for updates',
+  'RADOME está al día': 'RADOME is up to date',
+  'NO SE PUDO BUSCAR ACTUALIZACIONES': 'COULD NOT CHECK FOR UPDATES',
   '(sin descripción)': '(no description)',
   '+{n} fuera de la oficina: no caben más mesas.': '+{n} outside the office: no more desks fit.',
   ACCIONES: 'ACTIONS',

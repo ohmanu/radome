@@ -34,6 +34,8 @@ function daemonInfo(): Plugin {
 export default defineConfig({
   plugins: [react(), daemonInfo()],
   clearScreen: false,
+  // The E2E tests run their own Vite next to `pnpm dev`: each keeps its own dependency cache.
+  ...(process.env['RADOME_VITE_CACHE'] ? { cacheDir: process.env['RADOME_VITE_CACHE'] } : {}),
   server: { port: 1420, strictPort: true, host: '127.0.0.1', watch: { ignored: ['**/src-tauri/**'] } },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: { target: 'es2022', sourcemap: true },

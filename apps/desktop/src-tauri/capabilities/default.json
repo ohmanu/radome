@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Ventana principal: los comandos propios de RADOME y las notificaciones del sistema.",
+  "description": "Ventana principal: los comandos propios de RADOME, las notificaciones del sistema y las actualizaciones.",
   "windows": ["main"],
-  "permissions": ["core:default", "notification:default"]
+  "permissions": ["core:default", "notification:default", "updater:default", "process:allow-restart"]
 }

@@ -47,7 +47,9 @@ export const splashArgs = (python: string, script: string): string[] => [
  */
 export function writeRadShim(home: string, node = process.execPath): string {
   const dir = join(home, 'bin');
-  const cli = fileURLToPath(new URL('../../../apps/cli/src/main.ts', import.meta.url));
+  const cli =
+    process.env['RADOME_ENTRY_RAD'] ??
+    fileURLToPath(new URL('../../../apps/cli/src/main.ts', import.meta.url));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'rad.cmd'), `@"${node}" "${cli}" %*\r\n`);
   return dir;

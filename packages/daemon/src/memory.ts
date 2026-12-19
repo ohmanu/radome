@@ -186,6 +186,8 @@ export function roleTools(
 
 /** Where radome-memory's entry point is (resolved, so it works from any working folder). */
 export function mcpEntry(): string {
+  // The installed app runs bundles: each entry point is next to the others (scripts/sidecar.ts).
+  if (process.env['RADOME_ENTRY_MEMORY']) return process.env['RADOME_ENTRY_MEMORY'];
   return join(
     dirname(createRequire(import.meta.url).resolve('@radome/mcp-memory/package.json')),
     'src',
