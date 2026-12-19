@@ -1,5 +1,6 @@
 import type { AgentRun, AgentState } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
+import { retryDelay } from './App.tsx';
 import { alertText, alertsFor, snapshot } from './alerts.ts';
 import { resolveDocPath, splitTarget } from './DocsView.tsx';
 import { externalUrl } from './links.ts';
@@ -126,5 +127,11 @@ describe('analysed marks (RF-M7-05)', () => {
     expect(readersLine(d)).toMatch(/^persona ×2 · .+ — analyst-1 ×2 · .+$/);
     expect(readersLine(docReaders([]))).toBe('');
     expect(readersLine(undefined)).toBe('');
+  });
+});
+
+describe('reconnection', () => {
+  it('waits 1, 2, 4 and 8 s, then every 10 s', () => {
+    expect([0, 1, 2, 3, 4, 9].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 10_000, 10_000]);
   });
 });

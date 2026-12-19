@@ -224,6 +224,7 @@ export const EN: Readonly<Record<string, string>> = {
   Recargar: 'Reload',
   'Reindexa el proyecto': 'Reindexes the project',
   Reintentar: 'Retry',
+  'Reintentando sola cada {s} s.': 'Retrying on its own every {s} s.',
   'Relaciones de la sección': "The section's relations",
   'Renombra la sesión': 'Renames the session',
   'Reproduce la animación de arranque': 'Plays the startup animation',

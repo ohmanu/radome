@@ -29,7 +29,10 @@ import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } fro
 type Link =
   | { state: 'connecting' }
   | { state: 'ready'; client: DaemonClient; version: string; splash: boolean }
-  | { state: 'down'; reason: string };
+  | { state: 'down'; reason: string; attempt: number };
+
+/** Wait before the next reconnection: 1, 2, 4, 8 s, then every 10 s while radomed is down. */
+export const retryDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 10_000);
 
 export function dtg(d = new Date()): string {
   const M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -50,25 +53,42 @@ export function App() {
   const [splash, setSplash] = useState(false);
   const [naming, setNaming] = useState(false);
 
-  const connect = useCallback(() => {
-    setLink({ state: 'connecting' });
+  // The client in use (or being tried), closed when the window goes away.
+  const live = useRef<DaemonClient | undefined>(undefined);
+  /** `quiet`: an automatic retry, which keeps the notice on screen instead of «Conectando…». */
+  const connect = useCallback((o: { quiet?: boolean } = {}) => {
+    if (!o.quiet) setLink({ state: 'connecting' });
     const client = new DaemonClient();
+    live.current = client;
     findDaemon()
       .then((ep) => client.connect(ep))
       .then(async (hello) => {
         client.onClose = (reason) =>
-          setLink({ state: 'down', reason: `${t('conexión cerrada')}: ${reason}` });
+          setLink({ state: 'down', reason: `${t('conexión cerrada')}: ${reason}`, attempt: 0 });
         const ui = await client.call('ui.splash', {}).catch(() => ({ enabled: false }));
         setLink({ state: 'ready', client, version: hello.version, splash: ui.enabled });
       })
-      .catch((e: Error) => setLink({ state: 'down', reason: e.message }));
-    return client;
+      .catch((e: Error) =>
+        setLink((l) => ({
+          state: 'down',
+          reason: e.message,
+          attempt: o.quiet && l.state === 'down' ? l.attempt + 1 : 0,
+        })),
+      );
   }, []);
 
   useEffect(() => {
-    const c = connect();
-    return () => c.close();
+    connect();
+    return () => live.current?.close();
   }, [connect]);
+
+  // radomed restarted or not up yet: keep trying, so the window comes back on its own.
+  const retryIn = link.state === 'down' ? retryDelay(link.attempt) : undefined;
+  useEffect(() => {
+    if (retryIn === undefined) return;
+    const timer = setTimeout(() => connect({ quiet: true }), retryIn);
+    return () => clearTimeout(timer);
+  }, [link, retryIn, connect]);
 
   useEffect(() => {
     const t = setInterval(() => setClock(dtg()), 15_000);
@@ -480,7 +500,8 @@ export function App() {
                   cmd: 'rad daemon start',
                 })}
               </p>
-              <button className="btn pri" type="button" onClick={connect}>
+              <p className="mut">{t('Reintentando sola cada {s} s.', { s: (retryIn ?? 0) / 1000 })}</p>
+              <button className="btn pri" type="button" onClick={() => connect()}>
                 {t('Reintentar')}
               </button>
             </div>
