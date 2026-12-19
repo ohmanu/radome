@@ -226,11 +226,13 @@ gantt
 
 | Entregable | Detalle |
 |---|---|
-| `packages/viz-office` | PixiJS, tilemap de oficina, cámara cenital, pathfinding, animaciones de estado (pensando, escribiendo, consultando, bloqueado). |
+| `packages/viz-office` | Oficina en Canvas 2D (no PixiJS, ver ADR-0018), plano de oficina, cámara cenital, pathfinding, animaciones de estado (pensando, escribiendo, consultando, bloqueado). |
 | Skins | Sprite base + palette swap por rol × motor; insignias genéricas. |
 | Mobiliario semántico | Archivador = memoria, estantería = docs, pizarra = plan, sala de pruebas = verificación. |
 | `rad agents --skins` | Galería completa con leyenda. |
 | Accesibilidad | Pausa de animaciones, leyenda textual, `prefers-reduced-motion`. |
+
+**Estado (2026-12-19)**: hecha, en una entrega. El paquete puro `@radome/viz-office` contiene las skins, la actividad, el plano, las rutas, la escena y el dibujo, y lo comparten la app y la CLI. La pestaña AGENTES tiene los modos OFICINA y SKINS. En la oficina, cada agente es una persona en su mesa que camina al archivador, a la estantería, a la pizarra o a la sala de pruebas según la herramienta que usa, y lleva una marca si piensa, espera, está bloqueado o falló. Al lado, una lista lo dice en palabras; la animación se pausa y respeta `prefers-reduced-motion`. `rad agents --graphic --cute` y `rad agents --skins` abren esos modos; sin ventana, imprimen la oficina en una tabla y la galería en color. Se pinta en Canvas 2D en lugar de PixiJS: decisión en [ADR-0018](../adr/0018-oficina-16-bits.md).
 
 ## F9 · Endurecimiento y 1.0 (2 sem)
 

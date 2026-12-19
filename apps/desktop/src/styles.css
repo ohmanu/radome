@@ -1480,3 +1480,104 @@ a.chip {
   color: var(--graphite);
   font-size: 11px;
 }
+
+/* AGENTES as the 16-bit office (ADR-0018): pixels on paper, the legend in words beside it. */
+.av-body.office {
+  grid-template-rows: minmax(260px, 1fr) minmax(0, 28%);
+}
+.av-body.office .av-detail {
+  border-top: 1px solid var(--rule);
+  overflow: auto;
+}
+.of-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  min-height: 0;
+}
+.of-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+.of-canvas,
+.of-sprite {
+  image-rendering: pixelated;
+  display: block;
+}
+.of-canvas {
+  cursor: pointer;
+  outline: var(--stroke) solid var(--ink);
+}
+.of-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  border-left: 1px solid var(--rule);
+  font-size: 11px;
+}
+.of-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.of-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.of-legend button {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ash);
+  padding: 4px 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.of-legend button.on {
+  background: var(--paper2);
+  box-shadow: inset 3px 0 0 var(--navy);
+}
+.of-key {
+  margin: 0;
+}
+.av-body.skins {
+  overflow: auto;
+}
+.of-gallery {
+  padding: 16px;
+}
+.of-gallery table {
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.of-gallery th,
+.of-gallery td {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--ash);
+  text-align: left;
+  vertical-align: middle;
+}
+.of-gallery thead th {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid var(--rule);
+}
+.of-gallery p {
+  max-width: 70ch;
+}

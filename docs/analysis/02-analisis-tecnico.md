@@ -68,7 +68,7 @@ flowchart TB
 | UI | **React 19 + Vite + TanStack Router/Query + Zustand** | Ecosistema, velocidad de desarrollo, estado simple. | — |
 | Terminal | **xterm.js** (WebGL renderer) + `node-pty` en el daemon | Estándar de facto (VS Code). | — |
 | Vista esquemática | **React Flow (xyflow) + ELK.js** | Grafos interactivos con layout automático. | Cytoscape. |
-| Vista cute 16 bits | **PixiJS 8** + spritesheets pixel-art + *palette swap* | GPU, pixel-perfect, skins por paleta sin multiplicar assets. | Phaser (más pesado de lo necesario). |
+| Vista cute 16 bits | **Canvas 2D** + sprites pixel-art + *palette swap* (ADR-0018; se propuso PixiJS 8) | Pixel-perfect, skins por paleta sin multiplicar assets, la misma fuente de píxeles para la terminal, sin WebGL. | PixiJS 8 (sobra para esta escena); Phaser (más pesado de lo necesario). |
 | TUI | **Ink 5** (React en terminal) | Reutiliza componentes/estado y conocimiento React. | blessed. |
 | CLI | **Commander / clipanion** + `@clack/prompts` | Subcomandos, ayuda, autocompletado, prompts interactivos. | yargs. |
 | Markdown | **unified (remark/rehype) + Shiki + Mermaid** | GFM completo, resaltado de calidad, diagramas. | markdown-it. |
@@ -102,7 +102,7 @@ radome/
     mcp-memory/         # servidor MCP radome-memory
     ui/                 # design system (tokens, componentes, iconos)
     viz-graph/          # vista esquemática
-    viz-office/         # oficina 16 bits (PixiJS) + skins
+    viz-office/         # oficina 16 bits (Canvas 2D) + skins
     md-viewer/          # render Markdown + Mermaid
     config/             # esquema y carga de .radome/, perfiles de stack
   kit/                  # plantillas: perfiles de stack, roles, skills propias, workflows

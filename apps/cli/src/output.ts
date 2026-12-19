@@ -50,6 +50,8 @@ AGENTES Y MOTORES
                                   también rad ask '@rol' "…" (en PowerShell, @rol sin comillas no llega)
   rad agents                      visor en vivo (q para salir)
   rad agents --graphic            grafo de agentes, artefactos, memoria y documentos
+  rad agents --graphic --cute     oficina 16 bits: cada agente, una persona en su mesa o en un mueble
+  rad agents --skins              galería de skins por rol y motor, con su leyenda
   rad agent [list|pause|resume|stop] <agente>
   rad agent reassign <agente> --engine motor [--model modelo]
   rad compact [<agente>]          resume a memoria y reinicia limpio (sin agente: el de más contexto)

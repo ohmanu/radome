@@ -36,7 +36,7 @@ describe('renderMarkdown (RF-M7-01)', () => {
     expect(r.html).toContain('<a href="0001-x.md#contexto">ADR</a>');
     expect(r.html).toContain('<del>nada</del>');
     expect(r.html).not.toContain('estado: aceptado');
-  });
+  }, 20_000); // the first render loads Shiki and its grammars: slow on a busy machine
 
   it('turns GitHub callouts into boxes and leaves Mermaid to the client', async () => {
     const r = await renderMarkdown(

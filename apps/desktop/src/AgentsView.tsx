@@ -11,24 +11,36 @@ import {
 } from '@radome/ui';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { OfficeView, SkinsGallery } from './OfficeView.tsx';
 
 // React Flow and ELK (~1.5 MB) load the first time a graph is shown.
 const AgentGraphView = lazy(() =>
   import('./AgentGraphView.tsx').then((m) => ({ default: m.AgentGraphView })),
 );
 
-type Mode = 'table' | 'graph';
+const MODES = ['table', 'graph', 'office', 'skins'] as const;
+type Mode = (typeof MODES)[number];
+const MODE_LABEL: Record<Mode, string> = {
+  table: 'TABLA',
+  graph: 'GRAFO',
+  office: 'OFICINA',
+  skins: 'SKINS',
+};
+const isMode = (m: string | null): m is Mode => MODES.includes(m as Mode);
 const modeKey = (sessionId: string) => `radome.agents.mode.${sessionId}`;
-const readMode = (sessionId: string): Mode =>
-  localStorage.getItem(modeKey(sessionId)) === 'graph' ? 'graph' : 'table';
+const readMode = (sessionId: string): Mode => {
+  const m = localStorage.getItem(modeKey(sessionId));
+  return isMode(m) ? m : 'table';
+};
 
 /**
- * `rad agents --graphic` opens AGENTES as a graph (`view.mode`). Recorded here, for the whole
+ * `rad agents --graphic` opens AGENTES as a graph, `--cute` as the office and `--skins` as the
+ * gallery (`view.mode`). Recorded here, for the whole
  * app, so a view that is not mounted yet opens in that mode.
  */
 export function trackAgentModes(client: DaemonClient): () => void {
   return client.on('rad.event', (e) => {
-    if (e.type === 'view.mode' && e.viewId === 'agents' && (e.mode === 'graph' || e.mode === 'table'))
+    if (e.type === 'view.mode' && e.viewId === 'agents' && isMode(e.mode))
       localStorage.setItem(modeKey(e.sessionId), e.mode);
   });
 }
@@ -65,7 +77,7 @@ export function AgentsView({
     () =>
       client.on('rad.event', (e) => {
         if (e.type === 'view.mode' && e.sessionId === sessionId && e.viewId === 'agents')
-          setModeState(e.mode === 'graph' ? 'graph' : 'table');
+          setModeState(isMode(e.mode) ? e.mode : 'table');
       }),
     [client, sessionId],
   );
@@ -91,12 +103,11 @@ export function AgentsView({
       <header className="av-head">
         <b>AGENTES</b>
         <span className="dv-modes" role="group" aria-label="Cómo se muestran">
-          <button type="button" className={mode === 'table' ? 'on' : ''} onClick={() => setMode('table')}>
-            TABLA
-          </button>
-          <button type="button" className={mode === 'graph' ? 'on' : ''} onClick={() => setMode('graph')}>
-            GRAFO
-          </button>
+          {MODES.map((m) => (
+            <button key={m} type="button" className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
+              {MODE_LABEL[m]}
+            </button>
+          ))}
         </span>
         <span className="mut">
           {shown.filter((a) => isWorking(a.state)).length} trabajando · {shown.length} en total
@@ -106,9 +117,15 @@ export function AgentsView({
           sesiones
         </label>
       </header>
-      {shown.length ? (
-        <div className={`av-body${mode === 'graph' ? ' graph' : ''}`}>
-          {mode === 'graph' ? (
+      {mode === 'skins' ? (
+        <div className="av-body skins">
+          <SkinsGallery />
+        </div>
+      ) : shown.length ? (
+        <div className={`av-body${mode === 'table' ? '' : ` ${mode}`}`}>
+          {mode === 'office' ? (
+            <OfficeView agents={shown} selected={current?.id} onSelect={setSelected} />
+          ) : mode === 'graph' ? (
             <Suspense fallback={<p className="mut tb-pad">cargando el grafo…</p>}>
               <AgentGraphView
                 client={client}

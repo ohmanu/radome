@@ -10,6 +10,17 @@ import {
   type DoctorCheck,
   type Session,
 } from '@radome/protocol';
+import {
+  DEFAULT_INKS,
+  DRESS,
+  ENGINES,
+  ENGINE_FILL,
+  FILL_LABEL,
+  ROLES,
+  activityOf,
+  ansiGallery,
+  legendLines,
+} from '@radome/viz-office';
 import { graphLines } from './agent-graph-text.ts';
 import { ACTIONS, UsageError, flagList, flagStr, type Parsed } from './args.ts';
 import {
@@ -194,13 +205,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
       case 'reflect':
         return await reflectCmd(client, p, workEnv(env));
       case 'agents':
-        if (p.flags['cute'] || p.flags['skins'])
-          return {
-            code: Exit.OK,
-            lines: [
-              'La oficina 16 bits (--cute) y la galería de skins llegan en F8. De momento: rad agents --graphic',
-            ],
-          };
+        if (p.flags['skins']) return await officeCmd(client, p, env, 'skins');
+        if (p.flags['cute']) return await officeCmd(client, p, env, 'office');
         if (p.flags['graphic']) return await graphCmd(client, p, env);
         if (env.json || !env.tui)
           return await agentCmd(
@@ -342,6 +348,49 @@ async function open(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
  * rad agents --graphic: AGENTES as a graph in the RADOME window; with none, the handoff chains
  * as text (ADR-0016).
  */
+/**
+ * `rad agents --graphic --cute` (the 16-bit office) and `rad agents --skins` (the gallery):
+ * with a RADOME window, the AGENTES tab in that mode; without one, the same in words (and the
+ * skins in colour, when the terminal has it).
+ */
+async function officeCmd(c: RadClient, p: Parsed, env: Env, mode: 'office' | 'skins'): Promise<Outcome> {
+  const sessionId = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  const what = mode === 'office' ? 'oficina' : 'skins';
+  if (gui && !env.json) {
+    const r = await c.call('view.open', { ...(sessionId ? { sessionId } : {}), kind: 'agents', mode });
+    return ok([`${mark('ok', env.style)} AGENTES · ${what} · pestaña de la sesión ${r.session.name}`], r);
+  }
+  if (mode === 'skins') {
+    const data = ROLES.map((role) => ({
+      role,
+      insignia: DRESS[role].insignia,
+      engines: Object.fromEntries(ENGINES.map((e) => [e, FILL_LABEL[ENGINE_FILL[e]]])),
+    }));
+    if (env.json) return ok([], { skins: data });
+    return ok(env.style.color ? [...ansiGallery(DEFAULT_INKS), '', ...legendLines()] : legendLines(), {
+      skins: data,
+    });
+  }
+  const all = !!p.flags['all'] || !sessionId;
+  const { agents } = await c.call('agent.list', all ? { all: true } : { sessionId });
+  const rows = agents.map((a) => ({ id: a.id, role: a.role, engine: a.engine, ...activityOf(a) }));
+  if (env.json) return ok([], { agents: rows });
+  const present = rows.filter((r) => r.present);
+  if (!present.length) return ok(['La oficina está vacía: no hay agentes.'], { agents: rows });
+  return ok(
+    [
+      ...table(
+        ['AGENTE', 'ROL · MOTOR', 'DÓNDE Y QUÉ'],
+        present.map((r) => [r.id, `${r.role} · ${r.engine}`, r.label]),
+      ),
+      '',
+      'Con una ventana de RADOME abierta, rad agents --graphic --cute dibuja la oficina en la pestaña AGENTES.',
+    ],
+    { agents: rows },
+  );
+}
+
 async function graphCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
   const sessionId = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
   const { gui } = await c.call('daemon.status');

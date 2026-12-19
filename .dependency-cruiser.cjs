@@ -34,6 +34,15 @@ module.exports = {
       },
     },
     {
+      name: 'viz-office-is-pure',
+      comment: 'The 16-bit office draws on any 2D canvas or a terminal: only protocol, no IO, no daemon.',
+      severity: 'error',
+      from: { path: pkg('viz-office'), pathNot: '\.test\.ts$' },
+      to: {
+        path: '^packages/(?!(viz-office|protocol)/)|^(fs|node:fs|child_process|node:child_process|net|node:net|os|node:os)$',
+      },
+    },
+    {
       name: 'mcp-memory-is-a-client',
       comment:
         'radome-memory runs inside each engine and only speaks protocol to radomed: no index, no services, no daemon.',
@@ -44,10 +53,10 @@ module.exports = {
     {
       name: 'clients-only-talk-protocol',
       comment:
-        'desktop and cli never import the daemon or services: they speak protocol over RPC (and use ui). Tests may run an in-process daemon.',
+        'desktop and cli never import the daemon or services: they speak protocol over RPC (and use ui and viz-office). Tests may run an in-process daemon.',
       severity: 'error',
       from: { path: '^apps/', pathNot: '\.test\.tsx?$' },
-      to: { path: '^packages/(?!(protocol|ui)/)' },
+      to: { path: '^packages/(?!(protocol|ui|viz-office)/)' },
     },
     {
       name: 'no-unresolvable',

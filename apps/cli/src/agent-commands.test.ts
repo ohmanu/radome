@@ -224,7 +224,12 @@ describe('rad ask and rad agent', () => {
       '',
       '* trabajando · con una ventana de RADOME abierta, rad agents --graphic lo dibuja en la pestaña AGENTES.',
     ]);
-    expect((await rad('agents', '--cute')).lines[0]).toContain('F8');
+    expect((await rad('agents', '--graphic', '--cute')).lines).toEqual([
+      'La oficina está vacía: no hay agentes.',
+    ]);
+    const skins = await rad('agents', '--skins');
+    expect(skins.lines.join('\n')).toContain('verifier          gorra y portapapeles');
+    expect((skins.data as { skins: unknown[] }).skins).toHaveLength(9);
     const tui = vi.fn(async () => {});
     env.tui = tui;
     expect(await rad('agents')).toEqual({ code: 0, lines: [] });
