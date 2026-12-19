@@ -63,6 +63,8 @@ export const RAD_COMMANDS: readonly RadCommand[] = [
   { usage: 'rad flow start [tarea]', insert: 'rad flow start ', summary: 'La tarea entra en su workflow' },
   { usage: 'rad compact [agente]', insert: 'rad compact', summary: 'Compacta el contexto de un agente' },
   { usage: 'rad reflect', insert: 'rad reflect', summary: 'Fallos que se repiten → reglas y tareas' },
+  { usage: 'rad eval run', insert: 'rad eval run', summary: 'Evalúa las skills del kit con agentes' },
+  { usage: 'rad eval report', insert: 'rad eval report', summary: 'Resultado de los últimos evals' },
   { usage: 'rad skills list', insert: 'rad skills list', summary: 'Packs y skills del proyecto' },
   {
     usage: 'rad skills add <fuente>',

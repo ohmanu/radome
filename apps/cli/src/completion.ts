@@ -22,6 +22,7 @@ const RESOURCES = [
   'skills',
   'compact',
   'reflect',
+  'eval',
   'daemon',
   'splash',
   'completion',
@@ -53,6 +54,7 @@ const FLAGS: Record<string, string[]> = {
   flow: ['--workflow', '--alt', '--gate', '--note', '--all'],
   skills: ['--name', '--ref', '--path', '--include', '--force'],
   reflect: ['--days', '--min', '--apply'],
+  eval: ['--skill', '--case', '--candidate', '--engine', '--model', '--timeout', '--detach'],
   splash: ['--static'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

@@ -13,6 +13,6 @@ for (const p of problems) console.log(`${p.level === 'error' ? 'FAIL' : 'WARN'} 
 const count = (o: object) => Object.keys(o).length;
 console.log(
   `${ok ? 'PASS' : 'FAIL'}  kit: ${count(kit.roles?.roles ?? {})} roles · ${count(kit.workflows)} workflows · ` +
-    `${count(kit.stacks)} stacks · ${count(kit.skills)} skills · ${problems.filter((p) => p.level === 'warning').length} avisos`,
+    `${count(kit.stacks)} stacks · ${count(kit.skills)} skills · ${kit.evals?.cases.length ?? 0} evals · ${problems.filter((p) => p.level === 'warning').length} avisos`,
 );
 process.exit(ok ? 0 : 3);

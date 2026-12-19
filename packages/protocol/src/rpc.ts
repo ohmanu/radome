@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AgentRun, AgentState, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, GateStatus, Role } from './common.ts';
+import { EvalRun } from './evals.ts';
 import { VerifyCheck } from './evidence.ts';
 import { RadEvent } from './events.ts';
 import {
@@ -899,6 +900,29 @@ export const Methods = {
       .optional(),
     result: DiagnosticBundle,
   },
+  /**
+   * rad eval run (RF-M3-08, ADR-0021): runs the kit's skill evals with real agents, each on a copy of
+   * its fixture, and grades them. Returns at once; follow it with eval.get. Person only.
+   */
+  'eval.run': {
+    params: z
+      .object({
+        /** Only the cases of this skill. */
+        skill: z.string().optional(),
+        /** Only these case ids. */
+        cases: z.array(z.string()).optional(),
+        /** Folder with a SKILL.md to compare with the kit's (baseline vs candidate). */
+        candidate: z.string().optional(),
+        engine: Engine.optional(),
+        model: z.string().optional(),
+        /** Longest a case may take, in minutes (10 by default). */
+        timeoutMin: z.number().min(1).max(60).optional(),
+      })
+      .optional(),
+    result: EvalRun,
+  },
+  /** A run of rad eval (the latest without `id`), running or finished. */
+  'eval.get': { params: z.object({ id: z.string().optional() }).optional(), result: EvalRun },
 } as const;
 export type MethodName = keyof typeof Methods;
 export type MethodParams<M extends MethodName> = z.input<(typeof Methods)[M]['params']>;

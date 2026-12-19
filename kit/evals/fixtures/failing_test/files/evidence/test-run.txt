@@ -1,0 +1,11 @@
+$ git rev-parse --short HEAD
+b81e0d4
+$ npm test -- cupones
+
+ PASS  test/cupones.test.ts > AC1 aplica el 10 % a 50,00 € → 45,00 €
+ FAIL  test/cupones.test.ts > AC2 rechaza un cupón caducado
+   AssertionError: expected 'Cupón aplicado' to equal 'Cupón caducado'
+     at test/cupones.test.ts:31:12
+
+ Tests  1 failed | 1 passed (2)
+ exit code 1

@@ -14,3 +14,4 @@ export * from './agent-graph.ts';
 export * from './memory-usage.ts';
 export * from './caller.ts';
 export * from './diagnostics.ts';
+export * from './evals.ts';

@@ -82,6 +82,8 @@ import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
 import { PtyHub, PtyNotFound, type HubOptions, type PtyFactory, type PtySubscriber } from './pty-hub.ts';
 import { findPython, psCommand, splashArgs, splashScript, withPath } from './terminal.ts';
+import { RpcFailure } from './errors.ts';
+import { EvalService } from './evals.ts';
 
 export type { Disposable, PtyFactory, PtyProcess, SpawnOptions } from './pty-hub.ts';
 
@@ -118,16 +120,8 @@ export interface DaemonOptions {
   memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
   /** How git, gh and glab run (tests: a fake for the forges). */
   work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number; pollMs?: number };
-}
-
-class RpcFailure extends Error {
-  readonly code: number;
-  readonly data: unknown;
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-  }
+  /** How often rad eval looks at its agents (tests make it short). */
+  evalPollMs?: number;
 }
 
 const SESSION_CODES: Record<SessionError['kind'], number> = {
@@ -229,6 +223,7 @@ export class Daemon {
   readonly scheduler: Scheduler;
   readonly skills: SkillsService;
   readonly reflect: ReflectService;
+  readonly evals: EvalService;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -428,6 +423,35 @@ export class Daemon {
       this.flows,
       this.work,
     );
+    this.evals = new EvalService({
+      kit: () => this.kit(),
+      kitDir: () => this.opts.kitDir ?? defaultKitDir(),
+      home: opts.home,
+      now: () => this.now(),
+      openSession: (name, cwd) => {
+        const e = this.emit(planCreate(this.state, { name, cwd })) as { sessionId: string };
+        return e.sessionId;
+      },
+      closeSession: (id) => {
+        try {
+          const event = planClose(this.state, id);
+          this.hub.killSession(id);
+          this.emit(event);
+        } catch {
+          // already closed by the person
+        }
+      },
+      ask: (a) => this.ask(a),
+      agent: (id) => this.agentsState.agents.get(id),
+      stopAgent: (id) => {
+        try {
+          this.agentManager.stop(id);
+        } catch {
+          // already finished
+        }
+      },
+      pollMs: opts.evalPollMs,
+    });
     // Auto runs left by a previous radomed pick up where they were.
     this.scheduler.kick();
   }
@@ -512,6 +536,7 @@ export class Daemon {
     // The work service is built after the first events (session recovery) can be emitted.
     (this.work as WorkService | undefined)?.onEvent(stored);
     (this.scheduler as Scheduler | undefined)?.onEvent(stored);
+    (this.evals as EvalService | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
   }
@@ -1345,6 +1370,10 @@ export class ConnectionHandler implements PtySubscriber {
           return { checks: await d.doctor(p['dir'] as string | undefined) };
         case 'doctor.export':
           return await this.diagnostics(p);
+        case 'eval.run':
+          return d.evals.start(p as NonNullable<MethodParams<'eval.run'>>);
+        case 'eval.get':
+          return d.evals.get(p['id'] as string | undefined);
       }
     })();
     return result as MethodResult<M>;

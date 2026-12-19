@@ -54,6 +54,10 @@ const VALUED = new Set([
   'include',
   'days',
   'min',
+  'skill',
+  'case',
+  'candidate',
+  'timeout',
 ]);
 
 /** Resources whose second word is an action, not an argument. */
@@ -69,6 +73,7 @@ export const ACTIONS: Record<string, string[]> = {
   run: ['verify'],
   flow: ['start', 'run', 'stop', 'status', 'list', 'advance', 'approve', 'reject'],
   skills: ['list', 'add', 'sync', 'pin', 'remove'],
+  eval: ['run', 'report'],
   memory: ['search', 'show', 'map', 'remember', 'recall', 'forget', 'promote', 'reindex', 'stats'],
 };
 

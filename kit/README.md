@@ -10,7 +10,7 @@ Fuente canónica de la orquestación agéntica. `rad init` copia y compone estas
 | `skills/` | Skills propias con contrato en frontmatter; `PACKS.yaml` para packs externos. |
 | `stacks/` | Perfiles de stack: comandos, reglas de arquitectura, gates y skills. |
 | `contracts/` | Formatos de manifest y evidencia. |
-| `evals/` | Casos y protocolo A/B. |
+| `evals/` | Casos, fixtures y protocolo A/B de los evals de skills (`rad eval run`). |
 | `scripts/`, `tests/`, `examples/` | Validador de evidencia de referencia y sus tests. |
 | `feature-map.template.md` | Plantilla del mapa de features. |
 

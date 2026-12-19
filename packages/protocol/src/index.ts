@@ -1,6 +1,7 @@
 export * from './agent.ts';
 export * from './commands.ts';
 export * from './common.ts';
+export * from './evals.ts';
 export * from './evidence.ts';
 export * from './events.ts';
 export * from './git.ts';

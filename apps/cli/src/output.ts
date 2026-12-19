@@ -83,6 +83,11 @@ TAREAS, RAMAS Y MR
   rad reflect [--days 30] [--min 3]
                                   fallos que se repiten → reglas, checks o mejoras de skill
   rad reflect --apply [<id>…]     aplica: las reglas van a .radome/rules.md; el resto, a tareas
+  rad eval run [--skill s] [--case E01,E02] [--engine motor] [--model m] [--timeout min] [--detach]
+                                  evals de skills del kit con agentes reales y checks deterministas
+  rad eval run --candidate <carpeta>
+                                  compara un SKILL.md propuesto con el del kit, caso a caso
+  rad eval report [<id>]          resultado de la última ejecución (o de <id>)
   rad flow run [<tarea>]          el scheduler la mueve sola: lanza el trabajo de cada estado
   rad flow stop [<tarea>]         deja de moverla y detiene su agente
   rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso

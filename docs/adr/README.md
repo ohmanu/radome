@@ -22,5 +22,6 @@
 | [0018](0018-oficina-16-bits.md) | La oficina 16 bits se pinta en Canvas 2D desde un paquete puro, sin PixiJS | Propuesta |
 | [0019](0019-identidad-del-que-llama.md) | Cada agente tiene su credencial y radomed decide por la conexión qué puede pedir | Propuesta |
 | [0020](0020-idiomas-de-la-interfaz.md) | La interfaz traduce con el texto español como clave y cambia de idioma recargando | Propuesta |
+| [0021](0021-evals-de-skills.md) | Los evals de skills los ejecutan agentes reales sobre fixtures y los puntúan checks deterministas | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.
