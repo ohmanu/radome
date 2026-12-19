@@ -17,6 +17,7 @@ import {
   skinPixels,
 } from '@radome/viz-office';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '@radome/ui';
 
 /** Walking speed: one tile per step. */
 const STEP_MS = 180;
@@ -88,7 +89,7 @@ export function OfficeView({
     if (!pen) return;
     pen.setTransform(k, 0, 0, k, 0, 0);
     pen.imageSmoothingEnabled = false;
-    drawOffice(pen, scene.current, themeInks(c), { selected: selectedRef.current });
+    drawOffice(pen, scene.current, themeInks(c), { selected: selectedRef.current, t });
   };
 
   useEffect(() => {
@@ -145,7 +146,11 @@ export function OfficeView({
           className="of-canvas"
           onClick={pick}
           role="img"
-          aria-label={`Oficina: ${present.length} agente${present.length === 1 ? '' : 's'}. La lista de al lado dice qué hace cada uno.`}
+          aria-label={
+            present.length === 1
+              ? t('Oficina: 1 agente. La lista de al lado dice qué hace cada uno.')
+              : t('Oficina: {n} agentes. La lista de al lado dice qué hace cada uno.', { n: present.length })
+          }
         />
       </div>
       <aside className="of-side">
@@ -157,11 +162,13 @@ export function OfficeView({
             disabled={reduced}
             aria-pressed={paused}
           >
-            {paused ? 'Reanudar animación' : 'Pausar animación'}
+            {paused ? t('Reanudar animación') : t('Pausar animación')}
           </button>
-          {reduced ? <span className="mut">sin animación: el sistema pide movimiento reducido</span> : null}
+          {reduced ? (
+            <span className="mut">{t('sin animación: el sistema pide movimiento reducido')}</span>
+          ) : null}
         </div>
-        <ul className="of-legend" aria-label="Qué hace cada agente" aria-live="polite">
+        <ul className="of-legend" aria-label={t('Qué hace cada agente')} aria-live="polite">
           {present.map((a) => (
             <li key={a.id}>
               <button
@@ -174,18 +181,20 @@ export function OfficeView({
                 <span>
                   <b>{a.id}</b> <span className="mut">{a.engine}</span>
                   <br />
-                  {activityOf(a).label}
+                  {activityOf(a, t).label}
                 </span>
               </button>
             </li>
           ))}
         </ul>
         {scene.current.overflow ? (
-          <p className="mut">+{scene.current.overflow} fuera de la oficina: no caben más mesas.</p>
+          <p className="mut">
+            {t('+{n} fuera de la oficina: no caben más mesas.', { n: scene.current.overflow })}
+          </p>
         ) : null}
         <p className="of-key mut">
-          {(['memory', 'docs', 'plan', 'tests'] as const).map((s) => SPOT_LABEL[s]).join(' · ')}. Marcas: …
-          piensa, ? espera, ! bloqueado, II pausa, ✓ terminó, × falló.
+          {(['memory', 'docs', 'plan', 'tests'] as const).map((s) => t(SPOT_LABEL[s])).join(' · ')}.{' '}
+          {t('Marcas: … piensa, ? espera, ! bloqueado, II pausa, ✓ terminó, × falló.')}
         </p>
       </aside>
     </div>
@@ -221,7 +230,12 @@ export function SkinSprite({
       className="of-sprite"
       style={{ width: SPRITE * k, height: SPRITE * k }}
       role="img"
-      aria-label={`${role} con ${engine}: ${DRESS[role].insignia}, ${FILL_LABEL[ENGINE_FILL[engine]]}`}
+      aria-label={t('{role} con {engine}: {insignia}, {fill}', {
+        role,
+        engine,
+        insignia: t(DRESS[role].insignia),
+        fill: t(FILL_LABEL[ENGINE_FILL[engine]]),
+      })}
     />
   );
 }
@@ -233,11 +247,11 @@ export function SkinsGallery() {
       <table>
         <thead>
           <tr>
-            <th>ROL · INSIGNIA</th>
+            <th>{t('ROL · INSIGNIA')}</th>
             {ENGINES.map((e) => (
               <th key={e}>
                 {e.toUpperCase()}
-                <span className="mut"> · {FILL_LABEL[ENGINE_FILL[e]]}</span>
+                <span className="mut"> · {t(FILL_LABEL[ENGINE_FILL[e]])}</span>
               </th>
             ))}
           </tr>
@@ -248,7 +262,7 @@ export function SkinsGallery() {
               <th scope="row">
                 <b>{r}</b>
                 <br />
-                <span className="mut">{DRESS[r].insignia}</span>
+                <span className="mut">{t(DRESS[r].insignia)}</span>
               </th>
               {ENGINES.map((e) => (
                 <td key={e}>
@@ -260,9 +274,15 @@ export function SkinsGallery() {
         </tbody>
       </table>
       <p className="mut">
-        El rol se reconoce por la insignia (lo que lleva en la cabeza o en la mano); el motor, por el relleno
-        de la chaqueta, nunca por el color ni por logotipos. En la oficina: {SPOT_LABEL.memory},{' '}
-        {SPOT_LABEL.docs}, {SPOT_LABEL.plan} y {SPOT_LABEL.tests}.
+        {t(
+          'El rol se reconoce por la insignia (lo que lleva en la cabeza o en la mano); el motor, por el relleno de la chaqueta, nunca por el color ni por logotipos. En la oficina: {memory}, {docs}, {plan} y {tests}.',
+          {
+            memory: t(SPOT_LABEL.memory),
+            docs: t(SPOT_LABEL.docs),
+            plan: t(SPOT_LABEL.plan),
+            tests: t(SPOT_LABEL.tests),
+          },
+        )}
       </p>
     </div>
   );

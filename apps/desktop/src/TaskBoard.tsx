@@ -1,5 +1,5 @@
 import type { BoardCard, MethodResult } from '@radome/protocol';
-import { Mark, type ThemeId } from '@radome/ui';
+import { Mark, type ThemeId, t } from '@radome/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 import { DocReader, drawDiagrams, type DocTarget } from './DocReader.tsx';
@@ -116,17 +116,19 @@ export function TaskBoard({
   const columns = useMemo(() => (board ? boardColumns(board) : []), [board]);
 
   if (error && !board) return <p className="rail-err tb-pad">{error}</p>;
-  if (!board) return <p className="mut tb-pad">cargando…</p>;
+  if (!board) return <p className="mut tb-pad">{t('cargando…')}</p>;
 
   if (!picked || !tl)
     return (
       <div className="tb-board">
         {!board.cards.length ? (
           <div className="notice">
-            <p>Ninguna tarea de este repositorio está en un workflow.</p>
+            <p>{t('Ninguna tarea de este repositorio está en un workflow.')}</p>
             <p className="mut">
-              Empieza una con <code>rad flow start &lt;tarea&gt;</code> o deja que la mueva el scheduler con{' '}
-              <code>rad flow run &lt;tarea&gt;</code>.
+              {t('Empieza una con {start} o deja que la mueva el scheduler con {run}.', {
+                start: 'rad flow start <tarea>',
+                run: 'rad flow run <tarea>',
+              })}
             </p>
           </div>
         ) : (
@@ -152,14 +154,14 @@ export function TaskBoard({
     <div className="tb-task">
       <aside className="tb-side">
         <button type="button" className="btn" onClick={() => setPicked(undefined)}>
-          ← Tablero
+          ← {t('Tablero')}
         </button>
         <h3 title={c.title}>
           {ref(c.taskId)} · {c.title}
         </h3>
         <p className="mut">
           {c.workflow} · <b>{c.state}</b>
-          {c.auto ? ' · el scheduler la mueve' : ''}
+          {c.auto ? ` · ${t('el scheduler la mueve')}` : ''}
           {c.branch ? ` · ⎇ ${c.branch}` : ''}
         </p>
         {c.pending ? (
@@ -171,13 +173,13 @@ export function TaskBoard({
           <button
             type="button"
             className="tb-diagram"
-            title="Ver el workflow en grande"
+            title={t('Ver el workflow en grande')}
             onClick={() => setBig(true)}
           >
             <Diagram source={tl.diagram} theme={theme} />
           </button>
         ) : null}
-        <h4>ARTEFACTOS</h4>
+        <h4>{t('ARTEFACTOS')}</h4>
         {tl.diagram ? (
           <ul className="tb-arts">
             <li>
@@ -202,9 +204,9 @@ export function TaskBoard({
             ))}
           </ul>
         ) : (
-          <p className="mut">Aún ninguno: el Analyst escribe el brief al empezar.</p>
+          <p className="mut">{t('Aún ninguno: el Analyst escribe el brief al empezar.')}</p>
         )}
-        <h4>LÍNEA TEMPORAL</h4>
+        <h4>{t('LÍNEA TEMPORAL')}</h4>
         <ol className="tb-time">
           {[...tl.items].reverse().map((i) => (
             <li key={i.seq} className={`m-${i.mark}`}>
@@ -240,7 +242,7 @@ export function TaskBoard({
           onGo={setDoc}
         />
       ) : (
-        <article className="dv-doc mut">Elige un artefacto.</article>
+        <article className="dv-doc mut">{t('Elige un artefacto.')}</article>
       )}
     </div>
   );

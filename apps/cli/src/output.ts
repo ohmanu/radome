@@ -35,6 +35,7 @@ PROYECTO
   rad init [--stack a,b] [--engine claude|codex|copilot] [--project nombre] [--force]
   rad config [show|get <clave>|set <clave> <valor>|validate|path]
   rad doctor                      diagnóstico del entorno
+  rad doctor --export [fichero]   diagnóstico para compartir, sin datos sensibles
 
 SESIONES
   rad session new [nombre] [--cwd carpeta]

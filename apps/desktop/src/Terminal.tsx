@@ -1,5 +1,5 @@
 import type { SessionView } from '@radome/protocol';
-import { terminalTheme, type ThemeId } from '@radome/ui';
+import { terminalTheme, type ThemeId, t } from '@radome/ui';
 import { FitAddon } from '@xterm/addon-fit';
 import { ImageAddon } from '@xterm/addon-image';
 import { Terminal as XTerm } from '@xterm/xterm';
@@ -154,7 +154,9 @@ export function Terminal({
         }),
         client.on('pty.exit', (p) => {
           if (p.id !== ptyId) return;
-          term.write(`\r\n\x1b[90m[proceso terminado · código ${p.exitCode}]\x1b[0m\r\n`);
+          term.write(
+            `\r\n\x1b[90m[${t('proceso terminado · código {code}', { code: p.exitCode })}]\x1b[0m\r\n`,
+          );
           report(p.exitCode);
           ptyId = undefined;
         }),

@@ -1,5 +1,16 @@
 import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session } from '@radome/protocol';
-import { Palette, Toasts, isWorking, needsAttention, type PaletteItem, type Toast } from '@radome/ui';
+import {
+  Palette,
+  Toasts,
+  chooseLang,
+  isWorking,
+  lang,
+  langChoice,
+  needsAttention,
+  t,
+  type PaletteItem,
+  type Toast,
+} from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
 import { AgentsView, trackAgentModes } from './AgentsView.tsx';
@@ -45,7 +56,8 @@ export function App() {
     findDaemon()
       .then((ep) => client.connect(ep))
       .then(async (hello) => {
-        client.onClose = (reason) => setLink({ state: 'down', reason: `conexión cerrada: ${reason}` });
+        client.onClose = (reason) =>
+          setLink({ state: 'down', reason: `${t('conexión cerrada')}: ${reason}` });
         const ui = await client.call('ui.splash', {}).catch(() => ({ enabled: false }));
         setLink({ state: 'ready', client, version: hello.version, splash: ui.enabled });
       })
@@ -155,7 +167,12 @@ export function App() {
       if (!current) return;
       const target =
         activeView?.kind === 'terminal' ? activeView : current.views.find((v) => v.kind === 'terminal');
-      if (!target) return toast({ mark: 'idle', title: 'SIN TERMINAL', detail: 'Abre una con Ctrl+Shift+T' });
+      if (!target)
+        return toast({
+          mark: 'idle',
+          title: t('SIN TERMINAL'),
+          detail: t('Abre una con {keys}', { keys: 'Ctrl+Shift+T' }),
+        });
       if (target !== activeView) s.focusView(current, target);
       setTimeout(() => terminals.get(terminalKey(current.id, target.id))?.type(text), 30);
     },
@@ -197,15 +214,15 @@ export function App() {
     const list: Item[] = [
       {
         id: 'a:new-session',
-        group: 'ACCIONES',
-        label: 'Nueva sesión',
+        group: t('ACCIONES'),
+        label: t('Nueva sesión'),
         keys: SHORTCUT_KEYS.newSession,
         run: () => setNaming(true),
       },
       {
         id: 'a:new-terminal',
-        group: 'ACCIONES',
-        label: 'Nueva terminal',
+        group: t('ACCIONES'),
+        label: t('Nueva terminal'),
         keys: SHORTCUT_KEYS.newTerminal,
         run: newTerminal,
       },
@@ -213,9 +230,9 @@ export function App() {
         .filter((k) => k !== 'terminal' && VIEW_CATALOG[k].ready)
         .map((k) => ({
           id: `a:open-${k}`,
-          group: 'ACCIONES',
-          label: `Abrir ${VIEW_CATALOG[k].title}`,
-          hint: VIEW_CATALOG[k].summary,
+          group: t('ACCIONES'),
+          label: t('Abrir {title}', { title: t(VIEW_CATALOG[k].title) }),
+          hint: t(VIEW_CATALOG[k].summary),
           terms: k,
           run: () => s.openView(current.id, k),
         })),
@@ -223,8 +240,8 @@ export function App() {
         ? [
             {
               id: 'a:close-view',
-              group: 'ACCIONES',
-              label: `Cerrar la pestaña ${activeView.title}`,
+              group: t('ACCIONES'),
+              label: t('Cerrar la pestaña {title}', { title: t(activeView.title) }),
               keys: SHORTCUT_KEYS.closeView,
               run: closeView,
             },
@@ -232,58 +249,76 @@ export function App() {
         : []),
       {
         id: 'a:theme',
-        group: 'ACCIONES',
-        label: theme === 'radome-eink-hc' ? 'Tema: volver a e-ink' : 'Tema: alto contraste',
-        hint: choice === 'auto' ? 'ahora según el sistema' : undefined,
-        terms: 'contraste accesibilidad tema',
+        group: t('ACCIONES'),
+        label: theme === 'radome-eink-hc' ? t('Tema: volver a e-ink') : t('Tema: alto contraste'),
+        hint: choice === 'auto' ? t('ahora según el sistema') : undefined,
+        terms: 'contraste accesibilidad tema contrast accessibility theme',
         run: () => choose(theme === 'radome-eink-hc' ? 'radome-eink' : 'radome-eink-hc'),
       },
       ...(choice !== 'auto'
         ? [
             {
               id: 'a:theme-auto',
-              group: 'ACCIONES',
-              label: 'Tema: según el sistema',
+              group: t('ACCIONES'),
+              label: t('Tema: según el sistema'),
               run: () => choose('auto'),
             },
           ]
         : []),
       {
+        id: 'a:lang',
+        group: t('ACCIONES'),
+        label: lang() === 'es' ? 'Language: English' : 'Idioma: español',
+        hint: langChoice() === 'auto' ? t('ahora según el sistema') : undefined,
+        terms: 'idioma language english español ingles',
+        run: () => chooseLang(lang() === 'es' ? 'en' : 'es'),
+      },
+      ...(langChoice() !== 'auto'
+        ? [
+            {
+              id: 'a:lang-auto',
+              group: t('ACCIONES'),
+              label: t('Idioma: según el sistema'),
+              run: () => chooseLang('auto'),
+            },
+          ]
+        : []),
+      {
         id: 'a:os',
-        group: 'ACCIONES',
+        group: t('ACCIONES'),
         label: osAlerts
-          ? 'Desactivar las notificaciones del sistema'
-          : 'Activar las notificaciones del sistema',
-        hint: 'agentes bloqueados, a la espera o con fallos',
-        terms: 'avisos',
+          ? t('Desactivar las notificaciones del sistema')
+          : t('Activar las notificaciones del sistema'),
+        hint: t('agentes bloqueados, a la espera o con fallos'),
+        terms: 'avisos notifications',
         run: () => setOsAlerts(!osAlerts),
       },
       {
         id: 'a:os-test',
-        group: 'ACCIONES',
-        label: 'Probar la notificación del sistema',
-        terms: 'avisos windows',
+        group: t('ACCIONES'),
+        label: t('Probar la notificación del sistema'),
+        terms: 'avisos notifications windows',
         run: () =>
-          void osNotify('RADOME · prueba', 'Las notificaciones del sistema funcionan.', true)
+          void osNotify(t('RADOME · prueba'), t('Las notificaciones del sistema funcionan.'), true)
             .then((r) =>
               toast({
                 mark: r === 'sent' ? 'pass' : 'fail',
-                title: `NOTIFICACIÓN: ${r.toUpperCase()}`,
-                detail: `foco de la ventana: ${document.hasFocus() ? 'sí' : 'no'}`,
+                title: t('NOTIFICACIÓN: {result}', { result: r.toUpperCase() }),
+                detail: t('foco de la ventana: {focus}', { focus: document.hasFocus() ? t('sí') : t('no') }),
               }),
             )
-            .catch((e: Error) => toast({ mark: 'fail', title: 'NOTIFICACIÓN: ERROR', detail: e.message })),
+            .catch((e: Error) => toast({ mark: 'fail', title: t('NOTIFICACIÓN: ERROR'), detail: e.message })),
       },
       {
         id: 'a:splash',
-        group: 'ACCIONES',
-        label: 'Reproducir el splash',
+        group: t('ACCIONES'),
+        label: t('Reproducir el splash'),
         hint: 'rad splash',
         run: () => typeInTerminal('rad splash\r'),
       },
       ...s.sessions.map((x, i) => ({
         id: `s:${x.id}`,
-        group: 'SESIONES',
+        group: t('SESIONES'),
         label: x.name,
         hint: x.cwd,
         ...(i < 9 ? { keys: `Ctrl+${i + 1}` } : {}),
@@ -291,17 +326,17 @@ export function App() {
       })),
       ...current.views.map((v, i) => ({
         id: `v:${v.id}`,
-        group: 'VISTAS',
-        label: v.title,
+        group: t('VISTAS'),
+        label: t(v.title),
         hint: v.command?.join(' '),
         ...(i < 9 ? { keys: `Alt+${i + 1}` } : {}),
         run: () => s.focusView(current, v),
       })),
       ...RAD_COMMANDS.map((c) => ({
         id: `r:${c.usage}`,
-        group: 'COMANDOS RAD',
+        group: t('COMANDOS RAD'),
         label: c.usage,
-        hint: c.summary,
+        hint: t(c.summary),
         run: () => typeInTerminal(c.insert),
       })),
     ];
@@ -334,7 +369,7 @@ export function App() {
           <img src="/radome-mark.png" alt="" />
           <b>RADOME</b>
         </div>
-        <ul className="sessions" aria-label="Sesiones">
+        <ul className="sessions" aria-label={t('Sesiones')}>
           {s.sessions.map((x, i) => (
             <SessionItem
               key={x.id}
@@ -356,20 +391,20 @@ export function App() {
                 name="name"
                 autoFocus
                 maxLength={64}
-                placeholder="Nombre (Intro)"
+                placeholder={t('Nombre (Intro)')}
                 onBlur={() => setNaming(false)}
                 onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
               />
             </form>
           ) : (
             <button className="btn" type="button" disabled={!client} onClick={() => setNaming(true)}>
-              ＋ Nueva sesión
+              ＋ {t('Nueva sesión')}
             </button>
           )}
         </div>
       </aside>
       <main className="main">
-        <nav className="tabs" role="tablist" aria-label="Vistas de la sesión">
+        <nav className="tabs" role="tablist" aria-label={t('Vistas de la sesión')}>
           {current?.views.map((v, i) => (
             <span key={v.id} className={`tab${v.id === activeView?.id ? ' on' : ''}`}>
               <button
@@ -379,13 +414,13 @@ export function App() {
                 title={v.command ? v.command.join(' ') : undefined}
                 onClick={() => s.focusView(current, v)}
               >
-                {v.title}
+                {t(v.title)}
                 {i < 9 ? <span className="k">{i + 1}</span> : null}
               </button>
               <button
                 type="button"
                 className="x"
-                aria-label={`Cerrar la pestaña ${v.title}`}
+                aria-label={t('Cerrar la pestaña {title}', { title: t(v.title) })}
                 onClick={() => s.closeView(current, v)}
               >
                 ✕
@@ -396,7 +431,7 @@ export function App() {
             <button
               type="button"
               className="tab-new"
-              title={`Nueva terminal (${SHORTCUT_KEYS.newTerminal})`}
+              title={t('Nueva terminal ({keys})', { keys: SHORTCUT_KEYS.newTerminal })}
               onClick={newTerminal}
             >
               ＋
@@ -405,7 +440,7 @@ export function App() {
           <button
             type="button"
             className="tab-pal"
-            title="Paleta de comandos"
+            title={t('Paleta de comandos')}
             onClick={() => setPalette(true)}
             disabled={!client}
           >
@@ -433,19 +468,20 @@ export function App() {
                   />
                 </div>
               ))}
-          {link.state === 'ready' && !current && <div className="notice">Sin sesiones abiertas.</div>}
-          {link.state === 'connecting' && <div className="notice">Conectando con radomed…</div>}
+          {link.state === 'ready' && !current && <div className="notice">{t('Sin sesiones abiertas.')}</div>}
+          {link.state === 'connecting' && <div className="notice">{t('Conectando con radomed…')}</div>}
           {link.state === 'down' && (
             <div className="notice">
               <p>
-                <i className="mk fail" /> <b>radomed no responde.</b> {link.reason}
+                <i className="mk fail" /> <b>{t('radomed no responde.')}</b> {link.reason}
               </p>
               <p className="mut">
-                Arráncalo con <code>rad daemon start</code> (cualquier comando <code>rad</code> lo arranca) y
-                vuelve a intentarlo.
+                {t('Arráncalo con {cmd} (cualquier comando rad lo arranca) y vuelve a intentarlo.', {
+                  cmd: 'rad daemon start',
+                })}
               </p>
               <button className="btn pri" type="button" onClick={connect}>
-                Reintentar
+                {t('Reintentar')}
               </button>
             </div>
           )}
@@ -459,14 +495,14 @@ export function App() {
           {pty && activeView?.kind === 'terminal' && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}
-              {pty.exited !== undefined ? ` · FIN ${pty.exited}` : ''}
+              {pty.exited !== undefined ? ` · ${t('FIN')} ${pty.exited}` : ''}
             </span>
           )}
-          {theme === 'radome-eink-hc' ? <span className="rm">ALTO CONTRASTE</span> : null}
+          {theme === 'radome-eink-hc' ? <span className="rm">{t('ALTO CONTRASTE')}</span> : null}
         </footer>
       </main>
       {palette && <Palette items={items} onRun={(i) => i.run()} onClose={() => setPalette(false)} />}
-      <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((t) => t.id !== id))} />
+      <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>
   );
 }
@@ -511,18 +547,21 @@ function SessionItem({
           </span>
         ) : null}
         <span className="st">
-          {attention ? <b className="att">▲ ATENCIÓN · </b> : null}
-          {working ? `${working} AGT` : 'SIN AGENTES'} · {folder}
+          {attention ? <b className="att">▲ {t('ATENCIÓN')} · </b> : null}
+          {working ? `${working} AGT` : t('SIN AGENTES')} · {folder}
         </span>
-        <span className={`ct${attention ? ' att' : ''}`} aria-label={`${working} agentes trabajando`}>
+        <span
+          className={`ct${attention ? ' att' : ''}`}
+          aria-label={t('{n} agentes trabajando', { n: working })}
+        >
           {working}
         </span>
       </button>
       <button
         className="x"
         type="button"
-        aria-label={`Cerrar la sesión ${session.name}`}
-        title="Cerrar la sesión (termina sus terminales)"
+        aria-label={t('Cerrar la sesión {name}', { name: session.name })}
+        title={t('Cerrar la sesión (termina sus terminales)')}
         onClick={onClose}
       >
         ✕
@@ -567,9 +606,9 @@ function ViewHost({
   if (!session.views.length)
     return (
       <div className="notice">
-        <p>Esta sesión no tiene pestañas abiertas.</p>
+        <p>{t('Esta sesión no tiene pestañas abiertas.')}</p>
         <button className="btn pri" type="button" onClick={onNewTerminal}>
-          Nueva terminal
+          {t('Nueva terminal')}
         </button>
       </div>
     );

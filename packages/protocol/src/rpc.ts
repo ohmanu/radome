@@ -18,7 +18,7 @@ import {
 } from './git.ts';
 import { RadomeConfig } from './kit.ts';
 import { MemoryFact, MemoryHit, MemorySection, MemoryStats, MemoryTool } from './memory.ts';
-import { DoctorCheck, PtyInfo, Session } from './session.ts';
+import { DiagnosticBundle, DoctorCheck, PtyInfo, Session } from './session.ts';
 import { SessionView, ViewKind } from './view.ts';
 
 /**
@@ -888,6 +888,16 @@ export const Methods = {
   'doctor.run': {
     params: z.object({ dir: z.string().optional() }).optional(),
     result: z.object({ checks: z.array(DoctorCheck) }),
+  },
+  /**
+   * `rad doctor --export` (RNF-10): what is needed to debug RADOME, without sensitive data.
+   * Events keep only ids, states and counters; free text is redacted. Person only.
+   */
+  'doctor.export': {
+    params: z
+      .object({ dir: z.string().optional(), events: z.number().int().min(0).max(5000).optional() })
+      .optional(),
+    result: DiagnosticBundle,
   },
 } as const;
 export type MethodName = keyof typeof Methods;

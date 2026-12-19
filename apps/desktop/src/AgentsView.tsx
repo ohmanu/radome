@@ -8,6 +8,7 @@ import {
   contextPct,
   fmtTokens,
   isWorking,
+  t,
 } from '@radome/ui';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
@@ -21,9 +22,9 @@ const AgentGraphView = lazy(() =>
 const MODES = ['table', 'graph', 'office', 'skins'] as const;
 type Mode = (typeof MODES)[number];
 const MODE_LABEL: Record<Mode, string> = {
-  table: 'TABLA',
-  graph: 'GRAFO',
-  office: 'OFICINA',
+  table: t('TABLA'),
+  graph: t('GRAFO'),
+  office: t('OFICINA'),
   skins: 'SKINS',
 };
 const isMode = (m: string | null): m is Mode => MODES.includes(m as Mode);
@@ -101,8 +102,8 @@ export function AgentsView({
   return (
     <div className="agents-view">
       <header className="av-head">
-        <b>AGENTES</b>
-        <span className="dv-modes" role="group" aria-label="Cómo se muestran">
+        <b>{t('AGENTES')}</b>
+        <span className="dv-modes" role="group" aria-label={t('Cómo se muestran')}>
           {MODES.map((m) => (
             <button key={m} type="button" className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
               {MODE_LABEL[m]}
@@ -110,11 +111,14 @@ export function AgentsView({
           ))}
         </span>
         <span className="mut">
-          {shown.filter((a) => isWorking(a.state)).length} trabajando · {shown.length} en total
+          {t('{working} trabajando · {total} en total', {
+            working: shown.filter((a) => isWorking(a.state)).length,
+            total: shown.length,
+          })}
         </span>
         <label className="av-all">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> todas las
-          sesiones
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />{' '}
+          {t('todas las sesiones')}
         </label>
       </header>
       {mode === 'skins' ? (
@@ -126,7 +130,7 @@ export function AgentsView({
           {mode === 'office' ? (
             <OfficeView agents={shown} selected={current?.id} onSelect={setSelected} />
           ) : mode === 'graph' ? (
-            <Suspense fallback={<p className="mut tb-pad">cargando el grafo…</p>}>
+            <Suspense fallback={<p className="mut tb-pad">{t('cargando el grafo…')}</p>}>
               <AgentGraphView
                 client={client}
                 sessionId={sessionId}
@@ -141,12 +145,12 @@ export function AgentsView({
               <thead>
                 <tr>
                   <th />
-                  <th>AGENTE</th>
-                  <th>MOTOR</th>
-                  <th>ESTADO</th>
-                  <th>CONTEXTO</th>
-                  <th>ACCIÓN</th>
-                  <th className="num" title="Tokens servidos por la memoria compartida">
+                  <th>{t('AGENTE')}</th>
+                  <th>{t('MOTOR')}</th>
+                  <th>{t('ESTADO')}</th>
+                  <th>{t('CONTEXTO')}</th>
+                  <th>{t('ACCIÓN')}</th>
+                  <th className="num" title={t('Tokens servidos por la memoria compartida')}>
                     MEM
                   </th>
                   <th className="num">TOKENS</th>
@@ -196,28 +200,29 @@ export function AgentsView({
             </table>
           )}
           {current ? (
-            <section className="av-detail" aria-label={`Detalle de ${current.id}`}>
+            <section className="av-detail" aria-label={t('Detalle de {id}', { id: current.id })}>
               <div className="av-actions">
                 <b>{current.id}</b>
                 <span className="mut">
-                  {current.role} · {current.write ? 'escritura' : 'solo lectura'}
-                  {current.briefTokens ? ` · arranque ~${fmtTokens(current.briefTokens)} t` : ''} ·{' '}
-                  {current.cwd}
+                  {current.role} · {current.write ? t('escritura') : t('solo lectura')}
+                  {current.briefTokens
+                    ? ` · ${t('arranque')} ~${fmtTokens(current.briefTokens)} t`
+                    : ''} · {current.cwd}
                 </span>
                 <span className="grow" />
                 {isWorking(current.state) ? (
                   <button className="btn" type="button" onClick={() => act('agent.pause', current.id)}>
-                    Pausar
+                    {t('Pausar')}
                   </button>
                 ) : null}
                 {['paused', 'failed', 'stopped'].includes(current.state) ? (
                   <button className="btn" type="button" onClick={() => act('agent.resume', current.id)}>
-                    Reanudar
+                    {t('Reanudar')}
                   </button>
                 ) : null}
                 {isWorking(current.state) || current.state === 'paused' ? (
                   <button className="btn" type="button" onClick={() => act('agent.stop', current.id)}>
-                    Detener
+                    {t('Detener')}
                   </button>
                 ) : null}
               </div>
@@ -229,7 +234,9 @@ export function AgentsView({
               ) : null}
               <p className="av-prompt">› {current.prompt}</p>
               {docs.get(current.id)?.length ? (
-                <p className="av-docs mut">Consultó: {docs.get(current.id)!.join(' · ')}</p>
+                <p className="av-docs mut">
+                  {t('Consultó')}: {docs.get(current.id)!.join(' · ')}
+                </p>
               ) : null}
               <pre className="av-text">{current.text || '…'}</pre>
             </section>
@@ -237,9 +244,9 @@ export function AgentsView({
         </div>
       ) : (
         <div className="notice">
-          <p>No hay agentes en esta sesión.</p>
+          <p>{t('No hay agentes en esta sesión.')}</p>
           <p className="mut">
-            Encarga uno desde la terminal: <code>rad ask --role analyst "…"</code>
+            {t('Encarga uno desde la terminal:')} <code>rad ask --role analyst "…"</code>
           </p>
         </div>
       )}
@@ -249,7 +256,10 @@ export function AgentsView({
             <span key={`${l.engine}-${l.window}`}>
               <EngineBadge engine={l.engine} /> {l.window.toUpperCase()} {Math.round(l.utilization * 100)}%
               {l.resetsAt ? (
-                <span className="mut"> · hasta {new Date(l.resetsAt).toLocaleTimeString()}</span>
+                <span className="mut">
+                  {' '}
+                  · {t('hasta')} {new Date(l.resetsAt).toLocaleTimeString()}
+                </span>
               ) : null}
             </span>
           ))}

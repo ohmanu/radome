@@ -6,6 +6,7 @@ import type {
   NotificationParams,
   RpcError,
 } from '@radome/protocol';
+import { t } from '@radome/ui';
 
 export interface DaemonEndpoint {
   port: number;
@@ -50,20 +51,22 @@ export class DaemonClient {
     this.ws = ws;
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error(`no se pudo conectar con radomed en el puerto ${ep.port}`));
+      ws.onerror = () =>
+        reject(new Error(t('no se pudo conectar con radomed en el puerto {port}', { port: ep.port })));
     });
     ws.onmessage = (ev) => this.receive(String(ev.data));
     ws.onclose = (ev) => {
-      for (const p of this.pending.values()) p.reject(new Error('conexión cerrada'));
+      for (const p of this.pending.values()) p.reject(new Error(t('conexión cerrada')));
       this.pending.clear();
-      this.onClose?.(ev.reason || `código ${ev.code}`);
+      this.onClose?.(ev.reason || t('código {code}', { code: ev.code }));
     };
     return this.call('daemon.hello', { token: ep.token, client });
   }
 
   call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
     const ws = this.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('sin conexión con radomed'));
+    if (!ws || ws.readyState !== WebSocket.OPEN)
+      return Promise.reject(new Error(t('sin conexión con radomed')));
     this.seq += 1;
     const id = this.seq;
     ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));

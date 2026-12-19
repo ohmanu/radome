@@ -1,5 +1,5 @@
 import type { DocEntry, MemoryHit } from '@radome/protocol';
-import type { ThemeId } from '@radome/ui';
+import { t, type ThemeId } from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 import { DocReader, type DocTarget, type ShownInfo } from './DocReader.tsx';
@@ -114,7 +114,7 @@ export function DocsView({
     client
       .call('memory.search', { sessionId, query: q, k: 15, kind: 'doc' })
       .then((r) => setHits(r.hits))
-      .catch((e: Error) => setError(`búsqueda en la memoria: ${e.message}`));
+      .catch((e: Error) => setError(`${t('búsqueda en la memoria')}: ${e.message}`));
   };
 
   const groups = useMemo(() => {
@@ -138,7 +138,7 @@ export function DocsView({
     <div className="docs-view">
       <header className="av-head">
         <b>DOCS</b>
-        <span className="dv-modes" role="tablist" aria-label="Qué ver">
+        <span className="dv-modes" role="tablist" aria-label={t('Qué ver')}>
           <button
             type="button"
             role="tab"
@@ -146,7 +146,7 @@ export function DocsView({
             className={mode === 'docs' ? 'on' : ''}
             onClick={() => setMode('docs')}
           >
-            DOCUMENTOS
+            {t('DOCUMENTOS')}
           </button>
           <button
             type="button"
@@ -155,7 +155,7 @@ export function DocsView({
             className={mode === 'tasks' ? 'on' : ''}
             onClick={() => setMode('tasks')}
           >
-            TAREAS
+            {t('TAREAS')}
           </button>
         </span>
         {mode === 'docs' ? (
@@ -164,7 +164,7 @@ export function DocsView({
               type="button"
               className="btn"
               disabled={!back.length}
-              title="Volver al documento anterior"
+              title={t('Volver al documento anterior')}
               onClick={() => {
                 const prev = back.at(-1);
                 if (!prev) return;
@@ -172,27 +172,27 @@ export function DocsView({
                 go(prev, false);
               }}
             >
-              ← Atrás
+              ← {t('Atrás')}
             </button>
             <span className="mut dv-path">
               {shown ? `${shown.path} · ${new Date(shown.mtime).toLocaleString()}` : (target?.path ?? '')}
             </span>
             <button type="button" className="btn" onClick={() => setReload((n) => n + 1)}>
-              Recargar
+              {t('Recargar')}
             </button>
           </>
         ) : (
-          <span className="mut dv-path">tareas del repositorio en un workflow</span>
+          <span className="mut dv-path">{t('tareas del repositorio en un workflow')}</span>
         )}
       </header>
       {mode === 'tasks' ? (
         <TaskBoard client={client} sessionId={sessionId} theme={theme} />
       ) : (
         <div className="dv-body">
-          <nav className="dv-files" aria-label="Documentos">
+          <nav className="dv-files" aria-label={t('Documentos')}>
             <input
               className="mv-input"
-              placeholder="Filtrar · Intro busca en la memoria"
+              placeholder={t('Filtrar · Intro busca en la memoria')}
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);
@@ -203,7 +203,7 @@ export function DocsView({
             {error ? <p className="rail-err">{error}</p> : null}
             {hits && (
               <section>
-                <h4>EN LA MEMORIA</h4>
+                <h4>{t('EN LA MEMORIA')}</h4>
                 {hits.length ? (
                   <ul className="mv-hits">
                     {hits.map((h) => (
@@ -220,12 +220,14 @@ export function DocsView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="mut">Sin resultados.</p>
+                  <p className="mut">{t('Sin resultados.')}</p>
                 )}
               </section>
             )}
-            {docs === undefined && !error ? <p className="mut">cargando…</p> : null}
-            {docs?.length === 0 ? <p className="mut">Este proyecto no tiene documentos Markdown.</p> : null}
+            {docs === undefined && !error ? <p className="mut">{t('cargando…')}</p> : null}
+            {docs?.length === 0 ? (
+              <p className="mut">{t('Este proyecto no tiene documentos Markdown.')}</p>
+            ) : null}
             {groups.map(([dir, list]) => (
               <section key={dir}>
                 <h4>{dir || '/'}</h4>
@@ -256,13 +258,13 @@ export function DocsView({
             onGo={go}
             onShown={onShown}
           />
-          <nav className="dv-toc" aria-label="Índice del documento">
-            {toc.length ? <h4>ÍNDICE</h4> : null}
+          <nav className="dv-toc" aria-label={t('Índice del documento')}>
+            {toc.length ? <h4>{t('ÍNDICE')}</h4> : null}
             <ul>
-              {toc.map((t) => (
-                <li key={t.id} className={`d${t.depth}`}>
-                  <button type="button" onClick={() => scrollTo(t.id)}>
-                    {t.text}
+              {toc.map((h) => (
+                <li key={h.id} className={`d${h.depth}`}>
+                  <button type="button" onClick={() => scrollTo(h.id)}>
+                    {h.text}
                   </button>
                 </li>
               ))}

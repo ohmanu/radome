@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
 import type { PtyProcess, SpawnOptions } from './pty-hub.ts';
 import { Daemon, type DaemonOptions } from './rpc-server.ts';
+import { mayCall } from '@radome/core';
+import type { DiagnosticBundle } from '@radome/protocol';
 
 class FakePty implements PtyProcess {
   static all: FakePty[] = [];
@@ -368,6 +370,43 @@ describe('projects, doctor and shutdown', () => {
     const broken = await makeDaemon({ doctor: undefined as never, kitDir: tmp() }).doctor();
     expect(broken.find((c) => c.id === 'kit')).toMatchObject({ status: 'fail' });
   }, 30_000);
+
+  it('exports a diagnostic bundle without prompts, paths or secrets (RNF-10)', async () => {
+    const home = tmp();
+    const token = 'q3Vx9LmT2bKp7RzN4wYs8DcF6hJa1Ue5';
+    writeFileSync(
+      join(home, 'daemon.log'),
+      `radomed escuchando\nhello token=${token}\nGH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n`,
+    );
+    const daemon = makeDaemon({ home });
+    const { call } = await authed(daemon);
+    await call('session.create', { name: 'cliente secreto', cwd: tmp() });
+    daemon.emit({
+      type: 'agent.started',
+      sessionId: 'x',
+      agentRunId: 'analyst-1',
+      role: 'analyst',
+      engine: 'claude',
+      model: '',
+      prompt: 'la contraseña de producción es hunter2',
+      cwd: 'C:/repo',
+      write: false,
+    } as never);
+    const r = (await call('doctor.export', { dir: tmp() })).result as DiagnosticBundle;
+    const text = JSON.stringify(r);
+    expect(r).toMatchObject({ format: 'radome-diagnostico/1', radome: { version: '9.9.9', sessions: 1 } });
+    expect(r.memory).toBeUndefined();
+    expect(r.events.byType).toMatchObject({ 'session.created': 1, 'agent.started': 1 });
+    expect(r.events.last.find((e) => e['type'] === 'agent.started')).toMatchObject({
+      agentRunId: 'analyst-1',
+      engine: 'claude',
+    });
+    expect(r.redaction.droppedFields).toEqual(expect.arrayContaining(['prompt', 'cwd', 'name']));
+    for (const leak of ['hunter2', 'cliente secreto', 'cliente-secreto', token, 'ghp_', 'C:/repo'])
+      expect(text).not.toContain(leak);
+    expect(r.log).toContain('radomed escuchando');
+    expect(mayCall({ kind: 'agent', agentRunId: 'a' }, 'doctor.export')).toBe(false);
+  });
 
   it('answers daemon.shutdown and then calls onShutdown', async () => {
     const onShutdown = vi.fn();

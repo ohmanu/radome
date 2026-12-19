@@ -6,7 +6,7 @@ import type {
   MethodResult,
   SectionUsage,
 } from '@radome/protocol';
-import { Mark, fmtTokens } from '@radome/ui';
+import { Mark, fmtTokens, t } from '@radome/ui';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 import { readersLine } from './usage-text.ts';
@@ -104,7 +104,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
       .call('memory.search', { sessionId, query: q, k: 12 })
       .then((r) => {
         setHits(r.hits);
-        setSearchInfo(`${r.mode === 'hybrid' ? 'híbrida' : 'léxica'} · ${r.ms.toFixed(1)} ms`);
+        setSearchInfo(`${r.mode === 'hybrid' ? t('híbrida') : t('léxica')} · ${r.ms.toFixed(1)} ms`);
       })
       .catch((e: Error) => setError(e.message));
   };
@@ -137,7 +137,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
   if (missing)
     return (
       <div className="notice">
-        <p>Esta sesión no tiene memoria de proyecto.</p>
+        <p>{t('Esta sesión no tiene memoria de proyecto.')}</p>
         <p className="mut">{missing}</p>
       </div>
     );
@@ -155,30 +155,30 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
   return (
     <div className="memory-view">
       <header className="av-head mv-head">
-        <b>MEMORIA</b>
+        <b>{t('MEMORIA')}</b>
         {stats ? (
           <span className="mut">
-            {stats.sections} secciones · ~{fmtTokens(stats.corpusTokens)} tokens · mapa ~
-            {fmtTokens(stats.mapTokens)} ·{' '}
+            {t('{n} secciones', { n: stats.sections })} · ~{fmtTokens(stats.corpusTokens)} tokens ·{' '}
+            {t('mapa')} ~{fmtTokens(stats.mapTokens)} ·{' '}
             {stats.vectors === 'on'
-              ? `vectores ${stats.embedded}/${stats.sections}`
+              ? `${t('vectores')} ${stats.embedded}/${stats.sections}`
               : stats.vectors === 'off'
-                ? 'solo léxica'
-                : 'vectores no disponibles'}{' '}
-            · servidos ~{fmtTokens(stats.tokensServed)} · p95 {stats.p95Ms} ms
+                ? t('solo léxica')
+                : t('vectores no disponibles')}{' '}
+            · {t('servidos')} ~{fmtTokens(stats.tokensServed)} · p95 {stats.p95Ms} ms
           </span>
         ) : (
-          <span className="mut">indexando…</span>
+          <span className="mut">{t('indexando…')}</span>
         )}
       </header>
       <div className="mv-body">
-        <section className="mv-search" aria-label="Explorar">
-          <span className="dv-modes" role="group" aria-label="Cómo explorar">
+        <section className="mv-search" aria-label={t('Explorar')}>
+          <span className="dv-modes" role="group" aria-label={t('Cómo explorar')}>
             {(
               [
-                ['search', 'BUSCAR'],
-                ['index', 'ÍNDICE'],
-                ['usage', 'MÁS LEÍDAS'],
+                ['search', t('BUSCAR')],
+                ['index', t('ÍNDICE')],
+                ['usage', t('MÁS LEÍDAS')],
               ] as const
             ).map(([m, label]) => (
               <button key={m} type="button" className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
@@ -197,14 +197,14 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                 <input
                   className="mv-input"
                   value={query}
-                  placeholder="Busca como lo haría un agente…"
-                  aria-label="Consulta"
+                  placeholder={t('Busca como lo haría un agente…')}
+                  aria-label={t('Consulta')}
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </form>
               {searchInfo && hits ? (
                 <p className="mut mv-mode">
-                  {hits.length} secciones · búsqueda {searchInfo}
+                  {t('{n} secciones', { n: hits.length })} · {t('búsqueda')} {searchInfo}
                 </p>
               ) : null}
               <ol className="mv-hits">
@@ -222,11 +222,11 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                 ))}
               </ol>
               {hits && !hits.length ? (
-                <p className="mut">Sin resultados: queda anotado como hueco de documentación.</p>
+                <p className="mut">{t('Sin resultados: queda anotado como hueco de documentación.')}</p>
               ) : null}
               {stats?.gaps.length ? (
                 <div className="mv-gaps">
-                  <b>HUECOS</b>
+                  <b>{t('HUECOS')}</b>
                   {stats.gaps.map((g) => (
                     <button
                       key={g.query}
@@ -268,13 +268,15 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                 <input
                   className="mv-input"
                   value={filter}
-                  placeholder="Filtra por ruta…"
-                  aria-label="Filtro"
+                  placeholder={t('Filtra por ruta…')}
+                  aria-label={t('Filtro')}
                   onChange={(e) => setFilter(e.target.value)}
                 />
                 <p className="mut mv-mode">
-                  {files.length} ficheros indexados
-                  {outline && files.length < outline.files.length ? ` de ${outline.files.length}` : ''}
+                  {t('{n} ficheros indexados', { n: files.length })}
+                  {outline && files.length < outline.files.length
+                    ? ` ${t('de')} ${outline.files.length}`
+                    : ''}
                 </p>
                 <ol className="mv-hits">
                   {files.slice(0, 300).map((f) => (
@@ -283,11 +285,13 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                         <span className="mv-ref">{f.path}</span>
                         <span className="mut">
                           {' '}
-                          · {f.kind === 'doc'
-                            ? 'documento'
+                          ·{' '}
+                          {f.kind === 'doc'
+                            ? t('documento')
                             : f.kind === 'symbol'
-                              ? 'código'
-                              : 'fichero'} · {f.sections} secc. · ~{fmtTokens(f.tokens)} t
+                              ? t('código')
+                              : t('fichero')}{' '}
+                          · {t('{n} secc.', { n: f.sections })} · ~{fmtTokens(f.tokens)} t
                         </span>
                       </button>
                     </li>
@@ -298,10 +302,11 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
           ) : (
             <>
               <p className="mut mv-mode">
-                Lo que la memoria sirvió entero (read_section), por quién y cuándo. Una búsqueda solo la
-                muestra.
+                {t(
+                  'Lo que la memoria sirvió entero (read_section), por quién y cuándo. Una búsqueda solo la muestra.',
+                )}
               </p>
-              {usage && !usage.length ? <p className="mut">Nadie ha leído nada todavía.</p> : null}
+              {usage && !usage.length ? <p className="mut">{t('Nadie ha leído nada todavía.')}</p> : null}
               <ol className="mv-hits">
                 {(usage ?? []).map((u) => (
                   <li key={u.ref}>
@@ -311,7 +316,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                         <span className="mv-ref">{u.ref}</span>
                         <span className="mut">
                           {' '}
-                          · leída {u.reads} · vista {u.shown}
+                          · {t('leída {n}', { n: u.reads })} · {t('vista {n}', { n: u.shown })}
                         </span>
                         {u.reads ? <span className="mv-sum">{readersLine(u)}</span> : null}
                       </>,
@@ -322,7 +327,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
             </>
           )}
         </section>
-        <section className="mv-reader" aria-label="Sección">
+        <section className="mv-reader" aria-label={t('Sección')}>
           {error ? <p className="err">{error}</p> : null}
           {section ? (
             <>
@@ -330,13 +335,13 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                 <b>{section.heading}</b>
                 <span className="mut">
                   {' '}
-                  · líneas {section.startLine}-{section.endLine} · ~{fmtTokens(section.tokens)} t
+                  · {t('líneas')} {section.startLine}-{section.endLine} · ~{fmtTokens(section.tokens)} t
                 </span>
               </p>
               <p className="mut mv-readers">
                 {centerUsage?.reads
-                  ? `Analizada por ${readersLine(centerUsage)}`
-                  : 'Ningún agente la ha leído entera todavía.'}
+                  ? t('Analizada por {readers}', { readers: readersLine(centerUsage) })
+                  : t('Ningún agente la ha leído entera todavía.')}
               </p>
               {graph && (graph.links.length || graph.facts.length) ? (
                 <Suspense fallback={<div className="mg-graph" />}>
@@ -347,13 +352,15 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
             </>
           ) : (
             <p className="mut">
-              Elige una sección para leerla, como haría read_section, y ver cómo se relaciona con el resto.
+              {t(
+                'Elige una sección para leerla, como haría read_section, y ver cómo se relaciona con el resto.',
+              )}
             </p>
           )}
         </section>
       </div>
-      <footer className="mv-facts" aria-label="Hechos recordados">
-        <b>HECHOS</b>
+      <footer className="mv-facts" aria-label={t('Hechos recordados')}>
+        <b>{t('HECHOS')}</b>
         {facts.length ? (
           <ul>
             {facts.map((f) =>
@@ -363,7 +370,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                   <input
                     className="mv-input"
                     value={editing.text}
-                    aria-label="Hecho"
+                    aria-label={t('Hecho')}
                     autoFocus
                     onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                     onKeyDown={(e) => {
@@ -374,15 +381,15 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                   <input
                     className="mv-input mv-evidence"
                     value={editing.evidence}
-                    placeholder="evidencia"
-                    aria-label="Evidencia"
+                    placeholder={t('evidencia')}
+                    aria-label={t('Evidencia')}
                     onChange={(e) => setEditing({ ...editing, evidence: e.target.value })}
                   />
                   <button className="btn" type="button" onClick={save}>
-                    Guardar
+                    {t('Guardar')}
                   </button>
                   <button className="btn" type="button" onClick={() => setEditing(undefined)}>
-                    Cancelar
+                    {t('Cancelar')}
                   </button>
                 </li>
               ) : (
@@ -391,14 +398,14 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                   <span className="mut">{f.id}</span> {f.text}
                   <span className="mut">
                     {' '}
-                    · {f.scope === 'project' ? 'proyecto' : 'sesión'}
+                    · {f.scope === 'project' ? t('proyecto') : t('sesión')}
                     {f.agentRunId ? ` · ${f.agentRunId}` : ''}
                     {f.evidence ? ` · ${f.evidence}` : ''}
                   </span>
                   <span className="grow" />
                   {f.scope === 'session' ? (
                     <button className="btn" type="button" onClick={() => void act('memory.promote', f.id)}>
-                      Aprobar
+                      {t('Aprobar')}
                     </button>
                   ) : null}
                   <button
@@ -406,10 +413,10 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
                     type="button"
                     onClick={() => setEditing({ id: f.id, text: f.text, evidence: f.evidence ?? '' })}
                   >
-                    Editar
+                    {t('Editar')}
                   </button>
                   <button className="btn" type="button" onClick={() => void act('memory.forget', f.id)}>
-                    Olvidar
+                    {t('Olvidar')}
                   </button>
                 </li>
               ),
@@ -418,7 +425,7 @@ export function MemoryView({ client, sessionId }: { client: DaemonClient; sessio
         ) : (
           <span className="mut">
             {' '}
-            Ningún hecho todavía. Los agentes con remember los guardan; tú, con rad memory remember.
+            {t('Ningún hecho todavía. Los agentes con remember los guardan; tú, con rad memory remember.')}
           </span>
         )}
       </footer>

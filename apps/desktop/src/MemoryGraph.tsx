@@ -3,6 +3,7 @@ import { Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type Nod
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useState } from 'react';
 import { layered } from './graph-layout.ts';
+import { t } from '@radome/ui';
 
 /**
  * A section of the memory and how the rest relates to it (RF-M6-08; ADR-0017): what it links
@@ -18,7 +19,7 @@ type Data = { label: string; sub: string; kind: 'center' | 'section' | 'fact'; t
 
 const W = 200;
 const H = 44;
-const RELATION = { links: 'enlaza', linked_by: 'la enlaza', near: 'mismo fichero' } as const;
+const RELATION = { links: t('enlaza'), linked_by: t('la enlaza'), near: t('mismo fichero') } as const;
 const short = (h: MemoryHit) => h.heading.split(' › ').at(-1) ?? h.ref;
 
 function Box({ data }: NodeProps<Node<Data>>) {
@@ -54,7 +55,7 @@ export function MemoryGraph({ n, onOpen }: { n: Neighbourhood; onOpen: (ref: str
         id: `fact:${f.id}`,
         data: {
           label: f.text,
-          sub: `${f.id} · ${f.scope === 'project' ? 'proyecto' : 'sesión'}`,
+          sub: `${f.id} · ${f.scope === 'project' ? t('proyecto') : t('sesión')}`,
           kind: 'fact' as const,
           title: f.text,
         },
@@ -75,7 +76,7 @@ export function MemoryGraph({ n, onOpen }: { n: Neighbourhood; onOpen: (ref: str
         id: `f:${f.id}`,
         from: `fact:${f.id}`,
         to: c,
-        label: 'cita',
+        label: t('cita'),
         relation: 'fact',
       })),
     ];
@@ -122,7 +123,7 @@ export function MemoryGraph({ n, onOpen }: { n: Neighbourhood; onOpen: (ref: str
   // fitView frames what it gets first: wait for ELK.
   if (!nodes.every((x) => pos.has(x.id))) return <div className="mg-graph" />;
   return (
-    <div className="mg-graph" aria-label="Relaciones de la sección">
+    <div className="mg-graph" aria-label={t('Relaciones de la sección')}>
       <ReactFlow
         key={n.center.ref}
         nodes={flowNodes}

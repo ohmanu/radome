@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { cpus, homedir, release, totalmem } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import {
   ProjectError,
   composeStacks,
@@ -45,6 +46,7 @@ import {
   RpcErrorCode,
   RpcRequest,
   type AgentRun,
+  type DiagnosticBundle,
   type DoctorCheck,
   type Engine,
   type EngineInfo,
@@ -65,7 +67,7 @@ import {
   type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
-import { estimateTokens, mayCall, type Caller } from '@radome/core';
+import { estimateTokens, mayCall, redactText, REDACTION_RULES, scrubEvent, type Caller } from '@radome/core';
 import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@radome/knowledge';
 import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
@@ -1341,9 +1343,72 @@ export class ConnectionHandler implements PtySubscriber {
 
         case 'doctor.run':
           return { checks: await d.doctor(p['dir'] as string | undefined) };
+        case 'doctor.export':
+          return await this.diagnostics(p);
       }
     })();
     return result as MethodResult<M>;
+  }
+
+  /** `doctor.export` (RNF-10): see DiagnosticBundle. */
+  private async diagnostics(p: Record<string, unknown>): Promise<DiagnosticBundle> {
+    const d = this.daemon;
+    const o = d.opts;
+    const home = homedir();
+    const clean = (t: string) => redactText(t, { home });
+    const checks = (await d.doctor(p['dir'] as string | undefined)).map((c) => ({
+      ...c,
+      detail: clean(c.detail),
+    }));
+    let memory: DiagnosticBundle['memory'];
+    try {
+      const st = (await this.memoryScope(p)).k.stats();
+      memory = { files: st.files, sections: st.sections, embedded: st.embedded, vectors: st.vectors };
+    } catch {
+      memory = undefined;
+    }
+    const { events, total } = o.store.tail((p['events'] as number | undefined) ?? 500);
+    const dropped = new Set<string>();
+    const aliases = new Map<string, string>();
+    const last = events.map((e) => scrubEvent(e as unknown as Record<string, unknown>, dropped, aliases));
+    const byType: Record<string, number> = {};
+    for (const e of last) byType[e.type] = (byType[e.type] ?? 0) + 1;
+    let log: string[];
+    try {
+      // The aliases of the events also hide the session ids that show up in the log.
+      const known = [...aliases].sort((a, b) => b[0].length - a[0].length);
+      log = readFileSync(join(o.home, 'daemon.log'), 'utf8')
+        .split(/\r?\n/)
+        .slice(-300)
+        .map((l) => known.reduce((t, [id, alias]) => t.replaceAll(id, alias), clean(l)));
+    } catch {
+      log = [];
+    }
+    return {
+      format: 'radome-diagnostico/1',
+      createdAt: new Date().toISOString(),
+      radome: {
+        version: o.version,
+        uptimeMs: d.uptime(),
+        sessions: listSessions(d.sessions).length,
+        agentsRunning: d.agentManager.running,
+        clients: d.connections.size,
+        gui: d.gui,
+      },
+      system: {
+        platform: process.platform,
+        release: release(),
+        arch: process.arch,
+        node: process.version,
+        cpus: cpus().length,
+        memoryGb: Math.round(totalmem() / 2 ** 30),
+      },
+      checks,
+      ...(memory ? { memory } : {}),
+      events: { total, byType, last },
+      log,
+      redaction: { rules: [...REDACTION_RULES], droppedFields: [...dropped].sort() },
+    };
   }
 
   /** The task linked to the call's session, if it names one. */

@@ -1,5 +1,5 @@
 import type { AgentGraph } from '@radome/protocol';
-import { Mark, STATE_LABEL, agentMark, isWorking } from '@radome/ui';
+import { Mark, STATE_LABEL, agentMark, isWorking, t } from '@radome/ui';
 import {
   Background,
   Controls,
@@ -126,7 +126,7 @@ export function AgentGraphView({
     let live = true;
     layout(graph)
       .then((p) => live && setPos(p))
-      .catch((e: Error) => live && setError(`no se pudo colocar el grafo: ${e.message}`));
+      .catch((e: Error) => live && setError(`${t('no se pudo colocar el grafo')}: ${e.message}`));
     return () => {
       live = false;
     };
@@ -173,11 +173,15 @@ export function AgentGraphView({
   );
 
   if (error && !graph) return <p className="rail-err tb-pad">{error}</p>;
-  if (!graph) return <p className="mut tb-pad">cargando…</p>;
+  if (!graph) return <p className="mut tb-pad">{t('cargando…')}</p>;
   if (!graph.nodes.length)
     return (
       <div className="notice">
-        <p>No hay agentes que dibujar en {all ? 'ninguna sesión' : 'esta sesión'}.</p>
+        <p>
+          {all
+            ? t('No hay agentes que dibujar en ninguna sesión.')
+            : t('No hay agentes que dibujar en esta sesión.')}
+        </p>
       </div>
     );
   return (

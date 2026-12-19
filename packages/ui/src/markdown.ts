@@ -10,6 +10,7 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
+import { t } from './i18n.ts';
 
 /**
  * Markdown for the DOCS tab (RF-M7-01, ADR-0015): GFM, frontmatter, callouts (`> [!NOTE]`),
@@ -36,11 +37,11 @@ export interface RenderedDoc {
 export const CALLOUTS = ['note', 'tip', 'important', 'warning', 'caution'] as const;
 export type CalloutKind = (typeof CALLOUTS)[number];
 const CALLOUT_TITLE: Record<CalloutKind, string> = {
-  note: 'NOTA',
-  tip: 'CONSEJO',
-  important: 'IMPORTANTE',
-  warning: 'AVISO',
-  caution: 'PRECAUCIÓN',
+  note: t('NOTA'),
+  tip: t('CONSEJO'),
+  important: t('IMPORTANTE'),
+  warning: t('AVISO'),
+  caution: t('PRECAUCIÓN'),
 };
 
 /** GitHub-style anchor, as the memory index makes it (knowledge/sections.ts): lower case, punctuation out, spaces to `-`. */

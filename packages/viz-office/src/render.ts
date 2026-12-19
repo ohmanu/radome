@@ -1,4 +1,4 @@
-import type { Mark } from './activity.ts';
+import { plain, type Mark, type Translate } from './activity.ts';
 import { type Furniture, type Office, TILE } from './office.ts';
 import type { Actor, OfficeScene } from './scene.ts';
 import { type Ink, type Inks, type Pixels, SPRITE, skinPixels } from './skins.ts';
@@ -86,7 +86,7 @@ function floor(pen: Pen, o: Office, inks: Inks): void {
   }
 }
 
-function furniture(pen: Pen, f: Furniture, inks: Inks): void {
+function furniture(pen: Pen, f: Furniture, inks: Inks, t: Translate): void {
   const x = f.rect.x * TILE;
   const y = f.rect.y * TILE;
   const w = f.rect.w * TILE;
@@ -129,7 +129,7 @@ function furniture(pen: Pen, f: Furniture, inks: Inks): void {
     for (let i = 0; i < 5; i++) rect(pen, inks.ink, x + 9 + i * 4, y - 6 + (i % 2) * 5, 3, 1);
     rect(pen, inks.olive, x + w - 12, y - 6, 4, 4);
   }
-  label(pen, inks, f.label, x + w / 2, y + TILE + 1);
+  label(pen, inks, t(f.label), x + w / 2, y + TILE + 1);
 }
 
 const MARK: Record<Mark, [string, Ink]> = {
@@ -188,13 +188,15 @@ function desk(pen: Pen, o: Office, i: number, inks: Inks, who: Actor | undefined
 
 export interface DrawOptions {
   selected?: string | undefined;
+  /** For the furniture's labels (RNF-12). */
+  t?: Translate | undefined;
 }
 
 /** Paint the whole office, in office pixels (scale the pen first for crisp pixels). */
 export function drawOffice(pen: Pen, scene: OfficeScene, inks: Inks, opts: DrawOptions = {}): void {
   const o = scene.office;
   floor(pen, o, inks);
-  for (const f of o.furniture) furniture(pen, f, inks);
+  for (const f of o.furniture) furniture(pen, f, inks, opts.t ?? plain);
   const byDesk = new Map([...scene.actors.values()].map((a) => [a.desk, a]));
   // Back to front: each desk row after the people sitting at it, people by the tile they are on.
   const items: { y: number; draw: () => void }[] = [

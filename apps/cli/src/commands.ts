@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -167,7 +167,7 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
       case 'init':
         return await init(client, p, env);
       case 'doctor':
-        return await doctor(client, env);
+        return p.flags['export'] ? await doctorExport(client, p, env) : await doctor(client, env);
       case 'session':
         return await session(client, p, env);
       case 'status':
@@ -266,6 +266,26 @@ async function doctor(c: RadClient, env: Env): Promise<Outcome> {
       failed ? 'FAIL · falta algo imprescindible' : 'OK · RADOME puede funcionar en este equipo',
     ],
   };
+}
+
+/** `rad doctor --export [fichero]` (RNF-10): the diagnostic bundle, to attach to an issue. */
+async function doctorExport(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const b = await c.call('doctor.export', { dir: env.cwd });
+  const stamp = b.createdAt.slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  const file = resolve(env.cwd, flagStr(p, 'export') ?? p.args[0] ?? `radome-diagnostico-${stamp}.json`);
+  const text = `${JSON.stringify(b, null, 2)}\n`;
+  writeFileSync(file, text);
+  const kb = Math.ceil(Buffer.byteLength(text) / 1024);
+  return ok(
+    [
+      `OK · diagnóstico en ${file} (${kb} KB)`,
+      `     ${b.checks.length} comprobaciones · ${b.events.last.length} de ${b.events.total} eventos · ${b.log.length} líneas de daemon.log`,
+      `     sin prompts, mensajes, consultas ni rutas; tokens, claves y correos tapados; tu carpeta de usuario es ~`,
+      `     ${b.redaction.droppedFields.length} campos de evento omitidos: ${b.redaction.droppedFields.slice(0, 8).join(', ')}${b.redaction.droppedFields.length > 8 ? '…' : ''}`,
+      '     revísalo antes de compartirlo',
+    ],
+    { path: file, bytes: Buffer.byteLength(text), events: b.events.last.length },
+  );
 }
 
 async function status(c: RadClient, env: Env): Promise<Outcome> {

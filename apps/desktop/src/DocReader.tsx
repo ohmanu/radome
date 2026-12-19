@@ -1,4 +1,4 @@
-import type { ThemeId } from '@radome/ui';
+import { t, type ThemeId } from '@radome/ui';
 import { renderMarkdown, type RenderedDoc, type TocEntry } from '@radome/ui/markdown';
 import { useEffect, useLayoutEffect, useState, type MouseEvent, type RefObject } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
@@ -138,7 +138,7 @@ export function DocReader({
           if (anchor) img.addEventListener('load', place, { once: true });
           img.src = a.url;
         })
-        .catch(() => live && (img.alt = `${img.alt} (no se pudo cargar ${src})`));
+        .catch(() => live && (img.alt = `${img.alt} (${t('no se pudo cargar {src}', { src })})`));
     }
     if (!place()) el.scrollTop = 0;
     if (shown.diagrams) void drawDiagrams(el, () => live).then(() => live && anchor && place());
@@ -153,20 +153,20 @@ export function DocReader({
     const href = a?.getAttribute('href');
     if (!href || !shown || externalUrl(href)) return; // web links: the browser (links.ts)
     e.preventDefault();
-    const t = splitTarget(href);
-    if (!t.path)
+    const tg = splitTarget(href);
+    if (!tg.path)
       return articleRef.current
-        ?.querySelector(`[id="${CSS.escape(t.anchor)}"]`)
+        ?.querySelector(`[id="${CSS.escape(tg.anchor)}"]`)
         ?.scrollIntoView({ block: 'start' });
-    const path = resolveDocPath(shown.path, t.path);
-    if (READABLE.test(path)) return onGo({ path, anchor: t.anchor, dir: target?.dir });
-    setNote(`${path} no es un documento: ábrelo desde una terminal.`);
+    const path = resolveDocPath(shown.path, tg.path);
+    if (READABLE.test(path)) return onGo({ path, anchor: tg.anchor, dir: target?.dir });
+    setNote(t('{path} no es un documento: ábrelo desde una terminal.', { path }));
   };
 
   return (
     <article className="dv-doc" ref={articleRef} onClick={onLink}>
       {error ? <p className="rail-err">{error}</p> : note ? <p className="dv-note">{note}</p> : null}
-      {analysed ? <p className="dv-analysed">Analizado por {analysed}</p> : null}
+      {analysed ? <p className="dv-analysed">{t('Analizado por {readers}', { readers: analysed })}</p> : null}
       {shown?.frontmatter ? (
         <dl className="dv-front">
           {Object.entries(shown.frontmatter).map(([k, v]) => (

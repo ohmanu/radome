@@ -3,15 +3,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { barCells, contextLevel, type MarkKind } from './context.ts';
 import { filterItems, moveIndex, type PaletteItem } from './palette.ts';
 import { ENGINE_FILL, ENGINE_LABEL } from './tokens.ts';
+import { t } from './i18n.ts';
 
 const MARK_LABEL: Record<MarkKind, string> = {
-  pass: 'correcto',
-  fail: 'fallo',
-  blocked: 'bloqueado',
-  running: 'en curso',
-  waiting: 'en espera',
-  active: 'activo',
-  idle: 'parado',
+  pass: t('correcto'),
+  fail: t('fallo'),
+  blocked: t('bloqueado'),
+  running: t('en curso'),
+  waiting: t('en espera'),
+  active: t('activo'),
+  idle: t('parado'),
 };
 
 /** State mark (§3): a square whose shape says the state; `label` is read by screen readers. */
@@ -29,7 +30,7 @@ export function ContextBar({ pct, cells = 10, label }: { pct: number; cells?: nu
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
-      aria-label={label ?? 'contexto'}
+      aria-label={label ?? t('contexto')}
     >
       {Array.from({ length: cells }, (_, i) => (
         <i key={i} className={i < filled ? 'on' : ''} />
@@ -71,26 +72,26 @@ export interface Toast {
 export function Toasts({ toasts, onDismiss }: { toasts: readonly Toast[]; onDismiss: (id: string) => void }) {
   return (
     <div className="toasts" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.mark}`}>
-          <Mark kind={t.mark} />
+      {toasts.map((x) => (
+        <div key={x.id} className={`toast ${x.mark}`}>
+          <Mark kind={x.mark} />
           <div className="toast-body">
-            <b>{t.title}</b>
-            {t.detail ? <span>{t.detail}</span> : null}
+            <b>{x.title}</b>
+            {x.detail ? <span>{x.detail}</span> : null}
           </div>
-          {t.action ? (
+          {x.action ? (
             <button
               type="button"
               className="btn"
               onClick={() => {
-                t.action!.run();
-                onDismiss(t.id);
+                x.action!.run();
+                onDismiss(x.id);
               }}
             >
-              {t.action.label}
+              {x.action.label}
             </button>
           ) : null}
-          <button type="button" className="x" aria-label="Descartar" onClick={() => onDismiss(t.id)}>
+          <button type="button" className="x" aria-label={t('Descartar')} onClick={() => onDismiss(x.id)}>
             ✕
           </button>
         </div>
@@ -107,7 +108,7 @@ export function Palette<T extends PaletteItem>({
   items,
   onRun,
   onClose,
-  placeholder = 'Comando, sesión o vista…',
+  placeholder = t('Comando, sesión o vista…'),
 }: {
   items: readonly T[];
   onRun: (item: T) => void;
@@ -160,7 +161,7 @@ export function Palette<T extends PaletteItem>({
 
   return (
     <div className="palette-veil" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t('Paleta de comandos')}>
         <input
           autoFocus
           role="combobox"
@@ -188,7 +189,7 @@ export function Palette<T extends PaletteItem>({
           }}
         />
         <ul id="pal-list" role="listbox" ref={list}>
-          {rows.length ? rows : <li className="pal-empty">Sin resultados</li>}
+          {rows.length ? rows : <li className="pal-empty">{t('Sin resultados')}</li>}
         </ul>
       </div>
     </div>

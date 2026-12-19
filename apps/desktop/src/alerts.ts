@@ -1,5 +1,5 @@
 import type { AgentRun, AgentState } from '@radome/protocol';
-import { needsAttention } from '@radome/ui';
+import { needsAttention, t } from '@radome/ui';
 
 /**
  * Notifications (RF-M0-08): what changed between two snapshots of the agents. A human is
@@ -38,13 +38,13 @@ export function alertText(al: AgentAlert, sessionName: string): { title: string;
   switch (al.kind) {
     case 'attention':
       return {
-        title: a.state === 'blocked' ? `▲ ${a.id} BLOQUEADO` : `▲ ${a.id} ESPERA APROBACIÓN`,
-        detail: `${a.error ?? 'Necesita una decisión'} · sesión ${sessionName}`,
+        title: `▲ ${a.id} ${a.state === 'blocked' ? t('BLOQUEADO') : t('ESPERA APROBACIÓN')}`,
+        detail: `${a.error ?? t('Necesita una decisión')} · ${t('sesión')} ${sessionName}`,
       };
     case 'failed':
-      return { title: `${a.id} FALLÓ`, detail: `${a.error ?? who} · sesión ${sessionName}` };
+      return { title: `${a.id} ${t('FALLÓ')}`, detail: `${a.error ?? who} · ${t('sesión')} ${sessionName}` };
     default:
-      return { title: `${a.id} HECHO`, detail: `${who} · sesión ${sessionName}` };
+      return { title: `${a.id} ${t('HECHO')}`, detail: `${who} · ${t('sesión')} ${sessionName}` };
   }
 }
 

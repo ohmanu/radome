@@ -7,6 +7,8 @@ import { RadEvent, type StoredEvent } from '@radome/protocol';
 export interface EventStore {
   append(e: RadEvent): StoredEvent;
   list(since?: number, limit?: number): StoredEvent[];
+  /** The last `n` events, oldest first, and how many there are in all. */
+  tail(n: number): { events: StoredEvent[]; total: number };
   close(): void;
 }
 
@@ -49,6 +51,19 @@ export class SqliteEventStore implements EventStore {
       .prepare('select seq, ts, payload from events where seq > ? order by seq limit ?')
       .all(since, limit) as { seq: number; ts: string; payload: string }[];
     return rows.map((r) => ({ ...(JSON.parse(r.payload) as RadEvent), seq: r.seq, ts: r.ts }) as StoredEvent);
+  }
+
+  tail(n: number): { events: StoredEvent[]; total: number } {
+    const total = Number((this.db.prepare('select count(*) n from events').get() as { n: number }).n);
+    const rows = this.db
+      .prepare('select seq, ts, payload from (select * from events order by seq desc limit ?) order by seq')
+      .all(n) as { seq: number; ts: string; payload: string }[];
+    return {
+      events: rows.map(
+        (r) => ({ ...(JSON.parse(r.payload) as RadEvent), seq: r.seq, ts: r.ts }) as StoredEvent,
+      ),
+      total,
+    };
   }
 
   close(): void {

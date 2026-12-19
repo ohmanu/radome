@@ -8,6 +8,7 @@ import {
   fmtTokens,
   sessionContext,
   STATE_LABEL,
+  t,
 } from '@radome/ui';
 
 /**
@@ -20,17 +21,17 @@ export function Hud({ agents }: { agents: readonly AgentRun[] }) {
   // Memory served to the session's agents (radome-memory): what they read instead of whole files.
   const mem = agents.reduce((n, a) => n + (a.memoryTokens ?? 0), 0);
   return (
-    <div className="hud" tabIndex={0} aria-label="Contexto y agentes de la sesión">
+    <div className="hud" tabIndex={0} aria-label={t('Contexto y agentes de la sesión')}>
       <span className={`hud-ctx ${c.level}`}>
         CTX {c.pct === undefined ? '—' : `${c.estimated ? '~' : ''}${c.pct}%`}
-        <ContextBar pct={c.pct ?? 0} label="contexto de la sesión" />
+        <ContextBar pct={c.pct ?? 0} label={t('contexto de la sesión')} />
       </span>
       <span>
         AGT {c.working.length}
         {c.attention.length ? <b className="hud-att"> ▲{c.attention.length}</b> : null}
       </span>
       {mem ? (
-        <span title="Tokens que la memoria compartida ha servido a los agentes de la sesión">
+        <span title={t('Tokens que la memoria compartida ha servido a los agentes de la sesión')}>
           MEM ~{fmtTokens(mem)}
         </span>
       ) : null}
@@ -65,11 +66,11 @@ export function Hud({ agents }: { agents: readonly AgentRun[] }) {
             </tbody>
           </table>
         ) : (
-          <p>Ningún agente trabajando en esta sesión. Encarga uno con rad ask.</p>
+          <p>{t('Ningún agente trabajando en esta sesión. Encarga uno con rad ask.')}</p>
         )}
         {c.level === 'crit' ? (
           <p className="hud-warn">
-            Contexto por encima del 85 %: rad compact lo resume a memoria y reinicia el agente limpio.
+            {t('Contexto por encima del 85 %: rad compact lo resume a memoria y reinicia el agente limpio.')}
           </p>
         ) : null}
       </div>

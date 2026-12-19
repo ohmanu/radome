@@ -19,6 +19,14 @@ export interface Activity {
   label: string;
 }
 
+/**
+ * Turns a Spanish message into the interface's language (`{name}` are variables). The app
+ * passes its own (RNF-12); without one, the Spanish text with its variables filled in.
+ */
+export type Translate = (msg: string, vars?: Readonly<Record<string, string | number>>) => string;
+export const plain: Translate = (msg, vars) =>
+  vars ? msg.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : msg;
+
 export const SPOT_LABEL: Record<Spot, string> = {
   desk: 'su mesa',
   memory: 'el archivador (memoria)',
@@ -62,17 +70,22 @@ const AT_DESK: Partial<Record<AgentState, [Mark | undefined, string]>> = {
   failed: ['fail', 'falló'],
 };
 
-export function activityOf(a: Pick<AgentRun, 'state' | 'lastTool' | 'role'>): Activity {
+export function activityOf(a: Pick<AgentRun, 'state' | 'lastTool' | 'role'>, t: Translate = plain): Activity {
   if (a.state === 'stopped')
-    return { spot: 'desk', typing: false, present: false, label: 'detenido: dejó su mesa' };
+    return { spot: 'desk', typing: false, present: false, label: t('detenido: dejó su mesa') };
   if (a.state === 'tool') {
     const { tool, target } = splitTool(a.lastTool ?? '');
     const spot = spotFor(tool, target, a.role);
     const what = a.lastTool ? ` · ${a.lastTool}` : '';
     return spot === 'desk'
-      ? { spot, typing: true, present: true, label: `trabaja en su mesa${what}` }
-      : { spot, typing: false, present: true, label: `en ${SPOT_LABEL[spot]}${what}` };
+      ? { spot, typing: true, present: true, label: `${t('trabaja en su mesa')}${what}` }
+      : {
+          spot,
+          typing: false,
+          present: true,
+          label: `${t('en {spot}', { spot: t(SPOT_LABEL[spot]) })}${what}`,
+        };
   }
   const [mark, label] = AT_DESK[a.state] ?? [undefined, a.state];
-  return { spot: 'desk', typing: false, present: true, label, ...(mark ? { mark } : {}) };
+  return { spot: 'desk', typing: false, present: true, label: t(label), ...(mark ? { mark } : {}) };
 }
