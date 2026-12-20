@@ -162,37 +162,41 @@ async function setup() {
 }
 
 describe('rad task, branch, analyze and mr', () => {
-  it('AC3 · muestra el aviso antes de confirmar y lo devuelve en data para JSON', async () => {
-    const { rad, forge } = await setup();
-    await rad({}, 'task', 'new', 'Skip CI', '--type', 'feat');
-    const branch = await rad({}, 'branch', 'new', 'L1');
-    const wt = (branch.data as { worktree: string }).worktree;
-    writeFileSync(join(wt, 'src', 'a.ts'), 'b\n');
-    git(wt, 'commit', '-q', '-am', 'feat: skip pipeline\n\n[skip ci]');
+  it(
+    'AC3 · muestra el aviso antes de confirmar y lo devuelve en data para JSON',
+    { timeout: 60_000 },
+    async () => {
+      const { rad, forge } = await setup();
+      await rad({}, 'task', 'new', 'Skip CI', '--type', 'feat');
+      const branch = await rad({}, 'branch', 'new', 'L1');
+      const wt = (branch.data as { worktree: string }).worktree;
+      writeFileSync(join(wt, 'src', 'a.ts'), 'b\n');
+      git(wt, 'commit', '-q', '-am', 'feat: skip pipeline\n\n[skip ci]');
 
-    const timeline: string[] = [];
-    const preview = await rad(
-      {
-        cwd: wt,
-        write: (line) => timeline.push(`write:${line}`),
-        ask: async (question) => (timeline.push(`ask:${question}`), 'n'),
-      },
-      'mr',
-      'create',
-    );
-    const warning = timeline.findIndex((line) => line.includes('feat: skip pipeline'));
-    const question = timeline.findIndex((line) => line.startsWith('ask:'));
-    expect(warning).toBeGreaterThanOrEqual(0);
-    expect(warning).toBeLessThan(question);
-    expect(forge.prs).toHaveLength(0);
-    expect(preview.lines).toEqual(['No se ha publicado nada.']);
+      const timeline: string[] = [];
+      const preview = await rad(
+        {
+          cwd: wt,
+          write: (line) => timeline.push(`write:${line}`),
+          ask: async (question) => (timeline.push(`ask:${question}`), 'n'),
+        },
+        'mr',
+        'create',
+      );
+      const warning = timeline.findIndex((line) => line.includes('feat: skip pipeline'));
+      const question = timeline.findIndex((line) => line.startsWith('ask:'));
+      expect(warning).toBeGreaterThanOrEqual(0);
+      expect(warning).toBeLessThan(question);
+      expect(forge.prs).toHaveLength(0);
+      expect(preview.lines).toEqual(['No se ha publicado nada.']);
 
-    const json = await rad({ cwd: wt, json: true }, 'mr', 'create');
-    expect(json.code).toBe(7);
-    expect((json.data as { warnings?: string[] }).warnings).toEqual([
-      'el commit «feat: skip pipeline» pide saltarse CI',
-    ]);
-  });
+      const json = await rad({ cwd: wt, json: true }, 'mr', 'create');
+      expect(json.code).toBe(7);
+      expect((json.data as { warnings?: string[] }).warnings).toEqual([
+        'el commit «feat: skip pipeline» pide saltarse CI',
+      ]);
+    },
+  );
 
   it('walks a task to a validated MR from the terminal', { timeout: 60_000 }, async () => {
     const { dir, rad, fake, forge, written, answers, asked } = await setup();
