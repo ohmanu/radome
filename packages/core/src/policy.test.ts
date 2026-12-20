@@ -1,6 +1,13 @@
 import type { PolicyFile } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
-import { PROHIBITIONS, decide, diffFindings, parseNameStatus, type PolicyAction } from './policy.ts';
+import {
+  PROHIBITIONS,
+  decide,
+  diffFindings,
+  parseNameStatus,
+  skipCiCommits,
+  type PolicyAction,
+} from './policy.ts';
 
 const policy: PolicyFile = {
   version: 1,
@@ -68,7 +75,57 @@ describe('every prohibition in policy.yaml is enforced', () => {
   });
 });
 
+describe('skipCiCommits', () => {
+  it('AC1 · detecta cada variante, también en mayúsculas y en el cuerpo', () => {
+    const messages = [
+      'feat: uno\r\n\r\n[skip ci]',
+      'feat: dos\n\n[ci skip]',
+      'feat: tres\n\n[no ci]',
+      'feat: cuatro\n\n[skip actions]',
+      'feat: cinco\n\n[actions skip]',
+      'feat: seis\n\nskip-checks: true',
+      'feat: siete\n\n[SKIP CI]',
+      'feat: ocho\n\n[CI SKIP]',
+      'feat: nueve\n\n[NO CI]',
+      'feat: diez\n\n[SKIP ACTIONS]',
+      'feat: once\n\n[ACTIONS SKIP]',
+    ];
+    expect(skipCiCommits(messages)).toEqual([
+      'feat: uno',
+      'feat: dos',
+      'feat: tres',
+      'feat: cuatro',
+      'feat: cinco',
+      'feat: seis',
+      'feat: siete',
+      'feat: ocho',
+      'feat: nueve',
+      'feat: diez',
+      'feat: once',
+    ]);
+  });
+
+  it('AC2 · ignora mensajes sin marcas skip CI', () => {
+    expect(
+      skipCiCommits([
+        'feat: normal',
+        'docs: skip ci without brackets',
+        'chore: false trailer\n\nskip-checks: false',
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('decide', () => {
+  it('AC4 · comparte la detección de marcas skip CI con la política', () => {
+    const messages = ['feat: uno\r\n\r\n[skip ci]', 'feat: normal'];
+    expect(decide(policy, push('feat/x', ...messages))).toMatchObject({
+      verdict: 'deny',
+      rule: 'skip_ci',
+      reason: 'el commit «feat: uno» pide saltarse CI',
+    });
+  });
+
   it('lets ordinary work through', () => {
     expect(decide(policy, push('feat/1-x', 'feat: x', 'fix: y'))).toEqual({ verdict: 'allow' });
     expect(decide(policy, cmd('pnpm typecheck'))).toEqual({ verdict: 'allow' });

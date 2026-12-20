@@ -341,6 +341,7 @@ export async function mrCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Outc
           '',
           ...preview.body.split('\n'),
           '',
+          ...(preview.warnings ?? []).map((warning) => `${mark('warn', env.style)} ${warning}`),
         ])
           env.write(l);
       const answer = await confirmed(

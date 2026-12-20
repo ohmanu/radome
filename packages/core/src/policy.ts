@@ -49,6 +49,11 @@ const ALLOW: PolicyDecision = { verdict: 'allow' };
 /** Commit messages that ask CI not to run. */
 const SKIP_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true/im;
 
+/** Subjects of commits whose message asks CI not to run. */
+export function skipCiCommits(messages: readonly string[]): string[] {
+  return messages.filter((message) => SKIP_CI.test(message)).map((message) => message.split(/\r?\n/)[0]!);
+}
+
 /** Commands that turn off checks, TLS or auth, skip CI or ship something. */
 const COMMAND_RULES: readonly { rule: (typeof PROHIBITIONS)[number]; re: RegExp; why: string }[] = [
   {
@@ -90,8 +95,8 @@ export function decide(policy: PolicyFile | undefined, a: PolicyAction): PolicyD
         );
         if (d.verdict !== 'allow') return d;
       }
-      const skip = a.messages.find((m) => SKIP_CI.test(m));
-      if (skip !== undefined) return deny('skip_ci', `el commit «${skip.split('\n')[0]}» pide saltarse CI`);
+      const skip = skipCiCommits(a.messages)[0];
+      if (skip !== undefined) return deny('skip_ci', `el commit «${skip}» pide saltarse CI`);
       return ALLOW;
     }
     case 'merge':

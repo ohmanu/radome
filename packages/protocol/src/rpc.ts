@@ -651,6 +651,8 @@ export const Methods = {
       base: z.string(),
       /** The branch must be pushed first. */
       push: z.boolean(),
+      /** Preview warnings, for example commits asking CI to be skipped. */
+      warnings: z.array(z.string()).optional(),
       mr: MergeRequest.optional(),
     }),
   },

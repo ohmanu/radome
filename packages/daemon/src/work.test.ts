@@ -536,6 +536,65 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
 });
 
 describe('policy enforcer (kit/policy.yaml, ADR-0010)', () => {
+  it('AC1 · la vista previa nombra todos los commits que piden saltarse CI', async () => {
+    const { call, events } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Aviso CI', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 4;\n');
+    const markedCommits = [
+      ['feat: cuatro', '[skip ci]'],
+      ['feat: cinco', '[ci skip]'],
+      ['feat: seis', '[no ci]'],
+      ['feat: siete', '[skip actions]'],
+      ['feat: ocho', '[actions skip]'],
+      ['ci: saltar', 'skip-checks: true'],
+    ] as const;
+    for (const [index, [subject, marker]] of markedCommits.entries())
+      git(wt, 'commit', '-q', ...(index ? ['--allow-empty', '-m'] : ['-am']), `${subject}\n\n${marker}`);
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false, warnings: expect.any(Array) });
+    expect(preview['warnings']).toHaveLength(markedCommits.length);
+    expect(preview['warnings']).toEqual(
+      expect.arrayContaining([
+        ...markedCommits.map(([subject]) => `el commit «${subject}» pide saltarse CI`),
+      ]),
+    );
+    expect(git(dir, 'ls-remote', '--heads', 'origin')).not.toContain('feat/l1');
+    expect(events().some((e) => e.type === 'policy.denied')).toBe(false);
+  });
+
+  it('AC2 · una vista previa sin marcas no incluye avisos', async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Trabajo normal', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: normal');
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false });
+    expect(preview['warnings']).toBeUndefined();
+  });
+
+  it('incluye el aviso sin afirmar que habrá un push cuando la rama ya está subida', async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    await call('task.new', { dir, title: 'Rama subida', type: 'feat' });
+    const wt = (await call('branch.new', { dir, ref: 'L1', noSession: true })).result!['worktree'] as string;
+
+    writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 3;\n');
+    git(wt, 'commit', '-q', '-am', 'feat: skip ci\n\n[skip ci]');
+    git(wt, 'push', '-q', '-u', 'origin', 'HEAD');
+
+    const preview = (await call('mr.create', { dir: wt })).result!;
+    expect(preview).toMatchObject({ created: false, push: false });
+    expect(preview['warnings']).toEqual(['el commit «feat: skip ci» pide saltarse CI']);
+  });
+
   it(
     'refuses what is prohibited, records it, and leaves to a person what the policy reserves',
     { timeout: 60_000 },
