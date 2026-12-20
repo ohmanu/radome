@@ -4,7 +4,7 @@
 
 Ecosistema, stack de desarrollo y configurador de código para organizar y potenciar el trabajo de agentes de IA de programación: un workspace nativo con sesiones, terminal, visualizador de agentes, memoria compartida eficiente, flujo Git → MR verificado y orquestación configurable por stack.
 
-> Estado: **F0 · Fundaciones**. Monorepo, contratos, validador de evidencia, kit validado, daemon con PTY y ventana de escritorio con terminal. Ver [plan por fases](docs/plan/03-plan-por-fases.md).
+> Estado: **F9 · Endurecimiento y 1.0**. La [versión 0.1.0](https://github.com/ohmanu/radome/releases/latest) ya se instala y se actualiza sola. Ver [plan por fases](docs/plan/03-plan-por-fases.md).
 
 - Documentación: [docs/](docs/README.md)
 - Kit de orquestación (fuente canónica): [kit/](kit/README.md)
@@ -61,10 +61,6 @@ pnpm check
 | `packages/daemon` | `radomed`: JSON-RPC sobre WebSocket loopback con token, host de PTY |
 | `apps/desktop` | Tauri 2 + React: rail de sesiones, vistas, HUD y terminal xterm.js en tema e-ink |
 
-## Comandos previstos
+## Comandos
 
-```text
-rad agents                    # agentes en modo terminal
-rad agents --graphic          # vista esquemática
-rad agents --graphic --cute   # oficina 16 bits
-```
+`rad --help` los lista todos. La [guía de usuario](docs/guia/README.md) explica cómo se usan juntos.

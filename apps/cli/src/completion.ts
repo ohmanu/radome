@@ -1,6 +1,6 @@
 import { ACTIONS } from './args.ts';
 
-const RESOURCES = [
+export const RESOURCES = [
   'init',
   'doctor',
   'session',
@@ -28,7 +28,7 @@ const RESOURCES = [
   'completion',
   'help',
 ];
-const FLAGS: Record<string, string[]> = {
+export const FLAGS: Record<string, string[]> = {
   init: ['--stack', '--engine', '--project', '--force'],
   session: ['--all', '--cwd', '--name'],
   ask: ['--engine', '--model', '--role', '--write', '--detach'],
@@ -56,8 +56,9 @@ const FLAGS: Record<string, string[]> = {
   reflect: ['--days', '--min', '--apply'],
   eval: ['--skill', '--case', '--candidate', '--engine', '--model', '--timeout', '--detach'],
   splash: ['--static'],
+  doctor: ['--export'],
 };
-const GLOBAL = ['--json', '--help', '--version'];
+export const GLOBAL = ['--json', '--help', '--version'];
 
 /** PowerShell argument completer for `rad` (Windows only, RNF-08). */
 export function completionScript(): string {
