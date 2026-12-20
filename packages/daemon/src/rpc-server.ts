@@ -9,6 +9,8 @@ import {
   initProject,
   loadKit,
   loadProject,
+  readLock,
+  roleSkills,
   setConfigValue,
   SkillsError,
   type Kit,
@@ -279,6 +281,20 @@ export class Daemon {
           return this.kit().roles?.roles[role]?.goal;
         } catch {
           return undefined;
+        }
+      },
+      roleSkills: (a) => {
+        try {
+          const root = this.memory.rootFor(a.cwd);
+          const kit = this.kit();
+          const { composed } = loadProject(root, kit);
+          return roleSkills(kit.roles, readLock(root), a.role, {
+            root,
+            hasUi: composed.hasUi,
+            exists: (path) => existsSync(join(root, path)),
+          }).map(({ name, path }) => ({ name, path }));
+        } catch {
+          return [];
         }
       },
       memory: async (a) => {

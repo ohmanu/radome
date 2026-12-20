@@ -58,12 +58,13 @@ const ENGINES: EngineInfo[] = [
   },
 ];
 
-function setup(store = new SqliteEventStore(':memory:'), fake = new FakeEngine()) {
+function setup(store = new SqliteEventStore(':memory:'), fake = new FakeEngine(), kitDir?: string) {
   const home = tmp();
   const daemon = new Daemon({
     token: 't',
     version: '1',
     home,
+    ...(kitDir ? { kitDir } : {}),
     store,
     ptyFactory: () => undefined as never,
     shell: () => ({ shell: 'x', args: [] }),
@@ -101,6 +102,57 @@ function setup(store = new SqliteEventStore(':memory:'), fake = new FakeEngine()
 }
 
 describe('agents', () => {
+  it('AC1: includes only installed skills for the agent role in its brief', async () => {
+    const { call, fake } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const dir = tmp();
+    await call('project.init', { dir, stack: ['node-ts'] });
+    const skillsDir = join(dir, '.radome', 'skills');
+    for (const [pack, name] of [
+      ['radome', 'implement-feature'],
+      ['addy', 'test-driven-development'],
+      ['radome', 'intake'],
+    ] as const) {
+      mkdirSync(join(skillsDir, pack, name), { recursive: true });
+      writeFileSync(join(skillsDir, pack, name, 'SKILL.md'), `# ${name}\n`);
+    }
+    writeFileSync(
+      join(dir, '.radome', 'skills.lock.yaml'),
+      'version: 1\npacks:\n  radome:\n    source: local:kit/skills\n    commit: v1\n    path: skills\n    skills:\n      implement-feature: sha\n      test-driven-development: sha\n      intake: sha\n  addy:\n    source: github:addyosmani/agent-skills\n    commit: abc\n    path: skills\n    skills:\n      test-driven-development: sha\ngenerated: []\n',
+    );
+    const r = await call('agent.ask', { prompt: 'Implementa', role: 'backend', cwd: dir });
+    expect(r.error).toBeUndefined();
+    const prompt = fake.last.opts.request.prompt;
+    expect(prompt).toContain(
+      'Skills de tu rol (léelas cuando la tarea lo pida):\n- implement-feature: .radome/skills/radome/implement-feature/SKILL.md\n- test-driven-development: .radome/skills/addy/test-driven-development/SKILL.md',
+    );
+    expect(prompt.indexOf('Skills de tu rol')).toBeLessThan(prompt.indexOf('Tarea:'));
+    expect(prompt).not.toContain('intake: .radome/skills/radome/intake/SKILL.md');
+  });
+
+  it('AC4: an invalid skills lock does not stop the agent and omits the skills section', async () => {
+    const { call, fake } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const dir = tmp();
+    await call('project.init', { dir, stack: ['node-ts'] });
+    writeFileSync(join(dir, '.radome', 'skills.lock.yaml'), 'version: 2\npacks: []\ngenerated: []\n');
+
+    const r = await call('agent.ask', { prompt: 'Implementa', role: 'backend', cwd: dir });
+    expect(r.error).toBeUndefined();
+    expect(fake.last.opts.request.prompt).not.toContain('Skills de tu rol');
+    expect(fake.last.opts.request.prompt).toMatch(/\n\nTarea:\nImplementa$/);
+  });
+
+  it('AC4: an unreadable kit does not stop an agent without a project', async () => {
+    const home = tmp();
+    const { call, fake } = setup(undefined, undefined, join(home, 'missing-kit'));
+    await call('daemon.hello', { token: 't', client: 'x' });
+
+    const r = await call('agent.ask', { prompt: 'Implementa', role: 'backend', cwd: home });
+    expect(r.error).toBeUndefined();
+    expect(fake.last.opts.request.prompt).toBe('Implementa');
+  });
+
   it('rad ask: picks the session for the folder, the engine for the role, and records what the engine does', async () => {
     const { call, fake, sent, home } = setup();
     await call('daemon.hello', { token: 't', client: 'x' });

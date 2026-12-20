@@ -256,12 +256,13 @@ export interface BriefInput {
   /** The project's knowledge map (INDEX.md), when the project has memory. */
   map?: string | undefined;
   tools?: readonly string[] | undefined;
+  skills?: readonly { name: string; path: string }[] | undefined;
   task: string;
 }
 
 /**
- * What an agent receives when it starts (contexto limpio): its role, the knowledge map and the
- * task. Everything else it asks the memory for, so this stays within the role's budget.
+ * What an agent receives when it starts (contexto limpio): its role, installed role skills, the
+ * knowledge map and the task. Everything else it asks the memory for, so this stays within budget.
  */
 export function composeBrief(b: BriefInput): string {
   const parts: string[] = [];
@@ -271,6 +272,12 @@ export function composeBrief(b: BriefInput): string {
       `Memoria del proyecto: tienes el servidor MCP «radome-memory» con las herramientas ${b.tools.join(', ')}. ` +
         'Consúltala antes de abrir ficheros enteros: busca, lee solo la sección que necesites y cita sus refs. ' +
         `Este es el mapa del proyecto:\n\n${b.map.trim()}`,
+    );
+  if (b.skills?.length)
+    parts.push(
+      `Skills de tu rol (léelas cuando la tarea lo pida):\n${b.skills
+        .map((s) => `- ${s.name}: ${s.path}`)
+        .join('\n')}`,
     );
   if (!parts.length) return b.task;
   parts.push(`Tarea:\n${b.task}`);

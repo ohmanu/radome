@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { RadEvent, Role, StoredEvent } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -211,5 +212,54 @@ describe('agents projection', () => {
     expect(b).toContain('mapa del proyecto:\n\n# Mapa\n\nTarea:\nHaz X');
     expect(composeBrief({ role: 'analyst', map: '# Mapa', tools: [], task: 'Haz X' })).toBe('Haz X');
     expect(estimateTokens('a'.repeat(9))).toBe(3);
+  });
+
+  it('AC2: an empty skills list leaves the brief byte-for-byte unchanged', () => {
+    const input = {
+      role: 'backend',
+      goal: 'Implementar dominio',
+      map: '# Mapa',
+      tools: ['search'],
+      task: 'Haz X',
+    };
+    expect(composeBrief({ ...input, skills: [] })).toBe(composeBrief(input));
+  });
+
+  it('AC3: keeps the ten frontend skills within the role context budget', () => {
+    const rolesYaml = readFileSync(new URL('../../../kit/roles.yaml', import.meta.url), 'utf8');
+    const frontendBlock = rolesYaml.split(/^ {2}frontend:\r?$/m)[1]?.split(/^ {2}[a-z-]+:/m)[0];
+    expect(frontendBlock).toBeDefined();
+    const list = (source: string, key: string, indent = 4) => {
+      const value = new RegExp(`^ {${indent}}${key}: \\[([^\\]]*)\\]`, 'm').exec(source)?.[1];
+      expect(value).toBeDefined();
+      return value!.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, ''));
+    };
+    const refs = [...list(frontendBlock!, 'skills'), ...list(frontendBlock!, 'skills_if_stack_has_ui')];
+    expect(refs).toHaveLength(10);
+    const skills = refs.map((ref) => {
+      const separator = ref.indexOf(':');
+      const pack = separator < 0 ? 'radome' : ref.slice(0, separator);
+      const name = separator < 0 ? ref : ref.slice(separator + 1);
+      return { name, path: `.radome/skills/${pack}/${name}/SKILL.md` };
+    });
+    const defaultsBlock = rolesYaml.split(/^defaults:\r?$/m)[1]?.split(/^[a-z-]+:/m)[0];
+    expect(defaultsBlock).toBeDefined();
+    const budget = Number(/^ {2}context_budget: (\d+)$/m.exec(defaultsBlock!)?.[1]);
+    const tools = list(defaultsBlock!, 'memory_tools', 2);
+    const goal = /^ {4}goal: (.+)$/m.exec(frontendBlock!)?.[1];
+    const brief = composeBrief({
+      role: 'frontend',
+      goal,
+      map: 'm'.repeat(8_000),
+      tools,
+      skills,
+      task: 't'.repeat(4_000),
+    });
+    const section = brief
+      .split('Skills de tu rol (léelas cuando la tarea lo pida):\n')[1]!
+      .split('\n\nTarea:')[0]!;
+    expect(budget).toBe(6_000);
+    expect(estimateTokens(brief)).toBeLessThan(budget);
+    expect(estimateTokens(section)).toBeLessThanOrEqual(400);
   });
 });

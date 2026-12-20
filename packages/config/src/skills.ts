@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { SkillsLock, type PolicyFile, type RadomeConfig } from '@radome/protocol';
+import { SkillsLock, type PolicyFile, type RadomeConfig, type Role, type RolesFile } from '@radome/protocol';
 import { parse as parseYaml, stringify } from 'yaml';
 import { frontmatter, type Kit } from './kit.ts';
 import { RADOME_DIR, type ComposedStacks } from './project.ts';
@@ -47,6 +47,39 @@ export interface FoundSkill {
 export function splitRef(ref: string): { pack: string; name: string } {
   const i = ref.indexOf(':');
   return i < 0 ? { pack: KIT_PACK, name: ref } : { pack: ref.slice(0, i), name: ref.slice(i + 1) };
+}
+
+export interface RoleSkill {
+  ref: string;
+  pack: string;
+  name: string;
+  /** Project-relative path, suitable for a brief. */
+  path: string;
+}
+
+/** Installed skills named by a role. `exists` checks the returned project-relative SKILL.md path. */
+export function roleSkills(
+  roles: RolesFile | undefined,
+  lock: SkillsLock,
+  role: Role,
+  opts: { root: string; hasUi: boolean; exists?: ((path: string) => boolean) | undefined },
+): RoleSkill[] {
+  const def = roles?.roles[role];
+  if (!def) return [];
+  const refs = [...def.skills, ...(opts.hasUi ? (def.skills_if_stack_has_ui ?? []) : [])];
+  const exists = opts.exists ?? ((path: string) => existsSync(join(opts.root, path)));
+  const seen = new Set<string>();
+  const out: RoleSkill[] = [];
+  for (const raw of refs) {
+    const { pack, name } = splitRef(raw);
+    const ref = `${pack}:${name}`;
+    if (seen.has(ref) || !Object.hasOwn(lock.packs[pack]?.skills ?? {}, name)) continue;
+    const path = `${RADOME_DIR}/${SKILLS_DIR}/${pack}/${name}/SKILL.md`;
+    if (!exists(path)) continue;
+    seen.add(ref);
+    out.push({ ref, pack, name, path });
+  }
+  return out;
 }
 
 /** Name of a pack from its source: the kit's PACKS.yaml name, else the repository's. */
