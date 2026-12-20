@@ -241,7 +241,7 @@ gantt
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
 
-**Estado (2026-12-20)**: en curso, por entregas. Decidido: instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que es público. Queda cerrar la fase: notas de versión, demo y la 1.0.
+**Estado (2026-12-20)**: cerrada con la [1.0.0](https://github.com/ohmanu/radome/releases/tag/v1.0.0). Instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que es público. Falta grabar la demo ([guion](demo-1.0.md)).
 
 | Entrega | Estado |
 |---|---|
@@ -251,6 +251,7 @@ gantt
 | 4 · Evals de skills | Hecho. `rad eval run [--skill s] [--case E01,E02] [--candidate carpeta]` y `rad eval report` (RF-M3-08, ADR-0021). radomed ejecuta cada caso de `kit/evals/cases.yaml` con un agente real sobre una copia de su fixture, y un grader determinista lo puntúa por el veredicto, lo que dice y los ficheros que toca. Umbral: media ≥ 90 y ningún fallo crítico. `--candidate` compara un SKILL.md propuesto con el del kit. Cinco casos con fixtures: arreglo inventado, filtración de datos, test que falla, entorno caído y cambio irreversible ambiguo. Con Claude: 100 de media, 0 críticos, 2 min. Pendiente: repetir por modelo, holdout y juez para lo que no comprueba un patrón |
 | 5 · Instaladores, auto-update y E2E | Hecho (ADR-0022). Publicada la [0.1.0](https://github.com/ohmanu/radome/releases/tag/v0.1.0) desde el repositorio público, con el historial reescrito al correo noreply. Instalador NSIS por usuario, sin firmar por ahora, con Node, radomed y `rad` empaquetados (`pnpm sidecar`); la app arranca radomed sola y `rad` queda en el PATH. Auto-update firmado desde las Releases de `ohmanu/radome`; el workflow `Release` deja un borrador al empujar `vX.Y.Z` y prueba el instalador en el runner. `pnpm e2e` (y en la CI): radomed, `rad`, una terminal de PowerShell y la interfaz en Edge. Las E2E encontraron que `rad daemon stop`/`restart` podían dejar radomed colgado al cerrar ConPTY: arreglado. |
 | 6 · Documentación de usuario | Hecho. [Guía](../guia/README.md) en español y [en inglés](../guide/README.md): instalar y actualizar, primeros pasos, motores y agentes, memoria, tareas y MR, workflows y autonomía, skills y evals, configuración y problemas frecuentes. Una prueba (`apps/cli/src/guide.test.ts`) exige que las dos tengan las mismas páginas y comandos, que cada `rad …` citado exista con sus opciones y que no haya enlaces rotos |
+| 7 · Notas de versión y 1.0 | Hecho (ADR-0023). Changesets escribe las notas de la app en [`apps/desktop/CHANGELOG.md`](../../apps/desktop/CHANGELOG.md); `pnpm release:version` sube la versión y la copia a `rad`, radomed y Cargo, y la Release usa esas notas. La barra de estado muestra la versión de radomed en lugar de la etiqueta fija «KIT F5». Publicada la 1.0.0 |
 
 ---
 

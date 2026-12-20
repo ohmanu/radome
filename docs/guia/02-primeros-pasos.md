@@ -40,7 +40,7 @@ rad status
   | MEMORIA | Buscar en la memoria del proyecto y ver qué leen los agentes. |
   | CONFIG | La configuración del proyecto. |
 
-- **Abajo, la barra de estado:** la hora, la conexión con `radomed` (`MESH 1/1` si está conectada), la sesión y, en una terminal, el shell y su tamaño.
+- **Abajo, la barra de estado:** la hora, la conexión con `radomed` (`MESH 1/1` si está conectada), la sesión, la versión de `radomed` y, en una terminal, el shell y su tamaño.
 - **En cada sesión de la lista** se ven su rama y sus agentes.
 
 ### Atajos

@@ -559,7 +559,7 @@ export function App() {
           <b>{clock}</b>
           <span>MESH {link.state === 'ready' ? '1/1' : '0/1'}</span>
           <span>SES {current ? current.name.toUpperCase() : '—'}</span>
-          <span>KIT F5</span>
+          {link.state === 'ready' && <span>RADOMED {link.version}</span>}
           {pty && activeView?.kind === 'terminal' && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}

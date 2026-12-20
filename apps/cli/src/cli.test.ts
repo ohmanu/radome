@@ -9,7 +9,7 @@ import type { RadClient } from './client.ts';
 import { DaemonUnavailable, RpcCallError, readInfo } from './client.ts';
 import { Exit, exitFor, getPath, run, viewKind, type Env } from './commands.ts';
 import { completionScript } from './completion.ts';
-import { HELP, mark, table } from './output.ts';
+import { HELP, VERSION, mark, table } from './output.ts';
 
 describe('parseArgs (ADR-0006)', () => {
   it('reads resource, action, args and flags', () => {
@@ -124,7 +124,7 @@ describe('rad commands', () => {
   it('help and version need no daemon', async () => {
     const { rad } = setup();
     expect((await rad()).lines.join('\n')).toContain('CÓDIGOS DE SALIDA');
-    expect((await rad('--version')).data).toEqual({ version: '0.1.0' });
+    expect((await rad('--version')).data).toEqual({ version: VERSION });
     await expect(rad('session', 'bogus')).rejects.toThrow('acción desconocida');
     await expect(rad('nope')).rejects.toThrow('comando desconocido');
     await expect(rad('completion', 'bash')).rejects.toThrow(UsageError);

@@ -19,6 +19,7 @@
     "e2e": "pnpm --filter @radome/e2e e2e",
     "sidecar": "node scripts/sidecar.ts",
     "version": "node scripts/version.ts",
+    "release:version": "changeset version && node scripts/version.ts --sync && prettier --write apps/desktop/CHANGELOG.md",
     "arch": "depcruise packages apps/desktop/src apps/cli/src --config .dependency-cruiser.cjs",
     "kit:check": "node packages/config/src/cli.ts kit",
     "format": "prettier --write .",

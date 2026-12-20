@@ -133,7 +133,7 @@ const sessionButton = (name: string) =>
 
 describe('RADOME de punta a punta (Windows)', () => {
   it('rad talks to its radomed and the memory finds documents and code', () => {
-    expect(rad(['status']).out).toMatch(/RADOMED\s+0\.\d+\.\d+/);
+    expect(rad(['status']).out).toMatch(/RADOMED\s+\d+\.\d+\.\d+/);
     expect(rad(['memory', 'reindex']).code).toBe(0);
     const doc = rad(['memory', 'search', 'cuánto se conservan las facturas']);
     expect(doc.out).toContain('docs/facturas.md');

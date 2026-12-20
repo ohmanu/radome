@@ -50,6 +50,7 @@ Commit `.radome/radome.yaml` with the project. The `.gitignore` that `rad init` 
   - the time;
   - the link to `radomed` (`MESH 1/1` when connected);
   - the session;
+  - the version of `radomed`;
   - in a terminal, its shell and size.
 - **Each session in the list** shows its branch and agents.
 

@@ -21,11 +21,13 @@ Descarga `RADOME_x.y.z_x64-setup.exe` de las [Releases](https://github.com/ohman
 
 ## Publicar una versión
 
+Cada cambio que se note lleva su nota: `pnpm changeset`, siempre contra `@radome/desktop` y en español ([ADR-0023](docs/adr/0023-notas-de-version.md)). Para publicar:
+
 ```powershell
-node scripts/version.ts 0.2.0
+pnpm release:version
 ```
 
-Haz commit, crea la etiqueta `v0.2.0` y súbela. El workflow `Release` deja un borrador con el instalador; la app ve la versión nueva cuando publicas el borrador. Lo necesita el secreto `TAURI_SIGNING_PRIVATE_KEY` del repositorio, con el contenido de `~/.tauri/radome-updater.key` ([ADR-0022](docs/adr/0022-instalador-y-actualizaciones.md)).
+Sube la versión según las notas, escribe [`apps/desktop/CHANGELOG.md`](apps/desktop/CHANGELOG.md) y copia la versión a `rad`, radomed y Cargo. Haz commit, crea la etiqueta `vX.Y.Z` y súbela. El workflow `Release` deja un borrador con el instalador y esas notas; la app ve la versión nueva cuando publicas el borrador. Necesita el secreto `TAURI_SIGNING_PRIVATE_KEY` del repositorio, con el contenido de `~/.tauri/radome-updater.key` ([ADR-0022](docs/adr/0022-instalador-y-actualizaciones.md)).
 
 Para probar el instalador en local:
 

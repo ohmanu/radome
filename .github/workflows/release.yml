@@ -36,6 +36,19 @@ jobs:
       - name: Comprobaciones
         run: pnpm check
 
+      - name: Notas de la versión (apps/desktop/CHANGELOG.md)
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo 'body<<NOTAS_RADOME'
+            node scripts/release-notes.ts
+            echo
+            echo '---'
+            echo 'Instalador para Windows 11 x64. Sin firma de código todavía: Windows avisará al instalar («Más información → Ejecutar de todas formas»). Guía: https://github.com/ohmanu/radome/blob/main/docs/guia/README.md'
+            echo 'NOTAS_RADOME'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Sidecar (Node, radomed, rad y dependencias nativas)
         run: node scripts/sidecar.ts
 
@@ -50,7 +63,7 @@ jobs:
           args: --config src-tauri/tauri.release.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: RADOME ${{ github.ref_name }}
-          releaseBody: 'Instalador para Windows 11 x64. Sin firma de código todavía: Windows avisará al instalar («Más información → Ejecutar de todas formas»).'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           includeUpdaterJson: true
 

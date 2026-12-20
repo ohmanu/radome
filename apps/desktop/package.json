@@ -1,6 +1,6 @@
 {
   "name": "@radome/desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "RADOME Desktop: Tauri 2 + React. Shell de sesiones, vistas y terminal.",
