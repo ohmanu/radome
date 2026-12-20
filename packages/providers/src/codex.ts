@@ -27,6 +27,7 @@ export const codex: EngineAdapter = {
         ? { auth: 'ok', authDetail: out.trim().split(/\r?\n/)[0] ?? 'sesión iniciada' }
         : { auth: 'none', authDetail: 'sin sesión' },
   },
+  promptOnStdin: true,
   args(r) {
     return [
       'exec',
@@ -51,7 +52,7 @@ export const codex: EngineAdapter = {
           ]
         : []),
       ...(r.resume ? ['resume', r.resume] : []),
-      r.prompt,
+      '-', // the prompt is read from stdin
     ];
   },
   parser(r) {

@@ -173,6 +173,22 @@ export class PtyHub {
     for (const id of [...this.ptys.keys()]) this.kill(id);
   }
 
+  /**
+   * radomed is leaving: each shell is ended by `end` (its process tree) and the PTY itself is not
+   * closed. On Windows, closing a pseudoconsole can block the thread for good, and the process
+   * exit releases it anyway.
+   */
+  releaseAll(end: (pid: number) => void): void {
+    for (const e of [...this.ptys.values()]) {
+      this.remove(e);
+      try {
+        end(e.proc.pid);
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+
   private get(id: string): Entry {
     const e = this.ptys.get(id);
     if (!e) throw new PtyNotFound(id);

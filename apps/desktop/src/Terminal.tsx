@@ -1,5 +1,5 @@
 import type { SessionView } from '@radome/protocol';
-import { terminalTheme, type ThemeId } from '@radome/ui';
+import { terminalTheme, type ThemeId, t } from '@radome/ui';
 import { FitAddon } from '@xterm/addon-fit';
 import { ImageAddon } from '@xterm/addon-image';
 import { Terminal as XTerm } from '@xterm/xterm';
@@ -51,7 +51,7 @@ export function Terminal({
   onInfo: (i: PtyInfo) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const api = useRef<{ term: XTerm; fit: () => void } | undefined>(undefined);
+  const api = useRef<{ term: XTerm; fit: () => void; report: () => void } | undefined>(undefined);
   const info = useRef(onInfo);
   info.current = onInfo;
   const splashRef = useRef(splash);
@@ -92,12 +92,14 @@ export function Terminal({
       // them, leaving pieces. Drop them whole (the splash redraws itself while it plays).
       if ((c !== term.cols || r !== term.rows) && images.storageUsage > 0) images.reset();
       if (ptyId && (c !== term.cols || r !== term.rows)) {
-        void client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows });
+        // The shell may have ended meanwhile (radomed restarted): nothing to resize then.
+        client.call('pty.resize', { id: ptyId, cols: term.cols, rows: term.rows }).catch(() => undefined);
         report();
       }
     };
     fit();
-    api.current = { term, fit };
+    // The status bar shows the visible terminal's shell: tell it again when this one comes back.
+    api.current = { term, fit, report: () => ptyId && report() };
     const key = terminalKey(sessionId, view.id);
 
     void (async () => {
@@ -122,7 +124,7 @@ export function Terminal({
         shell = a.pty.shell;
         term.reset();
         term.write(a.scrollback);
-        void client.call('pty.resize', { id, cols: term.cols, rows: term.rows });
+        client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
         if (splashRef.current.take()) splashRef.current.fallback();
       } else {
         const wantSplash = !view.command && splashRef.current.take();
@@ -152,7 +154,9 @@ export function Terminal({
         }),
         client.on('pty.exit', (p) => {
           if (p.id !== ptyId) return;
-          term.write(`\r\n\x1b[90m[proceso terminado · código ${p.exitCode}]\x1b[0m\r\n`);
+          term.write(
+            `\r\n\x1b[90m[${t('proceso terminado · código {code}', { code: p.exitCode })}]\x1b[0m\r\n`,
+          );
           report(p.exitCode);
           ptyId = undefined;
         }),
@@ -194,6 +198,7 @@ export function Terminal({
   useEffect(() => {
     if (!visible || !api.current) return;
     api.current.fit();
+    api.current.report();
     api.current.term.focus();
   }, [visible]);
 

@@ -12,6 +12,27 @@ Ecosistema, stack de desarrollo y configurador de código para organizar y poten
 - Propuesta de interfaz y marca: [docs/design/radome-propuesta.html](docs/design/radome-propuesta.html)
 - Logotipo: [docs/logos/radome-logo.png](docs/logos/radome-logo.png); `docs/logos/logo.png` es el águila sin letras (esquina de la app e iconos de Windows, `py splash/make_app_icons.py`); `py splash/make_logos.py` genera la versión de tinta y `py splash/make_terminal_logo.py` los logos del splash
 
+## Instalar
+
+Descarga `RADOME_x.y.z_x64-setup.exe` de las [Releases](https://github.com/ohmanu/radome/releases) y ejecútalo. Se instala para tu usuario, sin permisos de administrador. El instalador aún no está firmado: Windows avisará («Más información → Ejecutar de todas formas»).
+
+- La app arranca `radomed` sola y avisa cuando hay una versión nueva.
+- `rad` queda en el PATH de tu usuario: abre una terminal nueva para usarlo.
+
+## Publicar una versión
+
+```powershell
+node scripts/version.ts 0.2.0
+```
+
+Haz commit, crea la etiqueta `v0.2.0` y súbela. El workflow `Release` deja un borrador con el instalador; la app ve la versión nueva cuando publicas el borrador. Lo necesita el secreto `TAURI_SIGNING_PRIVATE_KEY` del repositorio, con el contenido de `~/.tauri/radome-updater.key` ([ADR-0022](docs/adr/0022-instalador-y-actualizaciones.md)).
+
+Para probar el instalador en local:
+
+```powershell
+pnpm sidecar; pnpm --filter @radome/desktop tauri build --config src-tauri/tauri.release.conf.json
+```
+
 ## Desarrollo
 
 Plataforma: **solo Windows 11**. Requisitos: Node 24+, pnpm 12, Rust estable (para la ventana de escritorio), Python 3.11+ (splash).
@@ -30,7 +51,7 @@ pnpm dev
 pnpm check
 ```
 
-`pnpm check` ejecuta formato, lint, tipos, reglas de arquitectura, validación del kit y tests (lo mismo que la CI).
+`pnpm check` ejecuta formato, lint, tipos, reglas de arquitectura, validación del kit y tests (lo mismo que la CI). `pnpm e2e` prueba de punta a punta radomed, `rad`, una terminal real y la interfaz en Edge.
 
 | Ruta | Contenido |
 |---|---|

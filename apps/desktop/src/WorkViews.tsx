@@ -10,7 +10,7 @@ import type {
   TaskFilter,
   Worktree,
 } from '@radome/protocol';
-import { Mark, type MarkKind } from '@radome/ui';
+import { Mark, type MarkKind, t } from '@radome/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 
@@ -106,15 +106,15 @@ export function TasksView({ client, sessionId }: Props) {
     />
   );
 
-  const t = detail?.task;
+  const task = detail?.task;
   return (
     <div className="work-view">
       <header className="av-head">
-        <b>TAREAS</b>
+        <b>{t('TAREAS')}</b>
         <span className="mut">
           {list
-            ? `${list.tasks.length} · forja ${list.forge === 'none' ? 'ninguna' : list.forge}`
-            : 'cargando…'}
+            ? `${list.tasks.length} · ${t('forja')} ${list.forge === 'none' ? t('ninguna') : list.forge}`
+            : t('cargando…')}
         </span>
         <form
           className="wv-new"
@@ -122,7 +122,7 @@ export function TasksView({ client, sessionId }: Props) {
             e.preventDefault();
             if (!title.trim()) return;
             act(
-              'Tarea local creada',
+              t('Tarea local creada'),
               client.call('task.new', { sessionId, title: title.trim() }).then((x) => {
                 setTitle('');
                 show(x.id);
@@ -133,40 +133,40 @@ export function TasksView({ client, sessionId }: Props) {
           <input
             className="mv-input"
             value={title}
-            placeholder="Nueva tarea local (Intro)"
-            aria-label="Título de la tarea nueva"
+            placeholder={t('Nueva tarea local (Intro)')}
+            aria-label={t('Título de la tarea nueva')}
             onChange={(e) => setTitle(e.target.value)}
           />
         </form>
       </header>
       <div className="wv-filters">
-        {field('search', 'Buscar')}
-        {field('label', 'Etiqueta')}
-        {field('milestone', 'Hito')}
-        {field('assignee', 'Asignada a')}
+        {field('search', t('Buscar'))}
+        {field('label', t('Etiqueta'))}
+        {field('milestone', t('Hito'))}
+        {field('assignee', t('Asignada a'))}
         <select
           className="mv-input wv-filter"
-          aria-label="Estado"
+          aria-label={t('Estado')}
           value={filter.state ?? 'open'}
           onChange={(e) => setFilter((f) => ({ ...f, state: e.target.value as 'open' }))}
         >
-          <option value="open">abiertas</option>
-          <option value="closed">cerradas</option>
-          <option value="all">todas</option>
+          <option value="open">{t('abiertas')}</option>
+          <option value="closed">{t('cerradas')}</option>
+          <option value="all">{t('todas')}</option>
         </select>
         <select
           className="mv-input wv-filter"
-          aria-label="Origen"
+          aria-label={t('Origen')}
           value={filter.source ?? 'all'}
           onChange={(e) => setFilter((f) => ({ ...f, source: e.target.value as 'all' }))}
         >
-          <option value="all">issues y locales</option>
-          <option value="forge">solo issues</option>
-          <option value="local">solo locales</option>
+          <option value="all">{t('issues y locales')}</option>
+          <option value="forge">{t('solo issues')}</option>
+          <option value="local">{t('solo locales')}</option>
         </select>
       </div>
       <div className="mv-body">
-        <section className="mv-search" aria-label="Lista de tareas">
+        <section className="mv-search" aria-label={t('Lista de tareas')}>
           {list?.warnings.map((w) => (
             <p key={w} className="mut">
               <Mark kind="blocked" /> {w}
@@ -182,31 +182,31 @@ export function TasksView({ client, sessionId }: Props) {
               </li>
             ))}
           </ol>
-          {list && !list.tasks.length ? <p className="mut">Sin tareas con este filtro.</p> : null}
+          {list && !list.tasks.length ? <p className="mut">{t('Sin tareas con este filtro.')}</p> : null}
         </section>
-        <section className="mv-reader" aria-label="Tarea">
+        <section className="mv-reader" aria-label={t('Tarea')}>
           {error ? <p className="err">{error}</p> : null}
           {note ? <p className="mut">{note}</p> : null}
-          {t && detail ? (
+          {task && detail ? (
             <>
               <p className="mv-heading">
                 <b>
-                  {ref(t)} · {t.title}
+                  {ref(task)} · {task.title}
                 </b>
                 <span className="mut">
                   {' '}
-                  · {t.type} · {t.state === 'open' ? 'abierta' : 'cerrada'}
-                  {t.milestone ? ` · ${t.milestone}` : ''}
-                  {t.assignees.length ? ` · ${t.assignees.join(', ')}` : ''}
+                  · {task.type} · {task.state === 'open' ? t('abierta') : t('cerrada')}
+                  {task.milestone ? ` · ${task.milestone}` : ''}
+                  {task.assignees.length ? ` · ${task.assignees.join(', ')}` : ''}
                 </span>
               </p>
-              {t.url ? (
-                <a className="mut" href={t.url} target="_blank" rel="noreferrer">
-                  {t.url}
+              {task.url ? (
+                <a className="mut" href={task.url} target="_blank" rel="noreferrer">
+                  {task.url}
                 </a>
               ) : null}
               <p className="wv-meta">
-                RAMA <b>{detail.branch ?? '—'}</b>
+                {t('RAMA')} <b>{detail.branch ?? '—'}</b>
                 {detail.worktree ? <span className="mut"> · {detail.worktree}</span> : null}
                 {detail.mr ? (
                   <>
@@ -215,12 +215,12 @@ export function TasksView({ client, sessionId }: Props) {
                     <a href={detail.mr.url} target="_blank" rel="noreferrer">
                       {detail.mr.number}
                     </a>
-                    {detail.mr.draft ? ' (borrador)' : ''}
+                    {detail.mr.draft ? ` (${t('borrador')})` : ''}
                   </>
                 ) : null}
               </p>
               <p className="wv-meta">
-                ANÁLISIS{' '}
+                {t('ANÁLISIS')}{' '}
                 {detail.artifacts.map((a) => (
                   <span key={a.kind} className={`chip${a.exists ? '' : ' off'}`} title={a.path}>
                     {a.exists ? '■' : '□'} {a.kind}
@@ -234,12 +234,12 @@ export function TasksView({ client, sessionId }: Props) {
                   disabled={busy}
                   onClick={() =>
                     act(
-                      'Rama, worktree y sesión listos: la sesión nueva está en el rail',
-                      client.call('branch.new', { sessionId, ref: t.id }),
+                      t('Rama, worktree y sesión listos: la sesión nueva está en el rail'),
+                      client.call('branch.new', { sessionId, ref: task.id }),
                     )
                   }
                 >
-                  {detail.branch ? 'Abrir su sesión' : 'Crear rama y sesión'}
+                  {detail.branch ? t('Abrir su sesión') : t('Crear rama y sesión')}
                 </button>
                 <button
                   className="btn"
@@ -247,12 +247,12 @@ export function TasksView({ client, sessionId }: Props) {
                   disabled={busy}
                   onClick={() =>
                     act(
-                      'Analyst en marcha: síguelo en AGENTES',
-                      client.call('task.analyze', { sessionId, ref: t.id }),
+                      t('Analyst en marcha: síguelo en AGENTES'),
+                      client.call('task.analyze', { sessionId, ref: task.id }),
                     )
                   }
                 >
-                  Analizar
+                  {t('Analizar')}
                 </button>
                 <button
                   className="btn"
@@ -260,8 +260,8 @@ export function TasksView({ client, sessionId }: Props) {
                   disabled={busy}
                   onClick={() =>
                     act(
-                      'Analyst en marcha; el Architect sigue al terminar',
-                      client.call('task.analyze', { sessionId, ref: t.id, architect: true }),
+                      t('Analyst en marcha; el Architect sigue al terminar'),
+                      client.call('task.analyze', { sessionId, ref: task.id, architect: true }),
                     )
                   }
                 >
@@ -272,16 +272,21 @@ export function TasksView({ client, sessionId }: Props) {
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    act('Esta sesión trabaja en la tarea', client.call('task.pick', { sessionId, ref: t.id }))
+                    act(
+                      t('Esta sesión trabaja en la tarea'),
+                      client.call('task.pick', { sessionId, ref: task.id }),
+                    )
                   }
                 >
-                  Trabajar aquí
+                  {t('Trabajar aquí')}
                 </button>
               </div>
-              <pre className="mv-text">{t.body || '(sin descripción)'}</pre>
+              <pre className="mv-text">{task.body || t('(sin descripción)')}</pre>
             </>
           ) : (
-            <p className="mut">Elige una tarea: crea su rama con worktree y sesión, o lanza el análisis.</p>
+            <p className="mut">
+              {t('Elige una tarea: crea su rama con worktree y sesión, o lanza el análisis.')}
+            </p>
           )}
         </section>
       </div>
@@ -371,7 +376,7 @@ export function GitView({ client, sessionId }: Props) {
   if (error && !status)
     return (
       <div className="notice">
-        <p>La carpeta de esta sesión no es un repositorio git.</p>
+        <p>{t('La carpeta de esta sesión no es un repositorio git.')}</p>
         <p className="mut">{error}</p>
       </div>
     );
@@ -383,24 +388,25 @@ export function GitView({ client, sessionId }: Props) {
         {status ? (
           <span className="mut">
             {status.branch ?? `HEAD ${status.head.slice(0, 7)}`}
-            {status.upstream ? ` ↑${status.ahead} ↓${status.behind}` : ' · sin subir'}
-            {status.dirty ? ` · ${status.dirty} cambios` : ' · limpio'}
+            {status.upstream ? ` ↑${status.ahead} ↓${status.behind}` : ` · ${t('sin subir')}`}
+            {status.dirty ? ` · ${t('{n} cambios', { n: status.dirty })}` : ` · ${t('limpio')}`}
             {status.worktree ? ' · worktree' : ''} ·{' '}
-            {status.forge === 'none' ? 'sin forja' : `${status.forge} ${status.remote ?? ''}`}
+            {status.forge === 'none' ? t('sin forja') : `${status.forge} ${status.remote ?? ''}`}
           </span>
         ) : (
-          <span className="mut">cargando…</span>
+          <span className="mut">{t('cargando…')}</span>
         )}
         <label className="av-all">
-          <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} /> remotas
+          <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} />{' '}
+          {t('remotas')}
         </label>
         <button className="btn" type="button" onClick={load}>
-          Actualizar
+          {t('Actualizar')}
         </button>
       </header>
       <div className="gv-body">
-        <section className="mv-search" aria-label="Ramas y worktrees">
-          <b className="wv-cap">RAMAS</b>
+        <section className="mv-search" aria-label={t('Ramas y worktrees')}>
+          <b className="wv-cap">{t('RAMAS')}</b>
           <ul className="gv-list">
             {br?.branches.map((b) => (
               <li key={b.name} className={b.current ? 'on' : ''} title={b.worktree ?? b.upstream ?? ''}>
@@ -410,37 +416,37 @@ export function GitView({ client, sessionId }: Props) {
                 </span>
                 <span className="mut">
                   {b.gone
-                    ? ' remota borrada'
+                    ? ` ${t('remota borrada')}`
                     : b.upstream
                       ? ` ↑${b.ahead ?? 0} ↓${b.behind ?? 0}`
                       : b.remote
                         ? ''
-                        : ' sin subir'}
+                        : ` ${t('sin subir')}`}
                 </span>
                 {b.mr ? (
                   <a className="chip" href={b.mr.url} target="_blank" rel="noreferrer">
                     MR {b.mr.number}
-                    {b.mr.draft ? ' ·borrador' : ''}
+                    {b.mr.draft ? ` ·${t('borrador')}` : ''}
                   </a>
                 ) : null}
               </li>
             ))}
           </ul>
           {br && !br.mrs && status?.forge !== 'none' ? (
-            <p className="mut">Sin MR: gh o glab no responden (¿instalados y con sesión?).</p>
+            <p className="mut">{t('Sin MR: gh o glab no responden (¿instalados y con sesión?).')}</p>
           ) : null}
           <b className="wv-cap">WORKTREES</b>
           <ul className="gv-list">
-            {br?.worktrees.map((t) => (
-              <li key={t.path} title={t.path}>
-                <span className="mv-ref">{t.branch ?? t.head}</span>
-                <span className="mut"> {t.main ? 'principal' : t.path.split(/[\\/]/).slice(-1)[0]}</span>
-                {t.prunable ? <span className="mut"> · huérfano</span> : null}
+            {br?.worktrees.map((wt) => (
+              <li key={wt.path} title={wt.path}>
+                <span className="mv-ref">{wt.branch ?? wt.head}</span>
+                <span className="mut"> {wt.main ? t('principal') : wt.path.split(/[\\/]/).slice(-1)[0]}</span>
+                {wt.prunable ? <span className="mut"> · {t('huérfano')}</span> : null}
               </li>
             ))}
           </ul>
         </section>
-        <section className="gv-graph" aria-label="Grafo de commits">
+        <section className="gv-graph" aria-label={t('Grafo de commits')}>
           {graph ? (
             <div className="gv-scroll">
               <GraphCanvas rows={graph.rows} lanes={graph.lanes} />
@@ -462,7 +468,7 @@ export function GitView({ client, sessionId }: Props) {
               </ol>
               {graph.more ? (
                 <button className="btn" type="button" onClick={() => setLimit((l) => l * 2)}>
-                  Más commits
+                  {t('Más commits')}
                 </button>
               ) : null}
             </div>
@@ -481,11 +487,11 @@ const MR_EVENTS = ['mr.created', 'mr.commented', 'artifact.created'];
 function mrState(mr: MergeRequest) {
   return mr.state === 'open'
     ? mr.draft
-      ? 'borrador'
-      : 'abierta'
+      ? t('borrador')
+      : t('abierta')
     : mr.state === 'merged'
-      ? 'fusionada'
-      : 'cerrada';
+      ? t('fusionada')
+      : t('cerrada');
 }
 
 /** MR (RF-M4-06/07/08): open it with the template, validate it step by step, ask for a review. */
@@ -532,12 +538,12 @@ export function MrView({ client, sessionId }: Props) {
           {mr
             ? `${mr.number} · ${mr.title} · ${mr.head} → ${mr.base} · ${mrState(mr)}`
             : mr === null
-              ? `sin MR para ${branch || 'esta rama'}`
-              : 'cargando…'}
+              ? t('sin MR para {branch}', { branch: branch || t('esta rama') })
+              : t('cargando…')}
         </span>
         {mr ? (
           <a className="btn" href={mr.url} target="_blank" rel="noreferrer">
-            Abrir en la forja
+            {t('Abrir en la forja')}
           </a>
         ) : null}
       </header>
@@ -550,11 +556,11 @@ export function MrView({ client, sessionId }: Props) {
               disabled={busy}
               onClick={() => run(client.call('mr.create', { sessionId }), setPreview)}
             >
-              Preparar la MR
+              {t('Preparar la MR')}
             </button>
           ) : null}
           <button className="btn pri" type="button" disabled={busy} onClick={validate}>
-            Validar paso a paso
+            {t('Validar paso a paso')}
           </button>
           <button
             className="btn"
@@ -563,12 +569,15 @@ export function MrView({ client, sessionId }: Props) {
             onClick={() =>
               run(client.call('mr.review', { sessionId }), (r) =>
                 setNote(
-                  `${r.agent.id} revisa ~${r.diffTokens} tokens de diff; al terminar, vuelve a validar.`,
+                  t('{agent} revisa ~{tokens} tokens de diff; al terminar, vuelve a validar.', {
+                    agent: r.agent.id,
+                    tokens: r.diffTokens,
+                  }),
                 ),
               )
             }
           >
-            Revisión independiente
+            {t('Revisión independiente')}
           </button>
         </div>
         {error ? <p className="err">{error}</p> : null}
@@ -589,25 +598,25 @@ export function MrView({ client, sessionId }: Props) {
                     {c.name}
                   </span>
                 ))
-              : 'sin checks'}{' '}
-            · revisión{' '}
+              : t('sin checks')}{' '}
+            · {t('revisión')}{' '}
             {mr.reviewDecision === 'approved'
-              ? 'aprobada'
+              ? t('aprobada')
               : mr.reviewDecision === 'changes_requested'
-                ? 'cambios pedidos'
+                ? t('cambios pedidos')
                 : mr.reviewDecision === 'review_required'
-                  ? 'pendiente'
-                  : 'no exigida'}
+                  ? t('pendiente')
+                  : t('no exigida')}
           </p>
         ) : null}
         {preview && !mr ? (
-          <section className="mr-preview" aria-label="Vista previa de la MR">
+          <section className="mr-preview" aria-label={t('Vista previa de la MR')}>
             <p>
               <b>{preview.title}</b>
               <span className="mut">
                 {' '}
                 · {preview.branch} → {preview.base}
-                {preview.push ? ' · antes se sube la rama a origin' : ''}
+                {preview.push ? ` · ${t('antes se sube la rama a origin')}` : ''}
               </span>
             </p>
             <pre className="mv-text">{preview.body}</pre>
@@ -619,22 +628,22 @@ export function MrView({ client, sessionId }: Props) {
                 onClick={() =>
                   run(client.call('mr.create', { sessionId, confirm: true }), (r) => {
                     setPreview(undefined);
-                    setNote(r.mr ? `MR ${r.mr.number} abierta en borrador` : 'MR abierta');
+                    setNote(r.mr ? t('MR {n} abierta en borrador', { n: r.mr.number }) : t('MR abierta'));
                     load();
                   })
                 }
               >
-                {preview.push ? 'Subir la rama y abrir en borrador' : 'Abrir en borrador'}
+                {preview.push ? t('Subir la rama y abrir en borrador') : t('Abrir en borrador')}
               </button>
               <button className="btn" type="button" onClick={() => setPreview(undefined)}>
-                Cancelar
+                {t('Cancelar')}
               </button>
-              <span className="mut">Nada se publica sin este clic (política: mr_create).</span>
+              <span className="mut">{t('Nada se publica sin este clic (política: mr_create).')}</span>
             </div>
           </section>
         ) : null}
         {steps ? (
-          <ol className="mr-steps" aria-label="Validación">
+          <ol className="mr-steps" aria-label={t('Validación')}>
             {steps.steps.map((s: MrStep, i) => (
               <li key={s.id} className={steps.next?.id === s.id ? 'next' : ''}>
                 <span className="mr-n">{i + 1}</span>
@@ -647,19 +656,25 @@ export function MrView({ client, sessionId }: Props) {
             <li className={steps.ready ? 'ready' : ''}>
               <span className="mr-n">✓</span>
               {steps.ready ? (
-                <b>{steps.result}: lista para que una persona la fusione. RADOME no hace merge.</b>
+                <b>
+                  {t('{result}: lista para que una persona la fusione. RADOME no hace merge.', {
+                    result: steps.result ?? '',
+                  })}
+                </b>
               ) : (
                 <span className="mut">
                   Commit {steps.sha.slice(0, 7)}
-                  {steps.taskId ? ` · tarea ${steps.taskId}` : ''} · siguiente paso: {steps.next?.id}
+                  {steps.taskId ? ` · ${t('tarea')} ${steps.taskId}` : ''} · {t('siguiente paso')}:{' '}
+                  {steps.next?.id}
                 </span>
               )}
             </li>
           </ol>
         ) : (
           <p className="mut">
-            La validación recorre conflictos, CI, evidencia, revisión independiente, alcance, secretos y
-            aprobaciones sobre el último commit.
+            {t(
+              'La validación recorre conflictos, CI, evidencia, revisión independiente, alcance, secretos y aprobaciones sobre el último commit.',
+            )}
           </p>
         )}
       </div>

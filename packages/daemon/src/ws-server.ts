@@ -18,6 +18,7 @@ export interface ServerOptions {
   port: number;
   version: string;
   ptyFactory: PtyFactory;
+  endPty?: (pid: number) => void;
   token?: string;
   home: string;
   store: EventStore;
@@ -44,6 +45,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     ...(o.onShutdown ? { onShutdown: o.onShutdown } : {}),
     ...(o.binDir ? { binDir: o.binDir } : {}),
     ptyFactory: o.ptyFactory,
+    ...(o.endPty ? { endPty: o.endPty } : {}),
     shell: () => defaultShell(process.env, existsSync),
     cwd: () => process.cwd(),
     env: () =>
@@ -73,9 +75,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     daemon,
     close: () =>
       new Promise<void>((resolve) => {
-        daemon.shutdown();
-        for (const c of wss.clients) c.terminate();
-        wss.close(() => resolve());
+        try {
+          daemon.shutdown();
+        } finally {
+          for (const c of wss.clients) c.terminate();
+          wss.close(() => resolve());
+        }
       }),
   };
 }

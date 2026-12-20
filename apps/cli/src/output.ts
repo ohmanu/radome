@@ -35,6 +35,7 @@ PROYECTO
   rad init [--stack a,b] [--engine claude|codex|copilot] [--project nombre] [--force]
   rad config [show|get <clave>|set <clave> <valor>|validate|path]
   rad doctor                      diagnóstico del entorno
+  rad doctor --export [fichero]   diagnóstico para compartir, sin datos sensibles
 
 SESIONES
   rad session new [nombre] [--cwd carpeta]
@@ -49,6 +50,9 @@ AGENTES Y MOTORES
   rad ask [--role rol] "<instrucción>" [--engine motor] [--model modelo] [--write] [--detach]
                                   también rad ask '@rol' "…" (en PowerShell, @rol sin comillas no llega)
   rad agents                      visor en vivo (q para salir)
+  rad agents --graphic            grafo de agentes, artefactos, memoria y documentos
+  rad agents --graphic --cute     oficina 16 bits: cada agente, una persona en su mesa o en un mueble
+  rad agents --skins              galería de skins por rol y motor, con su leyenda
   rad agent [list|pause|resume|stop] <agente>
   rad agent reassign <agente> --engine motor [--model modelo]
   rad compact [<agente>]          resume a memoria y reinicia limpio (sin agente: el de más contexto)
@@ -79,6 +83,11 @@ TAREAS, RAMAS Y MR
   rad reflect [--days 30] [--min 3]
                                   fallos que se repiten → reglas, checks o mejoras de skill
   rad reflect --apply [<id>…]     aplica: las reglas van a .radome/rules.md; el resto, a tareas
+  rad eval run [--skill s] [--case E01,E02] [--engine motor] [--model m] [--timeout min] [--detach]
+                                  evals de skills del kit con agentes reales y checks deterministas
+  rad eval run --candidate <carpeta>
+                                  compara un SKILL.md propuesto con el del kit, caso a caso
+  rad eval report [<id>]          resultado de la última ejecución (o de <id>)
   rad flow run [<tarea>]          el scheduler la mueve sola: lanza el trabajo de cada estado
   rad flow stop [<tarea>]         deja de moverla y detiene su agente
   rad flow [status] [<tarea>]     estado, gates del estado y siguiente paso
@@ -93,6 +102,9 @@ TAREAS, RAMAS Y MR
   rad mr validate [n]             paso a paso: conflictos, CI, evidencia, revisión, alcance, secretos, aprobación
   rad mr review [n] [--engine motor] [--publish] [--yes]
                                   revisión independiente; --publish la comenta en la MR
+
+DOCUMENTACIÓN
+  rad docs [ruta]                 la pestaña DOCS en ese documento (sin ventana: la lista o el texto)
 
 MEMORIA DEL PROYECTO
   rad memory search "<consulta>" [--limit n] [--scope ruta/] [--kind doc|symbol|file]

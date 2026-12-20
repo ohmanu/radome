@@ -1,0 +1,205 @@
+/**
+ * End to end on Windows (F9): a real radomed in a folder of its own, the real `rad`, a PowerShell
+ * terminal through node-pty and the interface in Edge (installed with Windows: nothing to download).
+ * The person's ~/.radome and radomed are never touched.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const RAD = join(ROOT, 'apps', 'cli', 'src', 'main.ts');
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as { port: number };
+      s.close(() => resolve(port));
+    });
+  });
+
+async function until<T>(what: string, f: () => T | Promise<T>, ms = 20_000): Promise<NonNullable<T>> {
+  const end = Date.now() + ms;
+  let last: unknown;
+  while (Date.now() < end) {
+    try {
+      const v = await f();
+      if (v) return v;
+    } catch (e) {
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no llegó a tiempo: ${what}${last ? ` (${String(last)})` : ''}`);
+}
+
+let home: string;
+let project: string;
+let env: NodeJS.ProcessEnv;
+let vite: ChildProcess | undefined;
+let browser: Browser | undefined;
+let page: Page;
+
+/** The real rad, in the test's radomed. */
+function rad(args: string[], cwd = project): { code: number; out: string } {
+  const r = spawnSync(process.execPath, [RAD, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 });
+  return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+}
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), 'radome-e2e-home-'));
+  project = mkdtempSync(join(tmpdir(), 'radome-e2e-proj-'));
+  env = {
+    ...process.env,
+    RADOME_HOME: home,
+    RADOME_DAEMON_PORT: String(await freePort()),
+    RADOME_SESSION: '',
+  };
+  delete env['RADOME_AGENT'];
+
+  // A small project with a document and code, without vectors (no model download in CI).
+  spawnSync('git', ['init', '-q'], { cwd: project });
+  mkdirSync(join(project, 'docs'));
+  mkdirSync(join(project, 'src'));
+  writeFileSync(join(project, 'package.json'), '{"name":"demo","version":"1.0.0"}\n');
+  writeFileSync(
+    join(project, 'docs', 'facturas.md'),
+    '# Facturación\n\nLas facturas se conservan seis años.\n',
+  );
+  writeFileSync(
+    join(project, 'src', 'precios.ts'),
+    'export const sumaPrecios = (xs: number[]) => xs.length;\n',
+  );
+
+  // Any rad starts radomed when it is not running.
+  expect(rad(['init', '--stack', 'node-ts']).code).toBe(0);
+  expect(rad(['config', 'set', 'memory.embeddings', 'off']).code).toBe(0);
+  expect(rad(['session', 'new', 'e2e', '--cwd', project]).code).toBe(0);
+
+  const port = await freePort();
+  vite = spawn(
+    process.execPath,
+    [
+      join(ROOT, 'apps', 'desktop', 'node_modules', 'vite', 'bin', 'vite.js'),
+      '--port',
+      String(port),
+      '--bypass-lock',
+    ],
+    {
+      cwd: join(ROOT, 'apps', 'desktop'),
+      env,
+      stdio: 'ignore',
+      windowsHide: true,
+    },
+  );
+  const url = `http://127.0.0.1:${port}/`;
+  await until('vite', async () => (await fetch(url)).ok, 60_000);
+
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  page = await browser.newPage({ locale: 'es-ES', viewport: { width: 1280, height: 800 } });
+  await page.goto(url);
+}, 180_000);
+
+afterAll(async () => {
+  await browser?.close();
+  vite?.kill();
+  if (home && existsSync(join(home, 'daemon.json'))) {
+    const { pid } = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };
+    rad(['daemon', 'stop'], home);
+    // Its terminals keep the project folder open until it is gone.
+    await until('radomed parado', () => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }).catch(() => undefined);
+  }
+  // RADOME_E2E_KEEP=1 keeps the folders (daemon.log) to look into a failure.
+  if (!process.env['RADOME_E2E_KEEP'])
+    for (const d of [home, project])
+      if (d) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+});
+
+/** The session's button in the rail (never the ✕ next to it). */
+const sessionButton = (name: string) =>
+  page.locator('ul.sessions > li > button:not(.x)', { has: page.locator('.nm', { hasText: name }) });
+
+describe('RADOME de punta a punta (Windows)', () => {
+  it('rad talks to its radomed and the memory finds documents and code', () => {
+    expect(rad(['status']).out).toMatch(/RADOMED\s+0\.\d+\.\d+/);
+    expect(rad(['memory', 'reindex']).code).toBe(0);
+    const doc = rad(['memory', 'search', 'cuánto se conservan las facturas']);
+    expect(doc.out).toContain('docs/facturas.md');
+    expect(rad(['memory', 'search', 'sumaPrecios']).out).toContain('src/precios.ts');
+  });
+
+  it('the interface shows the session and its terminal runs rad', async () => {
+    await sessionButton('e2e').click();
+    const rows = page.locator('section.view .xterm-rows').first();
+    await until('el prompt de PowerShell', async () => /PS [A-Z]:\\/.test(await rows.innerText()), 30_000);
+    await page.locator('section.view .xterm-helper-textarea').first().focus();
+    await page.keyboard.type('rad status');
+    await page.keyboard.press('Enter');
+    await until('rad status en la terminal', async () => /SESIÓN\s+e2e/.test(await rows.innerText()), 30_000);
+  });
+
+  it('the palette opens the memory view', async () => {
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('MEMORIA');
+    await page.keyboard.press('Enter');
+    await until('la vista de memoria', async () =>
+      /secciones/.test(await page.locator('section.view').innerText()),
+    );
+  });
+
+  it('a session created in the interface exists for rad', async () => {
+    await page.locator('.rail-foot button').click();
+    await page.locator('.rail-foot input[name="name"]').fill('desde-la-app');
+    await page.keyboard.press('Enter');
+    await until('la sesión en rad', () => rad(['session', 'list']).out.includes('desde-la-app'));
+    await expect(sessionButton('desde-la-app').count()).resolves.toBe(1);
+  });
+
+  it('when radomed restarts, the window reconnects on its own', async () => {
+    const before = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };
+    expect(rad(['daemon', 'restart']).code).toBe(0);
+    const after = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };
+    expect(after.pid).not.toBe(before.pid);
+    await until(
+      'la reconexión',
+      async () =>
+        (await sessionButton('desde-la-app').count()) === 1 &&
+        !(await page.locator('text=radomed no responde').count()),
+      30_000,
+    );
+    await until(
+      'MESH 1/1',
+      async () => (await page.locator('footer.status').innerText()).includes('MESH 1/1'),
+      30_000,
+    );
+  });
+  it('rad daemon stop ends radomed and lets go of the project, after a restart and with the window open', async () => {
+    const { pid } = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };
+    expect(rad(['daemon', 'stop'], home).code).toBe(0);
+    await until(
+      'radomed terminado',
+      () => {
+        try {
+          process.kill(pid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      },
+      6000,
+    );
+    expect(existsSync(join(home, 'daemon.json'))).toBe(false);
+  });
+});

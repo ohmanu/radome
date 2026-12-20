@@ -32,7 +32,7 @@ export type StepOutcome =
 
 export class WorkflowError extends Error {}
 
-const BLOCKED = 'BLOCKED';
+export const BLOCKED = 'BLOCKED';
 
 export function compileWorkflow(def: StateWorkflowFile): Workflow {
   const states = new Set(def.states);

@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteEventStore } from './event-store.ts';
 import type { PtyProcess, SpawnOptions } from './pty-hub.ts';
 import { Daemon, type DaemonOptions } from './rpc-server.ts';
+import { mayCall } from '@radome/core';
+import type { DiagnosticBundle } from '@radome/protocol';
 
 class FakePty implements PtyProcess {
   static all: FakePty[] = [];
@@ -369,6 +371,43 @@ describe('projects, doctor and shutdown', () => {
     expect(broken.find((c) => c.id === 'kit')).toMatchObject({ status: 'fail' });
   }, 30_000);
 
+  it('exports a diagnostic bundle without prompts, paths or secrets (RNF-10)', async () => {
+    const home = tmp();
+    const token = 'q3Vx9LmT2bKp7RzN4wYs8DcF6hJa1Ue5';
+    writeFileSync(
+      join(home, 'daemon.log'),
+      `radomed escuchando\nhello token=${token}\nGH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n`,
+    );
+    const daemon = makeDaemon({ home });
+    const { call } = await authed(daemon);
+    await call('session.create', { name: 'cliente secreto', cwd: tmp() });
+    daemon.emit({
+      type: 'agent.started',
+      sessionId: 'x',
+      agentRunId: 'analyst-1',
+      role: 'analyst',
+      engine: 'claude',
+      model: '',
+      prompt: 'la contraseña de producción es hunter2',
+      cwd: 'C:/repo',
+      write: false,
+    } as never);
+    const r = (await call('doctor.export', { dir: tmp() })).result as DiagnosticBundle;
+    const text = JSON.stringify(r);
+    expect(r).toMatchObject({ format: 'radome-diagnostico/1', radome: { version: '9.9.9', sessions: 1 } });
+    expect(r.memory).toBeUndefined();
+    expect(r.events.byType).toMatchObject({ 'session.created': 1, 'agent.started': 1 });
+    expect(r.events.last.find((e) => e['type'] === 'agent.started')).toMatchObject({
+      agentRunId: 'analyst-1',
+      engine: 'claude',
+    });
+    expect(r.redaction.droppedFields).toEqual(expect.arrayContaining(['prompt', 'cwd', 'name']));
+    for (const leak of ['hunter2', 'cliente secreto', 'cliente-secreto', token, 'ghp_', 'C:/repo'])
+      expect(text).not.toContain(leak);
+    expect(r.log).toContain('radomed escuchando');
+    expect(mayCall({ kind: 'agent', agentRunId: 'a' }, 'doctor.export')).toBe(false);
+  });
+
   it('answers daemon.shutdown and then calls onShutdown', async () => {
     const onShutdown = vi.fn();
     const { call } = await authed(makeDaemon({ onShutdown }));
@@ -376,6 +415,74 @@ describe('projects, doctor and shutdown', () => {
     expect(onShutdown).not.toHaveBeenCalled();
     vi.advanceTimersByTime(50);
     expect(onShutdown).toHaveBeenCalledOnce();
+  });
+});
+
+describe('agents graph (RF-M5-03)', () => {
+  it('draws the session agents from the log and opens AGENTES as a graph', async () => {
+    const store = new SqliteEventStore(':memory:');
+    const { call, notes } = await authed(makeDaemon({}, store));
+    await call('session.create', { cwd: tmp(), name: 'web' });
+    const start = (id: string, sessionId: string) =>
+      store.append({
+        type: 'agent.started',
+        sessionId,
+        agentRunId: id,
+        role: 'analyst',
+        engine: 'codex',
+        model: '',
+        prompt: 'p',
+        cwd: `/w/${id}`,
+      });
+    start('a1', 'web');
+    start('a2', 'otra');
+    expect((await call('agents.graph', { sessionId: 'web' })).result).toEqual({
+      nodes: [
+        { id: 'agent:a1', kind: 'agent', label: 'analyst', sub: 'codex', agentId: 'a1', state: 'starting' },
+      ],
+      edges: [],
+    });
+    expect(((await call('agents.graph', { all: true })).result!['nodes'] as unknown[]).length).toBe(2);
+    // The focused session by default.
+    await call('session.focus', { id: 'web' });
+    expect(((await call('agents.graph')).result!['nodes'] as unknown[]).length).toBe(1);
+    await call('view.open', { sessionId: 'web', kind: 'agents', mode: 'graph' });
+    expect(notes('rad.event').slice(-2)).toMatchObject([
+      { type: 'view.opened', viewId: 'agents' },
+      { type: 'view.mode', sessionId: 'web', viewId: 'agents', mode: 'graph' },
+    ]);
+  });
+});
+
+describe('docs (M7)', () => {
+  it('lists and reads the session folder documents and opens them in the DOCS tab', async () => {
+    const { call, notes } = await authed();
+    const dir = tmp();
+    writeFileSync(join(dir, 'README.md'), '# Hola\n');
+    await call('session.create', { cwd: dir, name: 'web' });
+    expect((await call('docs.list', { sessionId: 'web' })).result).toEqual({
+      root: dir,
+      docs: [{ path: 'README.md', title: 'Hola', bytes: 7 }],
+    });
+    expect((await call('docs.read', { sessionId: 'web', path: 'README.md' })).result).toMatchObject({
+      text: '# Hola\n',
+    });
+    expect((await call('docs.read', { sessionId: 'web', path: '../x.md' })).error).toMatchObject({
+      code: -32602,
+    });
+    expect((await call('docs.open', { sessionId: 'web', path: 'nada.md' })).error).toMatchObject({
+      code: -32004,
+      message: 'no existe: nada.md',
+    });
+    const opened = (await call('docs.open', { sessionId: 'web', path: 'README.md' })).result!;
+    expect(opened).toMatchObject({ view: { id: 'docs', kind: 'docs' }, path: 'README.md' });
+    expect(notes('rad.event').slice(-2)).toMatchObject([
+      { type: 'view.opened', viewId: 'docs' },
+      { type: 'doc.opened', sessionId: 'web', path: 'README.md' },
+    ]);
+    // Once open, the tab is focused, not opened again.
+    await call('docs.open', { sessionId: 'web' });
+    expect(notes('rad.event').at(-1)).toMatchObject({ type: 'view.focused', viewId: 'docs' });
   });
 });
 
@@ -403,7 +510,7 @@ describe('views (tabs) and terminals per view', () => {
     ).toMatchObject({
       code: -32004,
     });
-    expect((await call('view.open', { sessionId: 'web', kind: 'docs' })).error).toMatchObject({
+    expect((await call('view.open', { sessionId: 'web', kind: 'config' })).error).toMatchObject({
       code: -32012,
     });
     expect((await call('view.focus', { sessionId: 'web', viewId: 'terminal' })).result).toMatchObject({

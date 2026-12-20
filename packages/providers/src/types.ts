@@ -58,6 +58,11 @@ export interface EngineAdapter {
   login: string[];
   auth?: AuthProbe;
   args(r: RunRequest): string[];
+  /**
+   * The prompt goes on stdin, not in `args`: on Windows a command line cannot pass ~32 k
+   * characters, and a reviewer's prompt carries a whole diff.
+   */
+  promptOnStdin?: boolean;
   parser(r: RunRequest): Parser;
 }
 

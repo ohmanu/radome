@@ -42,6 +42,13 @@ export interface AgentHost {
   roleGoal(role: Role): string | undefined;
   /** Installed skills named by a role, relative to the agent's project. */
   roleSkills?(a: Pick<AgentRun, 'role' | 'cwd'>): { name: string; path: string }[];
+  /**
+   * The credential of an agent run (the same one while it is valid), given to its engine and to
+   * its radome-memory: with it radomed knows the caller is that agent (core/caller.ts).
+   */
+  credential?(agentRunId: string): string;
+  /** Its process ended: the credential stops working. */
+  revoke?(agentRunId: string): void;
   /** Shared memory for an agent: the radome-memory server and the knowledge map (F4). None without a project. */
   memory?(a: Pick<AgentRun, 'id' | 'sessionId' | 'role' | 'cwd'>): Promise<AgentMemory | undefined>;
   /** Context percentage at which an agent is compacted on its own (policy compact_at_context_pct). */
@@ -56,6 +63,30 @@ export interface AgentMemory {
 }
 
 export class EngineUnavailable extends Error {}
+
+/**
+ * Forge credentials an agent must not have: pushing, opening MRs and commenting go through
+ * radomed and its policy (ADR-0010), never straight from an agent's shell.
+ */
+const FORGE_SECRETS =
+  /^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GITLAB_TOKEN|GLAB_TOKEN|CI_JOB_TOKEN)$/i;
+
+/** The environment of an agent's engine: the daemon's, without forge credentials, plus who it is. */
+export function agentEnv(
+  base: Record<string, string>,
+  a: Pick<AgentRun, 'id' | 'sessionId'>,
+  credential: string | undefined,
+): Record<string, string> {
+  const env = Object.fromEntries(Object.entries(base).filter(([k]) => !FORGE_SECRETS.test(k)));
+  return {
+    ...env,
+    RADOME: '1',
+    RADOME_SESSION: a.sessionId,
+    RADOME_AGENT: a.id,
+    // Not *_TOKEN: Codex drops variables with TOKEN, KEY or SECRET from its shells.
+    ...(credential ? { RADOME_AGENT_CREDENTIAL: credential } : {}),
+  };
+}
 
 export interface AskInput {
   prompt: string;
@@ -312,7 +343,7 @@ export class AgentManager {
     const proc = this.host.launcher({
       engine: a.engine,
       path,
-      env: { ...this.host.env(), RADOME: '1', RADOME_SESSION: a.sessionId, RADOME_AGENT: a.id },
+      env: agentEnv(this.host.env(), a, this.host.credential?.(a.id)),
       request: {
         prompt: text,
         cwd: a.cwd,
@@ -328,7 +359,11 @@ export class AgentManager {
     });
     this.procs.set(a.id, proc);
     void proc.finished.then(() => {
-      if (this.procs.get(a.id) === proc) this.procs.delete(a.id);
+      // A relaunch (resume, compaction) already replaced it: that one keeps the credential.
+      const now = this.procs.get(a.id);
+      if (now && now !== proc) return;
+      this.procs.delete(a.id);
+      this.host.revoke?.(a.id);
     });
   }
 

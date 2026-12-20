@@ -2,7 +2,11 @@
 //! the Rust side only tells it where the daemon is.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+use tauri::Manager;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct DaemonEndpoint {
@@ -51,10 +55,53 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("no se pudo abrir el navegador: {e}"))
 }
 
+/// Is a radomed answering on the port of its connection file?
+fn daemon_alive(home: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(home.join("daemon.json")) else { return false };
+    let Ok(ep) = parse_info(&text) else { return false };
+    let addr = SocketAddr::from(([127, 0, 0, 1], ep.port));
+    TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+}
+
+/// The installed app carries Node and radomed in `sidecar/` (ADR-0022): with no radomed running,
+/// start it detached, logging to ~/.radome/daemon.log, as `rad` would. The window shows
+/// «conectando» and retries until it is up. In development `rad` starts it from the sources.
+fn ensure_daemon(resources: Option<PathBuf>) {
+    let (Some(home), Some(res)) = (radome_home(), resources) else { return };
+    let dir = res.join("sidecar");
+    let (node, entry) = (dir.join("node.exe"), dir.join("radomed.mjs"));
+    if !node.exists() || !entry.exists() || daemon_alive(&home) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&home);
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(home.join("daemon.log"));
+    let mut cmd = std::process::Command::new(node);
+    cmd.arg(entry).stdin(Stdio::null());
+    match log.and_then(|l| Ok((l.try_clone()?, l))) {
+        Ok((out, err)) => cmd.stdout(out).stderr(err),
+        Err(_) => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
+    let _ = cmd.spawn();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            ensure_daemon(app.path().resource_dir().ok());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![daemon_info, open_url])
         .run(tauri::generate_context!())
         .expect("error al arrancar RADOME Desktop");
@@ -77,6 +124,20 @@ mod tests {
         for bad in ["file:///C:/x", r"C:\Windows\x.exe", "javascript:alert(1)", "https://a b", "https://a\"&calc", ""] {
             assert!(web_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn no_daemon_without_a_connection_file_or_a_listener() {
+        let dir = std::env::temp_dir().join(format!("radome-alive-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!daemon_alive(&dir));
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::fs::write(dir.join("daemon.json"), format!(r#"{{"port":{port},"token":"t"}}"#)).unwrap();
+        assert!(daemon_alive(&dir));
+        drop(l);
+        assert!(!daemon_alive(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

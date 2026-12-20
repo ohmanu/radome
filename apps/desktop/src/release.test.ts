@@ -1,0 +1,49 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { versions } from '../../../scripts/version.ts';
+
+const tauri = (f: string) => fileURLToPath(new URL(`../src-tauri/${f}`, import.meta.url));
+interface TauriConf {
+  version: string;
+  plugins: { updater: { endpoints: string[]; pubkey: string } };
+  bundle: { targets: string[]; windows: { nsis: { installerHooks: string } } };
+}
+const json = <T>(f: string) => JSON.parse(readFileSync(tauri(f), 'utf8')) as T;
+const conf = () => json<TauriConf>('tauri.conf.json');
+
+describe('release (ADR-0022)', () => {
+  it('the app, radomed, rad and Cargo carry the same version (node scripts/version.ts x.y.z)', () => {
+    const v = versions();
+    expect(new Set(Object.values(v)).size, JSON.stringify(v)).toBe(1);
+    expect(conf().version).toBe('../package.json');
+  });
+
+  it('updates come signed from the GitHub Releases of the repository', () => {
+    const updater = conf().plugins.updater;
+    expect(updater.endpoints).toEqual([
+      'https://github.com/ohmanu/radome/releases/latest/download/latest.json',
+    ]);
+    // A minisign public key, base64: the private one never enters the repository.
+    expect(Buffer.from(updater.pubkey, 'base64').toString()).toMatch(
+      /^untrusted comment: minisign public key/,
+    );
+    expect(json<{ permissions: string[] }>('capabilities/default.json').permissions).toContain(
+      'updater:default',
+    );
+  });
+
+  it('the release build carries the sidecar and the installer stops it before replacing it', () => {
+    expect(json<{ bundle: unknown }>('tauri.release.conf.json').bundle).toMatchObject({
+      createUpdaterArtifacts: true,
+      resources: { 'sidecar/': 'sidecar/' },
+    });
+    const bundle = conf().bundle;
+    expect(bundle.targets).toEqual(['nsis']);
+    const hooks = readFileSync(tauri(bundle.windows.nsis.installerHooks), 'utf8');
+    for (const m of ['NSIS_HOOK_PREINSTALL', 'NSIS_HOOK_POSTINSTALL', 'NSIS_HOOK_PREUNINSTALL'])
+      expect(hooks).toContain(`!macro ${m}`);
+    expect(hooks).toContain(`$INSTDIR\\sidecar\\node.exe`);
+    expect(existsSync(tauri('windows/hooks.nsh'))).toBe(true);
+  });
+});

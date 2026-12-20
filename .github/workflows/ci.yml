@@ -39,6 +39,21 @@ jobs:
       - name: Tests y cobertura
         run: pnpm test:coverage
 
+  e2e:
+    name: e2e
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # radomed, rad, una terminal de PowerShell y la interfaz en el Edge del runner.
+      - name: De punta a punta
+        run: pnpm e2e
+
   python:
     name: python
     runs-on: windows-latest

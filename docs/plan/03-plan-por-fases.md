@@ -194,7 +194,7 @@ gantt
 
 **Criterio de salida**: una feature real de RADOME recorre `NEW → READY_FOR_MR` con dos workers, evidencia válida y revisión independiente. Guion de la demo: [demo-f6.md](demo-f6.md).
 
-**Estado (2026-12-17)**: en curso. La fase se parte en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
+**Estado (2026-12-18)**: hecha. La fase se partió en seis entregas, en este orden: los gates de los workflows necesitan resultados reales antes de poder moverse.
 
 | Entrega | Estado |
 |---|---|
@@ -204,6 +204,7 @@ gantt
 | 4 · Scheduler | Hecho. `rad flow run|stop` deja que el daemon mueva la tarea: lanza el Analyst, el worker, el runner, la revisión o el push según lo que falte, hace el commit de lo que deja el worker si cae dentro del alcance y pregunta a una persona por el alcance y por la MR. Lanza un trabajo por estado y visita; si no basta, BLOCKED. Hasta `max_parallel_workers` trabajos a la vez, con presupuesto del manifiesto o de la política. Un agente que falla pasa a otro motor instalado (RF-M2-07). Decisión en [ADR-0012](../adr/0012-scheduler.md) |
 | 5 · Skills | Hecho. `rad skills list|add|sync|pin|remove`. Las skills se instalan en `.radome/skills/<pack>/` y se versionan. Cada pack se fija a un commit en `radome.yaml` y un sha256 por skill queda en `skills.lock.yaml`. Se instalan solo las que usan los roles, los stacks y los workflows. Una skill editada a mano detiene `sync` (`--force` la restaura), y `pin` muestra qué cambia. `sync` genera el bloque de instrucciones en `CLAUDE.md`, `AGENTS.md` y `.github/copilot-instructions.md`, y copia las skills a `.claude/skills/`. Decisión en [ADR-0013](../adr/0013-skills-fijadas-y-adaptadores.md) |
 | 6 · `rad compact`, `rad reflect` | Hecho. `rad compact [agente]`: el agente resume su trabajo en su sesión del motor, el resumen va a la memoria de la sesión y el agente se reinicia limpio con él. Si no puede resumir, el resumen lo escribe RADOME. Se compacta solo al llegar a `compact_at_context_pct`. `rad reflect` agrupa lo que se repite en dos o más tareas: gates del runner, denegaciones de la política, BLOCKED y temas de revisión. Con `--apply`, las reglas van a `.radome/rules.md` y a los adaptadores, y los checks y propuestas de skill se abren como tareas. Decisión en [ADR-0014](../adr/0014-compactar-y-reflexionar.md) |
+| Demo de salida | Hecha el 18-12-2026. Dos features reales en paralelo, cada una con su worker: [#7](https://github.com/ohmanu/radome/issues/7) (aviso de `[skip ci]` en la vista previa de la MR) y [#8](https://github.com/ohmanu/radome/issues/8) (skills del rol en el brief). Las dos llegan a `READY_FOR_MR` con la CI en verde y evidencia y revisión independiente del mismo commit: MR [#9](https://github.com/ohmanu/radome/pull/9) y [#10](https://github.com/ohmanu/radome/pull/10). Por el camino salieron ocho fallos de RADOME, ya corregidos. Detalle, cifras y pendientes en [demo-f6.md](demo-f6.md#resultado) |
 
 ## F7 · Visor gráfico y documentación (2 sem)
 
@@ -213,15 +214,25 @@ gantt
 | `rad docs` | Visor Markdown con Mermaid, Shiki, callouts, índice; tablero y timeline de tareas; diagramas autogenerados. |
 | Vista de memoria | Explorar hechos, secciones y relaciones. |
 
+**Estado (2026-12-18)**: hecha. Tres entregas: el visor de documentación, el grafo de agentes y la vista de memoria ampliada. Fuera de F7: el diff dentro de la línea temporal, el grafo de dependencias entre tareas, la línea temporal por sesión y la exportación a HTML o PDF (RF-M7-06, prioridad C).
+
+| Entrega | Estado |
+|---|---|
+| 1 · `rad docs` y la pestaña DOCS | Hecho. El visor (RF-M7-01 y RF-M7-04): `rad docs [ruta]` abre la pestaña DOCS en ese documento (sin ventana, lo imprime). El daemon lista, lee y sirve las imágenes de los documentos de la sesión (`docs.*`), solo dentro del proyecto, y registra `doc.opened`. El cliente pinta GFM, frontmatter, callouts y código con Shiki, saneado, y dibuja Mermaid con el tema de tinta. Tiene índice lateral, enlaces entre documentos con «Atrás», imágenes del proyecto y búsqueda en la memoria. El modo TAREAS de la misma pestaña tiene el tablero por estado de las tareas en un workflow (RF-M7-02). Cada tarea muestra su workflow dibujado con el camino recorrido (RF-M7-03), sus artefactos pintados (brief, plan, manifiesto, evidencia y revisión) y su línea temporal, contada desde los eventos con los agentes que trabajaron en su worktree. Decisión en [ADR-0015](../adr/0015-visor-de-documentacion.md). Fuera: el diff dentro de la línea temporal (está en la MR y en GIT) y el grafo de dependencias entre tareas, que RADOME aún no registra |
+| 2 · `rad agents --graphic` | Hecho. La pestaña AGENTES tiene los modos TABLA y GRAFO. El grafo (RF-M5-03, RF-M5-05) sale del registro de eventos e incluye los agentes, sus artefactos, los traspasos dentro de cada tarea (animados mientras el siguiente trabaja), la memoria compartida con los tokens que sirvió y los documentos consultados. Lo coloca ELK y lo dibuja React Flow. El detalle de un agente dice qué documentos leyó (RF-M5-07). `rad agents --graphic` lo abre; sin ventana, imprime las cadenas de traspasos. Decisión en [ADR-0016](../adr/0016-grafo-de-agentes.md) |
+| 3 · Vista de memoria | Hecho. La pestaña MEMORIA busca, explora el índice por ficheros y lista las secciones más leídas, con quién las leyó y cuándo (RF-M6-07, RF-M7-05). Cada sección muestra un grafo de sus relaciones: qué enlaza, qué la enlaza, sus vecinas y los hechos que la citan (RF-M6-08). Los hechos se aprueban, editan u olvidan. DOCS dice quién analizó cada documento. Decisión en [ADR-0017](../adr/0017-vista-de-memoria.md) |
+
 ## F8 · Oficina 16 bits (3 sem)
 
 | Entregable | Detalle |
 |---|---|
-| `packages/viz-office` | PixiJS, tilemap de oficina, cámara cenital, pathfinding, animaciones de estado (pensando, escribiendo, consultando, bloqueado). |
+| `packages/viz-office` | Oficina en Canvas 2D (no PixiJS, ver ADR-0018), plano de oficina, cámara cenital, pathfinding, animaciones de estado (pensando, escribiendo, consultando, bloqueado). |
 | Skins | Sprite base + palette swap por rol × motor; insignias genéricas. |
 | Mobiliario semántico | Archivador = memoria, estantería = docs, pizarra = plan, sala de pruebas = verificación. |
 | `rad agents --skins` | Galería completa con leyenda. |
 | Accesibilidad | Pausa de animaciones, leyenda textual, `prefers-reduced-motion`. |
+
+**Estado (2026-12-19)**: hecha, en una entrega. El paquete puro `@radome/viz-office` contiene las skins, la actividad, el plano, las rutas, la escena y el dibujo, y lo comparten la app y la CLI. La pestaña AGENTES tiene los modos OFICINA y SKINS. En la oficina, cada agente es una persona en su mesa que camina al archivador, a la estantería, a la pizarra o a la sala de pruebas según la herramienta que usa, y lleva una marca si piensa, espera, está bloqueado o falló. Al lado, una lista lo dice en palabras; la animación se pausa y respeta `prefers-reduced-motion`. `rad agents --graphic --cute` y `rad agents --skins` abren esos modos; sin ventana, imprimen la oficina en una tabla y la galería en color. Se pinta en Canvas 2D en lugar de PixiJS: decisión en [ADR-0018](../adr/0018-oficina-16-bits.md).
 
 ## F9 · Endurecimiento y 1.0 (2 sem)
 
@@ -229,6 +240,16 @@ gantt
 - Evals de skills con casos de `kit/evals` y umbrales.
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
+
+**Estado (2026-12-19)**: en curso, por entregas. Decidido: instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que pasa a ser público.
+
+| Entrega | Estado |
+|---|---|
+| 1 · Auditoría de seguridad | Hecho. [Auditoría](../security/01-auditoria-seguridad.md) con diez puntos. Cada ejecución de agente tiene su propia credencial, y radomed decide por la conexión: un agente solo puede consultar, usar la memoria y comprobar su tarea; aprobar, abrir MR, escribir en terminales o tocar la configuración es de la persona, y cada intento queda como `policy.denied` (RNF-06, RNF-07). Un agente no puede hacerse pasar por otro en la memoria, y su entorno ya no lleva credenciales de forja. Abiertos: el token de la persona sigue legible con el mismo usuario de Windows, y el runner de verificación no aísla. Decisión en [ADR-0019](../adr/0019-identidad-del-que-llama.md) |
+| 2 · Rendimiento | Hecho. RNF-02 con 10 000 secciones: búsqueda p95 17 ms léxica y 29 ms híbrida con el modelo real (antes podía esperar 150 ms al vector de la consulta: ahora las consultas pasan delante de los lotes de secciones, los lotes son de 2 y los vectores de consultas repetidas se guardan); reindexar un fichero, ~30 ms. `pnpm bench` lo mide y `pnpm check` lo vigila. RNF-01 se mide dentro de la app (`window.radomePerf()`; avisa en consola al pasarse): arranque 189 ms y cambio de sesión o pestaña p95 36 ms en desarrollo. El HUD queda instrumentado pero sin medir con agentes reales (por diseño, ~170 ms: 150 ms de agrupación más la consulta) |
+| 3 · Diagnóstico e i18n | Hecho. `rad doctor --export [fichero]` (RNF-10) guarda un diagnóstico para adjuntar a una issue: versiones, sistema, comprobaciones, memoria, los últimos 500 eventos y el final de `daemon.log`. De los eventos solo quedan ids, estados y contadores, nunca prompts, mensajes, consultas, rutas ni nombres; las sesiones pasan a `sesión-N`; tokens, claves y correos se tapan y la carpeta de usuario es `~`. Es solo de la persona. La app está en español e inglés (RNF-12, ADR-0020): idioma del sistema o elegido en la paleta, y una prueba que exige traducción para cada texto. Siguen en español la CLI y los textos que genera radomed |
+| 4 · Evals de skills | Hecho. `rad eval run [--skill s] [--case E01,E02] [--candidate carpeta]` y `rad eval report` (RF-M3-08, ADR-0021). radomed ejecuta cada caso de `kit/evals/cases.yaml` con un agente real sobre una copia de su fixture, y un grader determinista lo puntúa por el veredicto, lo que dice y los ficheros que toca. Umbral: media ≥ 90 y ningún fallo crítico. `--candidate` compara un SKILL.md propuesto con el del kit. Cinco casos con fixtures: arreglo inventado, filtración de datos, test que falla, entorno caído y cambio irreversible ambiguo. Con Claude: 100 de media, 0 críticos, 2 min. Pendiente: repetir por modelo, holdout y juez para lo que no comprueba un patrón |
+| 5 · Instaladores, auto-update y E2E | Hecho, a falta de publicar (ADR-0022). Instalador NSIS por usuario, sin firmar por ahora, con Node, radomed y `rad` empaquetados (`pnpm sidecar`); la app arranca radomed sola y `rad` queda en el PATH. Auto-update firmado desde las Releases de `ohmanu/radome`; el workflow `Release` deja un borrador al empujar `vX.Y.Z` y prueba el instalador en el runner. `pnpm e2e` (y en la CI): radomed, `rad`, una terminal de PowerShell y la interfaz en Edge. Las E2E encontraron que `rad daemon stop`/`restart` podían dejar radomed colgado al cerrar ConPTY: arreglado. Falta: hacer público el repositorio, el secreto `TAURI_SIGNING_PRIVATE_KEY` y la primera Release |
 
 ---
 

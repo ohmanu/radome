@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, writeFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   Engine,
@@ -10,6 +10,18 @@ import {
   type DoctorCheck,
   type Session,
 } from '@radome/protocol';
+import {
+  DEFAULT_INKS,
+  DRESS,
+  ENGINES,
+  ENGINE_FILL,
+  FILL_LABEL,
+  ROLES,
+  activityOf,
+  ansiGallery,
+  legendLines,
+} from '@radome/viz-office';
+import { graphLines } from './agent-graph-text.ts';
 import { ACTIONS, UsageError, flagList, flagStr, type Parsed } from './args.ts';
 import {
   DaemonUnavailable,
@@ -41,6 +53,7 @@ import {
 } from './work-commands.ts';
 import { flowCmd } from './flow-commands.ts';
 import { compactCmd, reflectCmd } from './reflect-commands.ts';
+import { evalCmd } from './eval-commands.ts';
 import { skillsCmd } from './skills-commands.ts';
 import { HELP, VERSION, mark, table, type Style } from './output.ts';
 
@@ -155,7 +168,7 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
       case 'init':
         return await init(client, p, env);
       case 'doctor':
-        return await doctor(client, env);
+        return p.flags['export'] ? await doctorExport(client, p, env) : await doctor(client, env);
       case 'session':
         return await session(client, p, env);
       case 'status':
@@ -170,6 +183,8 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await agentCmd(client, p, agentEnv(env));
       case 'open':
         return await open(client, p, env);
+      case 'docs':
+        return await docsCmd(client, p, env);
       case 'memory':
         return await memoryCmd(client, p, env);
       case 'task':
@@ -190,12 +205,12 @@ export async function run(p: Parsed, env: Env): Promise<Outcome> {
         return await compactCmd(client, p, workEnv(env));
       case 'reflect':
         return await reflectCmd(client, p, workEnv(env));
+      case 'eval':
+        return await evalCmd(client, p, workEnv(env));
       case 'agents':
-        if (p.flags['graphic'] || p.flags['cute'] || p.flags['skins'])
-          return {
-            code: Exit.OK,
-            lines: ['Los modos gráfico, cute y la galería de skins llegan en F6. De momento: rad agents'],
-          };
+        if (p.flags['skins']) return await officeCmd(client, p, env, 'skins');
+        if (p.flags['cute']) return await officeCmd(client, p, env, 'office');
+        if (p.flags['graphic']) return await graphCmd(client, p, env);
         if (env.json || !env.tui)
           return await agentCmd(
             client,
@@ -254,6 +269,26 @@ async function doctor(c: RadClient, env: Env): Promise<Outcome> {
       failed ? 'FAIL · falta algo imprescindible' : 'OK · RADOME puede funcionar en este equipo',
     ],
   };
+}
+
+/** `rad doctor --export [fichero]` (RNF-10): the diagnostic bundle, to attach to an issue. */
+async function doctorExport(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const b = await c.call('doctor.export', { dir: env.cwd });
+  const stamp = b.createdAt.slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  const file = resolve(env.cwd, flagStr(p, 'export') ?? p.args[0] ?? `radome-diagnostico-${stamp}.json`);
+  const text = `${JSON.stringify(b, null, 2)}\n`;
+  writeFileSync(file, text);
+  const kb = Math.ceil(Buffer.byteLength(text) / 1024);
+  return ok(
+    [
+      `OK · diagnóstico en ${file} (${kb} KB)`,
+      `     ${b.checks.length} comprobaciones · ${b.events.last.length} de ${b.events.total} eventos · ${b.log.length} líneas de daemon.log`,
+      `     sin prompts, mensajes, consultas ni rutas; tokens, claves y correos tapados; tu carpeta de usuario es ~`,
+      `     ${b.redaction.droppedFields.length} campos de evento omitidos: ${b.redaction.droppedFields.slice(0, 8).join(', ')}${b.redaction.droppedFields.length > 8 ? '…' : ''}`,
+      '     revísalo antes de compartirlo',
+    ],
+    { path: file, bytes: Buffer.byteLength(text), events: b.events.last.length },
+  );
 }
 
 async function status(c: RadClient, env: Env): Promise<Outcome> {
@@ -325,6 +360,127 @@ async function open(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
     ...(title ? { title } : {}),
   });
   return ok([`${mark('ok', env.style)} ${r.view.title} · pestaña de la sesión ${r.session.name}`], r);
+}
+
+/**
+ * `rad docs [ruta]` (M7): with a RADOME window, the session's DOCS tab at that document;
+ * without one, the list of documents, or the document's Markdown here. The path is relative
+ * to where you are, like any other.
+ */
+/**
+ * rad agents --graphic: AGENTES as a graph in the RADOME window; with none, the handoff chains
+ * as text (ADR-0016).
+ */
+/**
+ * `rad agents --graphic --cute` (the 16-bit office) and `rad agents --skins` (the gallery):
+ * with a RADOME window, the AGENTES tab in that mode; without one, the same in words (and the
+ * skins in colour, when the terminal has it).
+ */
+async function officeCmd(c: RadClient, p: Parsed, env: Env, mode: 'office' | 'skins'): Promise<Outcome> {
+  const sessionId = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  const what = mode === 'office' ? 'oficina' : 'skins';
+  if (gui && !env.json) {
+    const r = await c.call('view.open', { ...(sessionId ? { sessionId } : {}), kind: 'agents', mode });
+    return ok([`${mark('ok', env.style)} AGENTES · ${what} · pestaña de la sesión ${r.session.name}`], r);
+  }
+  if (mode === 'skins') {
+    const data = ROLES.map((role) => ({
+      role,
+      insignia: DRESS[role].insignia,
+      engines: Object.fromEntries(ENGINES.map((e) => [e, FILL_LABEL[ENGINE_FILL[e]]])),
+    }));
+    if (env.json) return ok([], { skins: data });
+    return ok(env.style.color ? [...ansiGallery(DEFAULT_INKS), '', ...legendLines()] : legendLines(), {
+      skins: data,
+    });
+  }
+  const all = !!p.flags['all'] || !sessionId;
+  const { agents } = await c.call('agent.list', all ? { all: true } : { sessionId });
+  const rows = agents.map((a) => ({ id: a.id, role: a.role, engine: a.engine, ...activityOf(a) }));
+  if (env.json) return ok([], { agents: rows });
+  const present = rows.filter((r) => r.present);
+  if (!present.length) return ok(['La oficina está vacía: no hay agentes.'], { agents: rows });
+  return ok(
+    [
+      ...table(
+        ['AGENTE', 'ROL · MOTOR', 'DÓNDE Y QUÉ'],
+        present.map((r) => [r.id, `${r.role} · ${r.engine}`, r.label]),
+      ),
+      '',
+      'Con una ventana de RADOME abierta, rad agents --graphic --cute dibuja la oficina en la pestaña AGENTES.',
+    ],
+    { agents: rows },
+  );
+}
+
+async function graphCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const sessionId = flagStr(p, 'session') ?? env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  if (gui && !env.json) {
+    const r = await c.call('view.open', {
+      ...(sessionId ? { sessionId } : {}),
+      kind: 'agents',
+      mode: 'graph',
+    });
+    return ok([`${mark('ok', env.style)} AGENTES · grafo · pestaña de la sesión ${r.session.name}`], r);
+  }
+  const all = !!p.flags['all'] || !sessionId;
+  const g = await c.call('agents.graph', all ? { all: true } : { sessionId });
+  if (env.json) return ok([], g);
+  if (!g.nodes.length) return ok(['No hay agentes que dibujar.'], g);
+  const docs = g.nodes.filter((n) => n.kind === 'doc').map((n) => n.label);
+  const memory = g.edges.filter((e) => e.kind === 'memory').length;
+  return ok(
+    [
+      ...graphLines(g),
+      ...(memory ? ['', `memoria compartida → ${memory} agente${memory === 1 ? '' : 's'}`] : []),
+      ...(docs.length ? [`documentos consultados: ${docs.join(' · ')}`] : []),
+      '',
+      '* trabajando · con una ventana de RADOME abierta, rad agents --graphic lo dibuja en la pestaña AGENTES.',
+    ],
+    g,
+  );
+}
+
+async function docsCmd(c: RadClient, p: Parsed, env: Env): Promise<Outcome> {
+  const sessionId = env.env['RADOME_SESSION'];
+  const { gui } = await c.call('daemon.status');
+  // The documents are the session's that will show them (this terminal's, else the focused
+  // one); with no window, the project you are in.
+  const scope = sessionId ? { sessionId } : gui ? {} : { dir: env.cwd };
+  const list = await c.call('docs.list', scope);
+  const asked = p.args[0];
+  let path: string | undefined;
+  if (asked) {
+    const rel = relative(list.root, resolve(env.cwd, asked));
+    path = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replaceAll('\\', '/') : asked;
+  }
+  if (gui) {
+    const r = await c.call('docs.open', { ...(sessionId ? { sessionId } : {}), ...(path ? { path } : {}) });
+    return ok(
+      [
+        `${mark('ok', env.style)} DOCS${r.path ? ` · ${r.path}` : ''} · pestaña de la sesión ${r.session.name}`,
+      ],
+      r,
+    );
+  }
+  if (path) {
+    const d = await c.call('docs.read', { ...scope, path });
+    return ok(d.text.split(/\r?\n/), d);
+  }
+  if (!list.docs.length) return ok(['Este proyecto no tiene documentos Markdown.'], list);
+  return ok(
+    [
+      ...table(
+        ['DOCUMENTO', 'TÍTULO'],
+        list.docs.map((d) => [d.path, d.title]),
+      ),
+      '',
+      'Con una ventana de RADOME abierta, rad docs <ruta> lo muestra renderizado en la pestaña DOCS.',
+    ],
+    list,
+  );
 }
 
 // ---------------------------------------------------------------- sessions

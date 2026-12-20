@@ -1,4 +1,6 @@
-import { existsSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { cpus, homedir, release, totalmem } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
   ProjectError,
@@ -15,7 +17,9 @@ import {
 } from '@radome/config';
 import {
   SessionError,
+  agentGraph,
   applyEvent,
+  sectionUsage,
   findAgent,
   findSession,
   listSessions,
@@ -38,11 +42,13 @@ import {
   replayAgents,
   type AgentsState,
 } from '@radome/core';
+import { DocsError, listDocs, readAsset, readDoc } from './docs.ts';
 import {
   Methods,
   RpcErrorCode,
   RpcRequest,
   type AgentRun,
+  type DiagnosticBundle,
   type DoctorCheck,
   type Engine,
   type EngineInfo,
@@ -63,7 +69,7 @@ import {
   type ViewKind,
 } from '@radome/protocol';
 import { detectEngines, processLauncher, type Launcher } from '@radome/providers';
-import { estimateTokens } from '@radome/core';
+import { estimateTokens, mayCall, redactText, REDACTION_RULES, scrubEvent, type Caller } from '@radome/core';
 import { hitCost, MemoryError, type Embedder, type Git, type Knowledge } from '@radome/knowledge';
 import { ForgeError, GitError, type Exec } from '@radome/git';
 import { AgentManager, EngineUnavailable } from './agents.ts';
@@ -78,6 +84,8 @@ import { probe, runDoctor } from './doctor.ts';
 import type { EventStore } from './event-store.ts';
 import { PtyHub, PtyNotFound, type HubOptions, type PtyFactory, type PtySubscriber } from './pty-hub.ts';
 import { findPython, psCommand, splashArgs, splashScript, withPath } from './terminal.ts';
+import { RpcFailure } from './errors.ts';
+import { EvalService } from './evals.ts';
 
 export type { Disposable, PtyFactory, PtyProcess, SpawnOptions } from './pty-hub.ts';
 
@@ -96,6 +104,8 @@ export interface DaemonOptions {
   cwd: () => string;
   env?: () => Record<string, string>;
   hub?: HubOptions;
+  /** How radomed ends a terminal's processes when it leaves (main.ts: the whole tree, see releaseAll). */
+  endPty?: (pid: number) => void;
   kitDir?: string;
   /** Override for `doctor.run` (tests). */
   doctor?: (dir?: string) => Promise<DoctorCheck[]>;
@@ -114,16 +124,8 @@ export interface DaemonOptions {
   memory?: { embedder?: Embedder | null; watch?: boolean; git?: Git };
   /** How git, gh and glab run (tests: a fake for the forges). */
   work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number; pollMs?: number };
-}
-
-class RpcFailure extends Error {
-  readonly code: number;
-  readonly data: unknown;
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-  }
+  /** How often rad eval looks at its agents (tests make it short). */
+  evalPollMs?: number;
 }
 
 const SESSION_CODES: Record<SessionError['kind'], number> = {
@@ -193,6 +195,11 @@ function toFailure(e: unknown): RpcFailure {
         kind: e.kind,
       },
     );
+  if (e instanceof DocsError)
+    return new RpcFailure(
+      e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.InvalidParams,
+      e.message,
+    );
   if (e instanceof MemoryError)
     return new RpcFailure(
       e.kind === 'not_found' ? RpcErrorCode.NotFound : RpcErrorCode.InvalidParams,
@@ -220,6 +227,7 @@ export class Daemon {
   readonly scheduler: Scheduler;
   readonly skills: SkillsService;
   readonly reflect: ReflectService;
+  readonly evals: EvalService;
   private kitCache: Kit | undefined;
   private enginesCache: { at: number; list: Promise<EngineInfo[]> } | undefined;
 
@@ -266,6 +274,8 @@ export class Daemon {
         this.emit({ type: 'memory.fact', root: k.root, action: 'remembered', fact });
         return fact.id;
       },
+      credential: (id) => this.credential(id),
+      revoke: (id) => this.revoke(id),
       roleGoal: (role: Role) => {
         try {
           return this.kit().roles?.roles[role]?.goal;
@@ -308,6 +318,8 @@ export class Daemon {
               opts.home,
               '--agent',
               a.id,
+              '--credential',
+              this.credential(a.id),
               '--session',
               a.sessionId,
               '--dir',
@@ -356,6 +368,7 @@ export class Daemon {
       {
         emit: (e) => this.emit(e),
         flows: () => this.flowsState,
+        events: () => this.opts.store.list(),
         workflow: (name) => {
           const wf = this.kit().workflows[name];
           return wf && 'states' in wf ? wf : undefined;
@@ -428,6 +441,35 @@ export class Daemon {
       this.flows,
       this.work,
     );
+    this.evals = new EvalService({
+      kit: () => this.kit(),
+      kitDir: () => this.opts.kitDir ?? defaultKitDir(),
+      home: opts.home,
+      now: () => this.now(),
+      openSession: (name, cwd) => {
+        const e = this.emit(planCreate(this.state, { name, cwd })) as { sessionId: string };
+        return e.sessionId;
+      },
+      closeSession: (id) => {
+        try {
+          const event = planClose(this.state, id);
+          this.hub.killSession(id);
+          this.emit(event);
+        } catch {
+          // already closed by the person
+        }
+      },
+      ask: (a) => this.ask(a),
+      agent: (id) => this.agentsState.agents.get(id),
+      stopAgent: (id) => {
+        try {
+          this.agentManager.stop(id);
+        } catch {
+          // already finished
+        }
+      },
+      pollMs: opts.evalPollMs,
+    });
     // Auto runs left by a previous radomed pick up where they were.
     this.scheduler.kick();
   }
@@ -512,6 +554,7 @@ export class Daemon {
     // The work service is built after the first events (session recovery) can be emitted.
     (this.work as WorkService | undefined)?.onEvent(stored);
     (this.scheduler as Scheduler | undefined)?.onEvent(stored);
+    (this.evals as EvalService | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
   }
@@ -604,6 +647,33 @@ export class Daemon {
   }
 
   /** rad flow stop: the agent working the run stops too. */
+  /** Credentials of running agents: credential → agent run, and back. */
+  private readonly credentials = new Map<string, string>();
+  private readonly credentialOf = new Map<string, string>();
+
+  credential(agentRunId: string): string {
+    let c = this.credentialOf.get(agentRunId);
+    if (!c) {
+      c = randomBytes(24).toString('base64url');
+      this.credentials.set(c, agentRunId);
+      this.credentialOf.set(agentRunId, c);
+    }
+    return c;
+  }
+
+  revoke(agentRunId: string): void {
+    const c = this.credentialOf.get(agentRunId);
+    if (c) this.credentials.delete(c);
+    this.credentialOf.delete(agentRunId);
+  }
+
+  /** Who a `daemon.hello` token belongs to, if anyone. */
+  callerFor(token: string): Caller | undefined {
+    if (token === this.opts.token) return { kind: 'person' };
+    const agentRunId = this.credentials.get(token);
+    return agentRunId ? { kind: 'agent', agentRunId } : undefined;
+  }
+
   agentManagerStop(id: string): void {
     this.agentManager.stop(id);
   }
@@ -612,7 +682,8 @@ export class Daemon {
     this.scheduler.stop();
     this.agentManager.shutdown();
     this.memory.close();
-    this.hub.killAll();
+    if (this.opts.endPty) this.hub.releaseAll(this.opts.endPty);
+    else this.hub.killAll();
     for (const c of this.connections) c.close(1001, 'daemon shutting down');
     this.opts.store.close();
   }
@@ -620,13 +691,15 @@ export class Daemon {
 
 export class ConnectionHandler implements PtySubscriber {
   private authed = false;
+  /** Set by `daemon.hello`: a person, or the agent whose credential it showed. */
+  caller: Caller = { kind: 'person' };
   private closed = false;
   private readonly daemon: Daemon;
   private readonly conn: Connection;
   readonly client: { name: string } = { name: '?' };
 
   get isDesktop(): boolean {
-    return this.authed && this.client.name === 'desktop';
+    return this.authed && this.caller.kind === 'person' && this.client.name === 'desktop';
   }
 
   constructor(daemon: Daemon, conn: Connection) {
@@ -696,11 +769,27 @@ export class ConnectionHandler implements PtySubscriber {
     if (!(method in Methods))
       throw new RpcFailure(RpcErrorCode.MethodNotFound, `method not found: ${method}`);
     const name = method as MethodName;
+    if (name !== 'daemon.hello' && !this.authed)
+      throw new RpcFailure(RpcErrorCode.Unauthorized, 'call daemon.hello first');
+    // Who asks comes before what is asked.
+    const c = this.caller;
+    if (c.kind === 'agent' && !mayCall(c, name)) {
+      const reason = `${name}: solo una persona puede hacerlo, no un agente (${c.agentRunId})`;
+      this.daemon.emit({ type: 'policy.denied', action: name, rule: 'person_only', reason });
+      throw new RpcFailure(RpcErrorCode.PolicyDenied, reason, { kind: 'policy', rule: 'person_only' });
+    }
     const parsed = Methods[name].params.safeParse(params);
     if (!parsed.success)
       throw new RpcFailure(RpcErrorCode.InvalidParams, 'invalid params', parsed.error.issues);
-    if (name !== 'daemon.hello' && !this.authed)
-      throw new RpcFailure(RpcErrorCode.Unauthorized, 'call daemon.hello first');
+    if (c.kind === 'agent') {
+      // An agent is who its credential says, whatever it puts in the call (MemoryScope is
+      // the only place a caller names an agent).
+      if (name.startsWith('memory.'))
+        return this.handle(name, {
+          ...(parsed.data as object | undefined),
+          agentRunId: c.agentRunId,
+        } as MethodParams<typeof name>);
+    }
     return this.handle(name, parsed.data as MethodParams<typeof name>);
   }
 
@@ -712,11 +801,14 @@ export class ConnectionHandler implements PtySubscriber {
     const str = (k: string) => p[k] as string;
     const result = await (async (): Promise<unknown> => {
       switch (name) {
-        case 'daemon.hello':
-          if (p['token'] !== o.token) throw new RpcFailure(RpcErrorCode.Unauthorized, 'bad token');
+        case 'daemon.hello': {
+          const caller = d.callerFor(str('token'));
+          if (!caller) throw new RpcFailure(RpcErrorCode.Unauthorized, 'bad token');
           this.authed = true;
+          this.caller = caller;
           this.client.name = str('client');
-          return { version: o.version, pid: process.pid };
+          return { version: o.version, pid: process.pid, caller };
+        }
         case 'daemon.ping':
           return { pong: true, uptimeMs: d.uptime() };
         case 'daemon.status':
@@ -771,6 +863,8 @@ export class ConnectionHandler implements PtySubscriber {
               title: p['title'] as string | undefined,
             }),
           ) as { viewId: string };
+          if (p['mode'])
+            d.emit({ type: 'view.mode', sessionId: session.id, viewId: e.viewId, mode: p['mode'] as string });
           const after = findSession(d.sessions, session.id);
           return { session: after, view: after.views.find((v) => v.id === e.viewId) };
         }
@@ -783,6 +877,31 @@ export class ConnectionHandler implements PtySubscriber {
         case 'view.focus': {
           const session = targetSession(d.sessions, str('sessionId'));
           return this.sessionAfter(d.emit(planFocusView(session, str('viewId'))));
+        }
+        case 'agents.graph':
+          return agentGraph(o.store.list(), {
+            sessionId: p['all'] ? undefined : ((p['sessionId'] as string | undefined) ?? d.sessions.focused),
+          });
+        case 'docs.list': {
+          const root = this.memoryDir(p);
+          return { root, docs: listDocs(root) };
+        }
+        case 'docs.read':
+          return readDoc(this.memoryDir(p), str('path'));
+        case 'docs.asset':
+          return readAsset(this.memoryDir(p), str('path'));
+        case 'docs.open': {
+          const session = targetSession(d.sessions, p['sessionId'] as string | undefined);
+          // Check the document before opening anything: a wrong path is the person's to fix.
+          const path = p['path'] ? readDoc(session.cwd, p['path'] as string).path : undefined;
+          const e = d.emit(planOpenView(session, { kind: 'docs' })) as { viewId: string };
+          if (path) d.emit({ type: 'doc.opened', sessionId: session.id, path });
+          const after = findSession(d.sessions, session.id);
+          return {
+            session: after,
+            view: after.views.find((v) => v.id === e.viewId),
+            ...(path ? { path } : {}),
+          };
         }
         case 'ui.splash': {
           const id = (p['sessionId'] as string | undefined) ?? d.sessions.focused;
@@ -1070,6 +1189,34 @@ export class ConnectionHandler implements PtySubscriber {
           d.emit({ type: 'memory.fact', root: m.k.root, action: forget ? 'forgotten' : 'promoted', fact });
           return fact;
         }
+        case 'memory.edit': {
+          const m = await this.memoryScope(p);
+          if (m.agent)
+            throw new RpcFailure(RpcErrorCode.FailedPrecondition, 'solo una persona puede editar hechos');
+          const fact = m.k.editFact(str('id'), {
+            text: str('fact'),
+            evidence: p['evidence'] as string | undefined,
+          });
+          d.emit({ type: 'memory.fact', root: m.k.root, action: 'edited', fact });
+          return fact;
+        }
+        case 'memory.outline':
+          return (await this.memoryScope(p)).k.outline(p['path'] as string | undefined);
+        case 'memory.graph': {
+          const m = await this.memoryScope(p);
+          const n = m.k.neighbours(str('ref'));
+          const refs = new Set([n.center.ref, ...n.links.map((l) => l.hit.ref)]);
+          const usage = sectionUsage(o.store.list(), { root: m.k.root }).filter((u) => refs.has(u.ref));
+          return { ...n, usage };
+        }
+        case 'memory.usage': {
+          const m = await this.memoryScope(p);
+          const sections = sectionUsage(o.store.list(), {
+            root: m.k.root,
+            path: p['path'] as string | undefined,
+          });
+          return { sections: sections.slice(0, (p['limit'] as number | undefined) ?? 50) };
+        }
         case 'memory.reindex': {
           const r = await d.memory.reindexRoot(d.memory.rootFor(this.memoryDir(p)), p['full'] === true);
           return { stats: r.k.stats(), changed: r.changed, ms: Math.round(r.ms) };
@@ -1150,6 +1297,10 @@ export class ConnectionHandler implements PtySubscriber {
             ref: p['ref'] as string | undefined,
             taskHint: this.sessionTask(p),
           });
+        case 'task.board':
+          return d.flows.board(this.memoryDir(p));
+        case 'task.timeline':
+          return d.flows.timeline(this.memoryDir(p), str('ref'));
         case 'flow.list':
           return { runs: await d.flows.listIn(p['dir'] as string | undefined, p['all'] === true) };
         case 'reflect.run':
@@ -1236,9 +1387,76 @@ export class ConnectionHandler implements PtySubscriber {
 
         case 'doctor.run':
           return { checks: await d.doctor(p['dir'] as string | undefined) };
+        case 'doctor.export':
+          return await this.diagnostics(p);
+        case 'eval.run':
+          return d.evals.start(p as NonNullable<MethodParams<'eval.run'>>);
+        case 'eval.get':
+          return d.evals.get(p['id'] as string | undefined);
       }
     })();
     return result as MethodResult<M>;
+  }
+
+  /** `doctor.export` (RNF-10): see DiagnosticBundle. */
+  private async diagnostics(p: Record<string, unknown>): Promise<DiagnosticBundle> {
+    const d = this.daemon;
+    const o = d.opts;
+    const home = homedir();
+    const clean = (t: string) => redactText(t, { home });
+    const checks = (await d.doctor(p['dir'] as string | undefined)).map((c) => ({
+      ...c,
+      detail: clean(c.detail),
+    }));
+    let memory: DiagnosticBundle['memory'];
+    try {
+      const st = (await this.memoryScope(p)).k.stats();
+      memory = { files: st.files, sections: st.sections, embedded: st.embedded, vectors: st.vectors };
+    } catch {
+      memory = undefined;
+    }
+    const { events, total } = o.store.tail((p['events'] as number | undefined) ?? 500);
+    const dropped = new Set<string>();
+    const aliases = new Map<string, string>();
+    const last = events.map((e) => scrubEvent(e as unknown as Record<string, unknown>, dropped, aliases));
+    const byType: Record<string, number> = {};
+    for (const e of last) byType[e.type] = (byType[e.type] ?? 0) + 1;
+    let log: string[];
+    try {
+      // The aliases of the events also hide the session ids that show up in the log.
+      const known = [...aliases].sort((a, b) => b[0].length - a[0].length);
+      log = readFileSync(join(o.home, 'daemon.log'), 'utf8')
+        .split(/\r?\n/)
+        .slice(-300)
+        .map((l) => known.reduce((t, [id, alias]) => t.replaceAll(id, alias), clean(l)));
+    } catch {
+      log = [];
+    }
+    return {
+      format: 'radome-diagnostico/1',
+      createdAt: new Date().toISOString(),
+      radome: {
+        version: o.version,
+        uptimeMs: d.uptime(),
+        sessions: listSessions(d.sessions).length,
+        agentsRunning: d.agentManager.running,
+        clients: d.connections.size,
+        gui: d.gui,
+      },
+      system: {
+        platform: process.platform,
+        release: release(),
+        arch: process.arch,
+        node: process.version,
+        cpus: cpus().length,
+        memoryGb: Math.round(totalmem() / 2 ** 30),
+      },
+      checks,
+      ...(memory ? { memory } : {}),
+      events: { total, byType, last },
+      log,
+      redaction: { rules: [...REDACTION_RULES], droppedFields: [...dropped].sort() },
+    };
   }
 
   /** The task linked to the call's session, if it names one. */

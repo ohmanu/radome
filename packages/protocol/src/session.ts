@@ -43,3 +43,48 @@ export const DoctorCheck = z.object({
   required: z.boolean(),
 });
 export type DoctorCheck = z.infer<typeof DoctorCheck>;
+
+/** `rad doctor --export` (RNF-10). Everything in it can be shared: see `redaction`. */
+export const DiagnosticBundle = z.object({
+  format: z.literal('radome-diagnostico/1'),
+  createdAt: z.string(),
+  radome: z.object({
+    version: z.string(),
+    uptimeMs: z.number(),
+    sessions: z.number(),
+    agentsRunning: z.number(),
+    clients: z.number(),
+    gui: z.boolean(),
+  }),
+  system: z.object({
+    platform: z.string(),
+    release: z.string(),
+    arch: z.string(),
+    node: z.string(),
+    cpus: z.number(),
+    memoryGb: z.number(),
+  }),
+  checks: z.array(DoctorCheck),
+  memory: z
+    .object({
+      files: z.number(),
+      sections: z.number(),
+      embedded: z.number(),
+      vectors: z.string(),
+    })
+    .optional(),
+  events: z.object({
+    total: z.number(),
+    /** Count per type over the last events. */
+    byType: z.record(z.string(), z.number()),
+    last: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  }),
+  /** The end of `~/.radome/daemon.log`, redacted. */
+  log: z.array(z.string()),
+  redaction: z.object({
+    rules: z.array(z.string()),
+    /** Event fields left out (prompts, messages, paths…). */
+    droppedFields: z.array(z.string()),
+  }),
+});
+export type DiagnosticBundle = z.infer<typeof DiagnosticBundle>;

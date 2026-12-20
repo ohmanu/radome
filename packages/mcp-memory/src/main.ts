@@ -50,7 +50,9 @@ function connection(): Promise<WebSocket> {
       else p.resolve(m.result);
     });
     sock.once('open', () => {
-      send(sock, 'daemon.hello', { token: info.token, client: 'radome-memory' }).then(
+      // Started for an agent, it shows that agent's credential, never the person's token.
+      const token = opts.agent ? (opts.credential ?? '') : info.token;
+      send(sock, 'daemon.hello', { token, client: 'radome-memory' }).then(
         () => resolve(sock),
         (e: Error) => reject(e),
       );

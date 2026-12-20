@@ -338,6 +338,13 @@ code {
 .term-host.hidden {
   display: none;
 }
+/* A session or tab kept mounted while hidden; its views place themselves in .view. */
+.pane {
+  display: contents;
+}
+.pane[hidden] {
+  display: none;
+}
 .term-host .xterm-viewport {
   background: var(--paper) !important;
 }
@@ -475,6 +482,8 @@ code {
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* The header does not wrap: it must not widen the columns. */
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   user-select: text;
 }
@@ -485,7 +494,7 @@ code {
 }
 .mv-body {
   display: grid;
-  grid-template-columns: minmax(280px, 2fr) 3fr;
+  grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
   min-height: 0;
 }
 .mv-search {
@@ -587,7 +596,7 @@ code {
   padding: 8px 16px;
   border-top: var(--stroke) solid var(--ink);
   font-size: 12px;
-  max-height: 30%;
+  max-height: 30vh;
   overflow-y: auto;
 }
 .mv-facts ul {
@@ -849,9 +858,726 @@ a.chip {
 .status .rm {
   margin-left: auto;
 }
-.refresh {
+
+/* DOCS view (F7): files and memory search | document | index. */
+.docs-view {
   position: absolute;
   inset: 0;
-  z-index: 50;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  container-type: inline-size;
+}
+.dv-path {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dv-body {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(150px, 220px);
+  min-height: 0;
+}
+.dv-files,
+.dv-toc {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.dv-files {
+  border-right: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dv-toc {
+  border-left: 1px solid var(--rule);
+}
+.dv-files h4,
+.dv-toc h4 {
+  margin: 8px 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--graphite);
+  font-weight: 600;
+  word-break: break-all;
+}
+.dv-files ul,
+.dv-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dv-files li > button,
+.dv-toc li > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 3px 4px;
+  color: var(--ink);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dv-files li > button.on {
+  background: var(--paper2);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.dv-files li > button:hover,
+.dv-toc li > button:hover {
+  text-decoration: underline;
+}
+.dv-toc li.d3 > button {
+  padding-left: 14px;
+  color: var(--graphite);
+}
+/* A narrow window keeps the room for the document: the index goes, the files shrink. */
+@container (max-width: 980px) {
+  .dv-body {
+    grid-template-columns: minmax(160px, 200px) minmax(0, 1fr);
+  }
+  .dv-toc {
+    display: none;
+  }
+}
+.dv-doc {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 28px 48px;
+  user-select: text;
+}
+.dv-note {
+  border: 1px dashed var(--rule);
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.dv-front {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  font-size: 11px;
+}
+.dv-front div {
+  display: flex;
+  gap: 6px;
+}
+.dv-front dt {
+  color: var(--graphite);
+}
+.dv-front dd {
+  margin: 0;
+}
+.md {
+  max-width: 88ch;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  line-height: 1.25;
+  margin: 1.4em 0 0.5em;
+  scroll-margin-top: 8px;
+}
+.md h1 {
+  font-size: 20px;
+  border-bottom: var(--stroke) solid var(--ink);
+  padding-bottom: 4px;
+}
+.md h2 {
+  font-size: 16px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 2px;
+}
+.md h3 {
+  font-size: 14px;
+}
+.md a {
+  color: var(--navy);
+}
+.md code {
+  background: var(--paper2);
+  padding: 0 3px;
+}
+.md pre {
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--paper);
+}
+.md pre code {
+  background: none;
+  padding: 0;
+}
+.md table {
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  display: block;
+  overflow-x: auto;
+}
+.md th,
+.md td {
+  border: 1px solid var(--rule);
+  padding: 4px 8px;
+  vertical-align: top;
+}
+.md th {
+  background: var(--paper2);
+  text-align: left;
+}
+.md blockquote {
+  margin: 0.8em 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--rule);
+  color: var(--graphite);
+}
+.md img {
+  max-width: 100%;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.md .callout {
+  margin: 0.8em 0;
+  padding: 4px 12px;
+  border: 1px solid var(--ink);
+  border-left-width: 4px;
+}
+.md .callout-title {
+  margin: 4px 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.md .callout-warning,
+.md .callout-caution {
+  border-color: var(--signal);
+}
+.md .callout-warning .callout-title,
+.md .callout-caution .callout-title {
+  color: var(--signal);
+}
+.md .mermaid {
+  margin: 0.8em 0;
+  overflow-x: auto;
+  white-space: pre;
+  font-size: 11px;
+}
+.md .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.md .mermaid-err {
+  border: 1px dashed var(--signal);
+  padding: 8px;
+  color: var(--signal);
+}
+
+/* DOCS · TAREAS (F7): board by state, and one task with its workflow, artifacts and timeline. */
+.dv-modes {
+  display: flex;
+  border: var(--stroke) solid var(--ink);
+}
+.dv-modes button {
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  padding: 2px 8px;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.dv-modes button.on {
   background: var(--ink);
+  color: var(--paper);
+}
+.tb-pad {
+  padding: 16px;
+}
+.tb-board {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 0;
+  overflow: auto;
+  align-items: flex-start;
+}
+.tb-col {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tb-col.empty {
+  flex-basis: 120px;
+  opacity: 0.55;
+}
+.tb-col h4 {
+  margin: 0 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  border-bottom: var(--stroke) solid var(--ink);
+  padding-bottom: 3px;
+}
+.tb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tb-card:hover {
+  background: var(--paper2);
+}
+.tb-card.att {
+  border-color: var(--signal);
+  box-shadow: inset 3px 0 0 var(--signal);
+}
+.tb-id,
+.tb-up {
+  font-size: 10px;
+  color: var(--graphite);
+}
+.tb-title {
+  font-weight: 600;
+}
+.tb-why {
+  font-size: 11px;
+  color: var(--signal);
+}
+.tb-task {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  min-height: 0;
+}
+.tb-side {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-right: 1px solid var(--rule);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.tb-side h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.tb-side h4 {
+  margin: 10px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--graphite);
+}
+.tb-side p {
+  margin: 0;
+}
+.tb-pending {
+  border: 1px solid var(--signal);
+  padding: 4px 8px;
+}
+.tb-diagram {
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--rule);
+  background: none;
+  cursor: zoom-in;
+}
+.tb-chart {
+  max-width: none;
+}
+.tb-chart .mermaid {
+  margin: 4px 0;
+}
+.tb-diagram .mermaid svg {
+  max-height: 220px;
+}
+/* Big, in the right pane: as wide as the text column, whatever width Mermaid asked for. */
+.dv-doc > .tb-chart .mermaid svg {
+  max-width: min(100%, 720px) !important;
+  width: 100%;
+}
+.tb-arts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tb-arts button {
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tb-arts button.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.tb-time {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.tb-time li {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 6px;
+  padding: 3px 0 3px 8px;
+  border-left: 3px solid var(--ash);
+  font-size: 11px;
+}
+.tb-time li.m-ok {
+  border-left-color: var(--ink);
+}
+.tb-time li.m-fail {
+  border-left-color: var(--signal);
+}
+.tb-time li.m-wait {
+  border-left-style: dashed;
+  border-left-color: var(--ink);
+}
+.tb-when {
+  color: var(--graphite);
+}
+.tb-what {
+  overflow-wrap: anywhere;
+}
+.tb-link {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* AGENTES as a graph (ADR-0016): React Flow, inked like the rest. */
+.av-body.graph {
+  grid-template-rows: minmax(260px, 1fr) minmax(0, 32%);
+}
+.av-body.graph .av-detail {
+  border-top: 1px solid var(--rule);
+  overflow: auto;
+}
+.av-head .dv-modes {
+  margin-right: 8px;
+}
+.av-docs {
+  margin: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.ag-graph {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+.ag-graph .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-edge-stroke: var(--graphite);
+  --xy-edge-label-background-color: var(--paper);
+  --xy-edge-label-color: var(--ink);
+  --xy-controls-button-background-color: var(--paper);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--rule);
+  --xy-background-pattern-dots-color: var(--rule);
+  font-family: inherit;
+}
+.ag-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.25;
+  cursor: default;
+}
+.react-flow__node-box {
+  width: auto;
+}
+.ag-agent {
+  width: 190px;
+  height: 58px;
+  border-width: 2px;
+  cursor: pointer;
+}
+.ag-agent.working {
+  border-style: double;
+  border-width: 4px;
+}
+.ag-agent.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.ag-agent.on .mut,
+.ag-agent.on .ag-sub {
+  color: var(--paper);
+}
+.ag-artifact {
+  width: 160px;
+  height: 38px;
+  border-style: solid;
+  background: var(--paper2);
+}
+.ag-memory {
+  width: 170px;
+  height: 40px;
+  border-style: dashed;
+}
+.ag-doc {
+  width: 170px;
+  height: 34px;
+  border-color: var(--rule);
+}
+.ag-label {
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-doc .ag-label,
+.ag-artifact .ag-label {
+  font-weight: 400;
+}
+.ag-sub {
+  color: var(--graphite);
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-label .mk {
+  margin-right: 4px;
+}
+.ag-e-handoff path.react-flow__edge-path {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.ag-e-memory path.react-flow__edge-path,
+.ag-e-reads path.react-flow__edge-path {
+  stroke-dasharray: 3 3;
+}
+.ag-e.live path.react-flow__edge-path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ag-graph .react-flow__handle {
+  opacity: 0;
+}
+
+/* MEMORIA: explore, the section's relations and who read it (ADR-0017). */
+.mv-search > .dv-modes {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+.mv-back {
+  align-self: flex-start;
+  margin-bottom: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mv-readers {
+  margin: 0 0 8px;
+  font-size: 11px;
+}
+.mg-graph {
+  height: 230px;
+  margin-bottom: 10px;
+  border: 1px solid var(--rule);
+}
+.mg-graph .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-edge-stroke: var(--graphite);
+  --xy-edge-label-background-color: var(--paper);
+  --xy-edge-label-color: var(--graphite);
+  font-family: inherit;
+}
+.mg-graph .react-flow__handle {
+  opacity: 0;
+}
+.mg-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 200px;
+  height: 44px;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.mg-center {
+  background: var(--ink);
+  color: var(--paper);
+  cursor: default;
+}
+.mg-center .ag-sub {
+  color: var(--paper);
+}
+.mg-fact {
+  border-style: dashed;
+  background: var(--paper2);
+  cursor: default;
+}
+.mg-fact .ag-label {
+  font-weight: 400;
+}
+.mg-e-near path.react-flow__edge-path,
+.mg-e-fact path.react-flow__edge-path {
+  stroke-dasharray: 3 3;
+}
+.mv-edit {
+  gap: 6px;
+}
+.mv-edit .mv-input {
+  flex: 2;
+  min-width: 0;
+}
+.mv-edit .mv-evidence {
+  flex: 1;
+}
+
+.dv-analysed {
+  margin: 0 0 10px;
+  color: var(--graphite);
+  font-size: 11px;
+}
+
+/* AGENTES as the 16-bit office (ADR-0018): pixels on paper, the legend in words beside it. */
+.av-body.office {
+  grid-template-rows: minmax(260px, 1fr) minmax(0, 28%);
+}
+.av-body.office .av-detail {
+  border-top: 1px solid var(--rule);
+  overflow: auto;
+}
+.of-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  min-height: 0;
+}
+.of-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+.of-canvas,
+.of-sprite {
+  image-rendering: pixelated;
+  display: block;
+}
+.of-canvas {
+  cursor: pointer;
+  outline: var(--stroke) solid var(--ink);
+}
+.of-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  border-left: 1px solid var(--rule);
+  font-size: 11px;
+}
+.of-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.of-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.of-legend button {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ash);
+  padding: 4px 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.of-legend button.on {
+  background: var(--paper2);
+  box-shadow: inset 3px 0 0 var(--navy);
+}
+.of-key {
+  margin: 0;
+}
+.av-body.skins {
+  overflow: auto;
+}
+.of-gallery {
+  padding: 16px;
+}
+.of-gallery table {
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.of-gallery th,
+.of-gallery td {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--ash);
+  text-align: left;
+  vertical-align: middle;
+}
+.of-gallery thead th {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid var(--rule);
+}
+.of-gallery p {
+  max-width: 70ch;
 }

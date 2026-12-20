@@ -1,7 +1,16 @@
 import type { AgentRun, StateWorkflowFile } from '@radome/protocol';
 import { describe, expect, it } from 'vitest';
 import type { GateEval } from './flows.ts';
-import { overBudget, planStep, type JobKind, type ScheduleInput, spentBudget } from './schedule.ts';
+import {
+  overBudget,
+  planStep,
+  type JobKind,
+  type ScheduleInput,
+  spentBudget,
+  effectiveBudget,
+  suggestedBudget,
+  DEFAULT_BUDGET,
+} from './schedule.ts';
 import { compileWorkflow } from './workflow.ts';
 
 const def: StateWorkflowFile = {
@@ -220,5 +229,28 @@ describe('spentBudget', () => {
       now,
     );
     expect(s).toEqual({ tokens: 800, minutes: 40 });
+  });
+});
+
+describe('effectiveBudget and suggestedBudget', () => {
+  it('lets a manifest ask for less than the policy, never for more', () => {
+    const policy = { tokens: 1_500_000, minutes: 120 };
+    expect(effectiveBudget({ tokens: 400_000, minutes: 200 }, policy)).toEqual({
+      tokens: 400_000,
+      minutes: 120,
+    });
+    expect(effectiveBudget({ tokens: 9_000_000, minutes: 30 }, policy)).toEqual({
+      tokens: 1_500_000,
+      minutes: 30,
+    });
+    expect(effectiveBudget(undefined, policy)).toEqual(policy);
+    expect(effectiveBudget(undefined, undefined)).toEqual(DEFAULT_BUDGET);
+  });
+
+  it('scales the proposal by risk, rounded, as a share of the ceiling', () => {
+    expect(suggestedBudget('low')).toEqual({ tokens: 500_000, minutes: 45 });
+    expect(suggestedBudget('medium')).toEqual({ tokens: 1_000_000, minutes: 75 });
+    expect(suggestedBudget('high')).toEqual({ tokens: 1_500_000, minutes: 120 });
+    expect(suggestedBudget('low', { tokens: 60_000, minutes: 20 })).toEqual({ tokens: 50_000, minutes: 15 });
   });
 });

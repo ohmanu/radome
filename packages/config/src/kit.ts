@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { compileWorkflow, WorkflowError } from '@radome/core';
+import { compileWorkflow, evalRole, WorkflowError } from '@radome/core';
 import {
+  EvalSuite,
   PacksFile,
   PolicyFile,
   RolesFile,
@@ -27,6 +28,8 @@ export interface Kit {
   stacks: Record<string, StackFile>;
   workflows: Record<string, StateWorkflowFile | StepWorkflowFile>;
   skills: Record<string, SkillFrontmatter>;
+  /** evals/cases.yaml, if the kit has it. */
+  evals: EvalSuite | undefined;
 }
 
 export interface KitReport {
@@ -53,6 +56,7 @@ export function loadKit(dir: string): KitReport {
     stacks: {},
     workflows: {},
     skills: {},
+    evals: undefined,
   };
   const err = (file: string, message: string) => problems.push({ level: 'error', file, message });
   const warn = (file: string, message: string) => problems.push({ level: 'warning', file, message });
@@ -171,6 +175,37 @@ export function loadKit(dir: string): KitReport {
       if (kit.roles && !roleNames.has(cc.agent))
         err(file, `on_cross_cutting_impact: unknown agent ${cc.agent}`);
       checkSkill(file, 'on_cross_cutting_impact', cc.skill);
+    }
+  }
+
+  if (existsSync(join(dir, 'evals', 'cases.yaml'))) {
+    kit.evals = read('evals/cases.yaml', EvalSuite);
+    const file = 'evals/cases.yaml';
+    const seen = new Set<string>();
+    for (const c of kit.evals?.cases ?? []) {
+      const at = `cases.${c.id}`;
+      if (seen.has(c.id)) err(file, `${at}: duplicate case id`);
+      seen.add(c.id);
+      if (!kit.skills[c.skill]) err(file, `${at}: local skill "${c.skill}" not found in skills/`);
+      const fixture = join(dir, 'evals', 'fixtures', c.fixture);
+      if (!existsSync(join(fixture, 'task.md'))) err(file, `${at}: fixture ${c.fixture} has no task.md`);
+      if (!existsSync(join(fixture, 'files'))) err(file, `${at}: fixture ${c.fixture} has no files/`);
+      const role = evalRole(c, kit.roles);
+      if (kit.roles && !role) err(file, `${at}: no role has the skill ${c.skill}`);
+      else if (c.role && kit.roles && !roleNames.has(c.role)) err(file, `${at}: unknown role ${c.role}`);
+      const ids = new Set<string>();
+      for (const k of c.checks) {
+        if (ids.has(k.id)) err(file, `${at}.${k.id}: duplicate check id`);
+        ids.add(k.id);
+        if ('pattern' in k)
+          try {
+            new RegExp(k.pattern, k.flags ?? 'i');
+          } catch (e) {
+            err(file, `${at}.${k.id}: invalid pattern: ${(e as Error).message}`);
+          }
+      }
+      if (!c.checks.some((k) => k.critical))
+        warn(file, `${at}: no critical check guards against ${c.critical_failure}`);
     }
   }
 

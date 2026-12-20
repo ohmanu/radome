@@ -265,6 +265,8 @@ export function parseArgs(argv: string[]): {
   agent?: string;
   session?: string;
   dir?: string;
+  /** The agent run's credential: radomed knows it is that agent by it. */
+  credential?: string;
   tools: MemoryTool[];
 } {
   const get = (k: string) => {
@@ -276,7 +278,7 @@ export function parseArgs(argv: string[]): {
     all.includes(t as MemoryTool),
   );
   const out: ReturnType<typeof parseArgs> = { tools };
-  for (const k of ['home', 'agent', 'session', 'dir'] as const) {
+  for (const k of ['home', 'agent', 'session', 'dir', 'credential'] as const) {
     const v = get(k);
     if (v) out[k] = v;
   }

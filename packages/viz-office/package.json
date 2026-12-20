@@ -1,0 +1,16 @@
+{
+  "name": "@radome/viz-office",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Oficina 16 bits de RADOME: skins por rol y motor, plano, rutas y escena. Sin dependencias de dibujo: pinta en cualquier lienzo 2D o en la terminal.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radome/protocol": "workspace:*"
+  }
+}

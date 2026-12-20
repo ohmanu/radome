@@ -59,8 +59,9 @@ describe('contract: Claude Code 2.1.330', () => {
 
   it('builds read-only or editing arguments, with model and resume', () => {
     expect(ADAPTERS.claude.args(req())).toEqual(
-      expect.arrayContaining(['-p', 'Lee package.json', '--permission-mode', 'default']),
+      expect.arrayContaining(['-p', '--permission-mode', 'default']),
     );
+    expect(ADAPTERS.claude.args(req())).not.toContain('Lee package.json'); // it goes on stdin
     const a = ADAPTERS.claude.args(req({ write: true, model: 'opus', resume: 'cs-1' }));
     expect(a.join(' ')).toContain('--permission-mode acceptEdits --model opus --resume cs-1');
   });
@@ -184,7 +185,7 @@ describe('contract: Codex CLI 0.175.0', () => {
       'gpt',
       'resume',
       't-1',
-      'Lee package.json',
+      '-',
     ]);
     expect(ADAPTERS.codex.auth!.parse('Logged in using ChatGPT\n', 0)).toEqual({
       auth: 'ok',
@@ -308,6 +309,7 @@ class FakeChild extends EventEmitter {
   pid: number | undefined = 99;
   stdout = new PassThrough();
   stderr = new PassThrough();
+  stdin = new PassThrough();
   kill = vi.fn();
 }
 
@@ -331,7 +333,10 @@ describe('process launcher', () => {
   it('streams split JSONL lines into signals and ends once', async () => {
     const { child, spawn, signals, p } = launch();
     expect(spawn.mock.calls[0]![0]).toBe('C:\\bin\\claude.exe');
-    expect(spawn.mock.calls[0]![2]).toEqual({ cwd: 'C:\\work\\demo', env: { A: '1' } });
+    expect(spawn.mock.calls[0]![2]).toEqual({ cwd: 'C:\\work\\demo', env: { A: '1' }, stdin: true });
+    // The prompt goes on stdin, whatever its size: a command line has a limit, stdin has none.
+    expect(child.stdin.read()?.toString()).toBe('Lee package.json');
+    expect(child.stdin.writableEnded).toBe(true);
     child.stdout.write('banner\n{"type":"system","subtype":"init","session_id":"s","mod');
     child.stdout.write('el":"m"}\n{"type":"result","subtype":"success","usage":{}}');
     child.stderr.write('warn');

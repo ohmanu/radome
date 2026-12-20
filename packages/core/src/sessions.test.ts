@@ -170,8 +170,8 @@ describe('views (tabs of a session)', () => {
 
   it('refuses later-phase views, commands outside terminals and unknown tabs', () => {
     const s = fresh();
-    expect(kind(() => planOpenView(web(s), { kind: 'docs' }))).toBe('invalid_state');
-    expect(() => planOpenView(web(s), { kind: 'docs' })).toThrow('llega en F7');
+    expect(kind(() => planOpenView(web(s), { kind: 'config' }))).toBe('invalid_state');
+    expect(() => planOpenView(web(s), { kind: 'config' })).toThrow('llega en una fase posterior');
     expect(kind(() => planOpenView(web(s), { kind: 'agents', command: ['x'] }))).toBe('invalid_name');
     expect(kind(() => planCloseView(web(s), 'nope'))).toBe('not_found');
     expect(kind(() => planFocusView(web(s), 'nope'))).toBe('not_found');

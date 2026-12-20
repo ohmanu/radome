@@ -16,5 +16,13 @@
 | [0012](0012-scheduler.md) | El scheduler mueve las ejecuciones solo con trabajos que el daemon sabe comprobar | Propuesta |
 | [0013](0013-skills-fijadas-y-adaptadores.md) | Skills instaladas en el repositorio, fijadas por commit, y adaptadores generados | Propuesta |
 | [0014](0014-compactar-y-reflexionar.md) | `rad compact` reinicia al agente con su propio resumen y `rad reflect` convierte fallos repetidos en reglas y tareas | Propuesta |
+| [0015](0015-visor-de-documentacion.md) | La pestaña DOCS pinta en el cliente el Markdown que el daemon lee del proyecto, y cuenta las tareas desde sus eventos | Propuesta |
+| [0016](0016-grafo-de-agentes.md) | El grafo de agentes sale del registro de eventos y se dibuja con React Flow y ELK | Propuesta |
+| [0017](0017-vista-de-memoria.md) | La vista de memoria explora el índice, las relaciones de cada sección y quién la leyó | Propuesta |
+| [0018](0018-oficina-16-bits.md) | La oficina 16 bits se pinta en Canvas 2D desde un paquete puro, sin PixiJS | Propuesta |
+| [0019](0019-identidad-del-que-llama.md) | Cada agente tiene su credencial y radomed decide por la conexión qué puede pedir | Propuesta |
+| [0020](0020-idiomas-de-la-interfaz.md) | La interfaz traduce con el texto español como clave y cambia de idioma recargando | Propuesta |
+| [0021](0021-evals-de-skills.md) | Los evals de skills los ejecutan agentes reales sobre fixtures y los puntúan checks deterministas | Propuesta |
+| [0022](0022-instalador-y-actualizaciones.md) | El instalador lleva Node y radomed empaquetados, y la app se actualiza desde las Releases de GitHub | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

@@ -219,7 +219,17 @@ describe('rad ask and rad agent', () => {
     await rad('agent', 'resume', 'backend-1').catch((e: RpcCallError) => expect(e.code).toBe(-32012));
     expect((await rad('agent', 'stop', 'backend-1')).lines[0]).toContain('DETENIDO');
     expect((await rad('agents')).lines.join('\n')).toContain('DETENIDO');
-    expect((await rad('agents', '--graphic')).lines[0]).toContain('F6');
+    expect((await rad('agents', '--graphic')).lines).toEqual([
+      'backend',
+      '',
+      '* trabajando · con una ventana de RADOME abierta, rad agents --graphic lo dibuja en la pestaña AGENTES.',
+    ]);
+    expect((await rad('agents', '--graphic', '--cute')).lines).toEqual([
+      'La oficina está vacía: no hay agentes.',
+    ]);
+    const skins = await rad('agents', '--skins');
+    expect(skins.lines.join('\n')).toContain('verifier          gorra y portapapeles');
+    expect((skins.data as { skins: unknown[] }).skins).toHaveLength(9);
     const tui = vi.fn(async () => {});
     env.tui = tui;
     expect(await rad('agents')).toEqual({ code: 0, lines: [] });

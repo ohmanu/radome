@@ -1,0 +1,69 @@
+name: Release
+
+# Instalador de Windows y actualización firmada (ADR-0022). Se lanza al empujar una etiqueta vX.Y.Z
+# que coincida con `node scripts/version.ts`. Deja un borrador de release con el instalador NSIS,
+# su firma y latest.json; la app solo ve la versión nueva cuando una persona publica el borrador.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: pnpm install --frozen-lockfile
+
+      - name: La etiqueta coincide con la versión
+        shell: bash
+        run: |
+          v="$(node scripts/version.ts)"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "la etiqueta $GITHUB_REF_NAME no es v$v"; exit 1; }
+
+      - name: Comprobaciones
+        run: pnpm check
+
+      - name: Sidecar (Node, radomed, rad y dependencias nativas)
+        run: node scripts/sidecar.ts
+
+      - name: Instalador y borrador de release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          args: --config src-tauri/tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: RADOME ${{ github.ref_name }}
+          releaseBody: 'Instalador para Windows 11 x64. Sin firma de código todavía: Windows avisará al instalar («Más información → Ejecutar de todas formas»).'
+          releaseDraft: true
+          includeUpdaterJson: true
+
+      - name: Instalar y probar rad y radomed instalados
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'RADOME\sidecar'
+          if (-not (Test-Path "$dir\node.exe")) { throw "no se instaló $dir\node.exe" }
+          $rad = Join-Path $env:USERPROFILE '.radome\bin\rad.cmd'
+          if (-not (Test-Path $rad)) { throw "el instalador no escribió $rad" }
+          & $rad doctor
+          & $rad status
+          if ($LASTEXITCODE -ne 0) { throw 'rad status falló' }
+          & $rad daemon stop

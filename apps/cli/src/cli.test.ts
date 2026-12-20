@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { RAD_COMMANDS } from '@radome/protocol';
 import { ACTIONS, UsageError, parseArgs } from './args.ts';
 import type { RadClient } from './client.ts';
-import { DaemonUnavailable, RpcCallError } from './client.ts';
+import { DaemonUnavailable, RpcCallError, readInfo } from './client.ts';
 import { Exit, exitFor, getPath, run, viewKind, type Env } from './commands.ts';
 import { completionScript } from './completion.ts';
 import { HELP, mark, table } from './output.ts';
@@ -200,6 +200,20 @@ describe('rad open (RF-M1-03)', () => {
       flags: { session: 's' },
     });
     expect(parseArgs(['open', 'x', '--', 'y'])).toMatchObject({ args: ['x', '--', 'y'] });
+    // Options of `rad open` itself may also follow the view or the app.
+    expect(parseArgs(['open', 'git', '--session', 's', '--title=Git', '-j'])).toMatchObject({
+      args: ['git'],
+      flags: { session: 's', title: 'Git', json: true },
+    });
+    expect(parseArgs(['open', 'lazygit', '--session', 's'])).toMatchObject({
+      args: ['lazygit'],
+      flags: { session: 's' },
+    });
+    // Anything else after the app keeps it all for the app.
+    expect(parseArgs(['open', 'git', 'log', '--session', 's'])).toMatchObject({
+      args: ['git', 'log', '--session', 's'],
+      flags: {},
+    });
     expect(['agents', 'AGENTES', 'memoria', 'lazygit'].map(viewKind)).toEqual([
       'agents',
       'agents',
@@ -228,7 +242,7 @@ describe('rad open (RF-M1-03)', () => {
       'Agentes · pestaña de la sesión web',
     );
     expect((await rad('open')).data).toMatchObject({ view: { id: 'terminal-2', kind: 'terminal' } });
-    expect((await rad('open', 'docs')).lines[0]).toBe('la vista DOCS llega en F7');
+    expect((await rad('open', 'config')).lines[0]).toBe('la vista CONFIG llega en una fase posterior');
   });
 
   it('runs the app right here without a RADOME window', async () => {
@@ -248,6 +262,37 @@ describe('rad open (RF-M1-03)', () => {
       if (p.action) expect(ACTIONS[p.resource!]).toContain(p.action);
       expect(HELP).toContain(`rad ${p.resource}`);
     }
+  });
+});
+
+describe('rad docs (M7)', () => {
+  it('lists or prints documents here, and opens them in the DOCS tab with a window', async () => {
+    const { rad, cwd, env, daemon } = setup();
+    expect((await rad('docs')).lines).toEqual(['Este proyecto no tiene documentos Markdown.']);
+    mkdirSync(join(cwd, 'docs'));
+    writeFileSync(join(cwd, 'docs', 'guia.md'), '# Guía\n\nhola');
+    expect((await rad('docs')).lines.slice(0, 2)).toEqual([
+      expect.stringMatching(/^DOCUMENTO\s+TÍTULO$/),
+      expect.stringMatching(/^docs\/guia\.md\s+Guía$/),
+    ]);
+    // Relative to where you are.
+    await expect(rad('docs', 'guia.md')).rejects.toMatchObject({ message: 'no existe: guia.md' });
+    env.cwd = join(cwd, 'docs');
+    expect((await rad('docs', 'guia.md')).lines).toEqual(['# Guía', '', 'hola']);
+    await rad('session', 'new', 'web', '--cwd', cwd);
+    env.env['RADOME_SESSION'] = 'web';
+    const gui = daemon.connect({ send: () => {}, close: () => {} });
+    await gui.onMessage(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'daemon.hello',
+        params: { token: 't', client: 'desktop' },
+      }),
+    );
+    expect((await rad('docs', './guia.md')).lines).toEqual([
+      '■ DOCS · docs/guia.md · pestaña de la sesión web',
+    ]);
   });
 });
 
@@ -300,5 +345,24 @@ describe('rad memory (M6)', () => {
     await expect(rad('memory', 'forget')).rejects.toThrow(UsageError);
     expect((await rad('memory', 'recall', '--limit', '5')).lines).toHaveLength(1);
     await expect(rad('memory', 'recall', '--limit', '0')).rejects.toThrow('--limit');
+  });
+});
+
+describe('the token rad shows (RNF-06)', () => {
+  it("uses the person's token, and inside an agent only that agent's credential", () => {
+    const home = mkdtempSync(join(tmpdir(), 'radome-info-'));
+    try {
+      writeFileSync(
+        join(home, 'daemon.json'),
+        JSON.stringify({ port: 1, token: 'person', pid: 2, version: '1' }),
+      );
+      expect(readInfo(home, {})?.token).toBe('person');
+      expect(readInfo(home, { RADOME_AGENT: 'backend-1', RADOME_AGENT_CREDENTIAL: 'c' })?.token).toBe('c');
+      // An agent whose engine dropped the credential gets nothing it can use.
+      expect(readInfo(home, { RADOME_AGENT: 'backend-1' })?.token).toBe('');
+      expect(readInfo(join(home, 'nope'), {})).toBeUndefined();
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

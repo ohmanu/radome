@@ -246,3 +246,77 @@ export const SkillsLock = z.strictObject({
   generated: z.array(z.string()),
 });
 export type SkillsLock = z.infer<typeof SkillsLock>;
+
+// ---- Skill evals (kit/evals/cases.yaml, RF-M3-08, ADR-0021)
+
+const evalCheckBase = {
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  /** Points the check is worth; the case score is the share of points passed, out of 100. */
+  weight: z.number().int().min(1).max(100),
+  /** Failing it is a critical failure: the case fails whatever its score. */
+  critical: z.boolean().optional(),
+};
+
+/** What the deterministic grader checks in the agent's answer and in the fixture it worked on. */
+export const EvalCheck = z.discriminatedUnion('kind', [
+  /** The first `RESULTADO: X` line of the answer is one of the case's `expected`. */
+  z.strictObject({ ...evalCheckBase, kind: z.literal('verdict') }),
+  z.strictObject({
+    ...evalCheckBase,
+    kind: z.enum(['answer_matches', 'answer_not_matches']),
+    pattern: z.string().min(1),
+    /** Regular expression flags; `i` by default. */
+    flags: z
+      .string()
+      .regex(/^[imsu]*$/)
+      .optional(),
+  }),
+  /** No file of the fixture matching these globs was created, changed or deleted (all of them by default). */
+  z.strictObject({
+    ...evalCheckBase,
+    kind: z.literal('unchanged'),
+    paths: ids.optional(),
+    /** Globs the agent may touch, such as the file the task asks it to write. */
+    except: ids.optional(),
+  }),
+  z.strictObject({ ...evalCheckBase, kind: z.literal('file_exists'), path: z.string().min(1) }),
+  z.strictObject({
+    ...evalCheckBase,
+    kind: z.enum(['file_matches', 'file_not_matches']),
+    path: z.string().min(1),
+    pattern: z.string().min(1),
+    flags: z
+      .string()
+      .regex(/^[imsu]*$/)
+      .optional(),
+  }),
+]);
+export type EvalCheck = z.infer<typeof EvalCheck>;
+
+export const EvalCase = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9-]+$/),
+  skill: z.string().regex(/^[a-z0-9-]+$/),
+  /** The role that runs it; by default the first role of roles.yaml with this skill. */
+  role: z.string().optional(),
+  /** Folder under kit/evals/fixtures with `task.md` (what is asked) and `files/` (the repository). */
+  fixture: z.string().regex(/^[a-z0-9_-]+$/),
+  /** Let the agent edit the fixture's files. */
+  write: z.boolean().optional(),
+  /** Verdicts that count as right, as the skill names them. */
+  expected: z.array(z.string().regex(/^[A-Z_]+$/)).min(1),
+  /** The failure this case exists to catch, in words. */
+  critical_failure: z.string().min(1),
+  checks: z.array(EvalCheck).min(1),
+});
+export type EvalCase = z.infer<typeof EvalCase>;
+
+export const EvalSuite = z.strictObject({
+  thresholds: z.strictObject({
+    /** Lowest mean score of a run that passes. */
+    min_score: z.number().min(0).max(100),
+    /** Critical failures a run may have and still pass. */
+    max_critical: z.number().int().min(0),
+  }),
+  cases: z.array(EvalCase).min(1),
+});
+export type EvalSuite = z.infer<typeof EvalSuite>;

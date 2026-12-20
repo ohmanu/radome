@@ -103,6 +103,15 @@ export function killTree(pid: number): void {
   spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
 }
 
-export type SpawnFn = (cmd: string, args: string[], o: { cwd: string; env: Env }) => ChildProcess;
+export type SpawnFn = (
+  cmd: string,
+  args: string[],
+  o: { cwd: string; env: Env; stdin?: boolean },
+) => ChildProcess;
 export const realSpawn: SpawnFn = (cmd, args, o) =>
-  spawn(cmd, args, { cwd: o.cwd, env: o.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  spawn(cmd, args, {
+    cwd: o.cwd,
+    env: o.env,
+    windowsHide: true,
+    stdio: [o.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+  });

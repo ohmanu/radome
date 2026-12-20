@@ -24,9 +24,18 @@ export interface DaemonInfo {
 export const radomeHome = (env: Record<string, string | undefined> = process.env): string =>
   env['RADOME_HOME'] ?? join(homedir(), '.radome');
 
-export function readInfo(home = radomeHome()): DaemonInfo | undefined {
+/**
+ * Port and token of the running daemon. Inside an agent (`RADOME_AGENT`), `rad` shows the
+ * agent's own credential, never the person's token: radomed then lets it do only what an agent
+ * may (core/caller.ts).
+ */
+export function readInfo(
+  home = radomeHome(),
+  env: Record<string, string | undefined> = process.env,
+): DaemonInfo | undefined {
   try {
-    return JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as DaemonInfo;
+    const info = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as DaemonInfo;
+    return env['RADOME_AGENT'] ? { ...info, token: env['RADOME_AGENT_CREDENTIAL'] ?? '' } : info;
   } catch {
     return undefined;
   }
@@ -66,7 +75,17 @@ export class RadClient {
       for (const p of this.pending.values()) p.reject(new DaemonUnavailable('conexión con radomed cerrada'));
       this.pending.clear();
     });
-    this.hello = await this.call('daemon.hello', { token: info.token, client });
+    try {
+      this.hello = await this.call('daemon.hello', { token: info.token, client });
+    } catch (e) {
+      const agent = process.env['RADOME_AGENT'];
+      if (agent && e instanceof RpcCallError && e.code === -32001)
+        throw new RpcCallError({
+          code: e.code,
+          message: `este rad se ejecuta dentro del agente ${agent} sin una credencial válida: su motor no la pasó o el agente ya terminó. Un agente no puede usar el token de la persona.`,
+        });
+      throw e;
+    }
     return this;
   }
 
@@ -116,6 +135,8 @@ export class RadClient {
 
 /** Entry point of radomed inside the workspace (resolved, not imported: clients only speak protocol). */
 export function daemonEntry(): string {
+  // The installed app runs bundles: each entry point is next to the others (scripts/sidecar.ts).
+  if (process.env['RADOME_ENTRY_RADOMED']) return process.env['RADOME_ENTRY_RADOMED'];
   const pkg = createRequire(import.meta.url).resolve('@radome/daemon/package.json');
   return join(dirname(pkg), 'src', 'main.ts');
 }

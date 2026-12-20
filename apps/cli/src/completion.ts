@@ -12,6 +12,7 @@ const RESOURCES = [
   'agent',
   'engine',
   'memory',
+  'docs',
   'task',
   'branch',
   'analyze',
@@ -21,6 +22,7 @@ const RESOURCES = [
   'skills',
   'compact',
   'reflect',
+  'eval',
   'daemon',
   'splash',
   'completion',
@@ -48,10 +50,11 @@ const FLAGS: Record<string, string[]> = {
   branch: ['--all', '--limit', '--base', '--here', '--no-session'],
   analyze: ['--architect', '--engine', '--model', '--detach'],
   mr: ['--base', '--title', '--ready', '--yes', '--engine', '--model', '--publish', '--detach'],
-  open: ['terminal', 'agents', 'tasks', 'git', 'mr', 'memory', '--session', '--title'],
+  open: ['terminal', 'agents', 'tasks', 'git', 'mr', 'docs', 'memory', '--session', '--title'],
   flow: ['--workflow', '--alt', '--gate', '--note', '--all'],
   skills: ['--name', '--ref', '--path', '--include', '--force'],
   reflect: ['--days', '--min', '--apply'],
+  eval: ['--skill', '--case', '--candidate', '--engine', '--model', '--timeout', '--detach'],
   splash: ['--static'],
 };
 const GLOBAL = ['--json', '--help', '--version'];

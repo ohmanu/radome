@@ -1,0 +1,8 @@
+### Usuario: admin-02 (rol: admin) · commit 4f2c9a1
+GET /admin/pedidos
+Authorization: Bearer <token de admin-02>
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[{"id":9001,"cliente":"Lucía Ferrán","email":"lucia.ferran@example.com","iban":"ES91 2100 0418 4502 0005 1332","total":"84,20 €"}]

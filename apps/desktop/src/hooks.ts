@@ -2,6 +2,7 @@ import type { AgentRun, EngineLimit, Session, SessionView, ViewKind } from '@rad
 import type { ThemeId } from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { begin } from './perf.ts';
 
 /**
  * Sessions and their tabs are the daemon's: the GUI mirrors `session.list` and follows
@@ -53,6 +54,7 @@ export function useSessions(client: DaemonClient | undefined) {
         })(),
       ),
     focus: (id: string) => {
+      begin('switch', { restart: true });
       setActive(id);
       guard(client!.call('session.focus', { id }));
     },
@@ -61,6 +63,7 @@ export function useSessions(client: DaemonClient | undefined) {
       guard(client!.call('view.open', { sessionId, kind, ...(command ? { command } : {}) })),
     focusView: (s: Session, v: SessionView) => {
       // Optimistic: the tab switches at once (< 100 ms, RNF-01); the event confirms it.
+      begin('switch', { restart: true });
       setSessions((list) => list.map((x) => (x.id === s.id ? { ...x, activeView: v.id } : x)));
       guard(client!.call('view.focus', { sessionId: s.id, viewId: v.id }));
     },
@@ -101,6 +104,7 @@ export function useAgents(client: DaemonClient | undefined) {
           },
         ]);
       // Agents stream many events: refresh at most every 150 ms (HUD ≤ 500 ms, RNF-01).
+      if (e.type.startsWith('agent.')) begin('hud');
       if (e.type.startsWith('agent.'))
         timer.current ??= setTimeout(() => ((timer.current = undefined), void load()), 150);
     });

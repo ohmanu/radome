@@ -1,4 +1,5 @@
 import { FINISHED_STATES, type AgentRun, type AgentState } from '@radome/protocol';
+import { t } from './i18n.ts';
 
 /** HUD thresholds (RF-M0-05): solid under 60 %, hatched 60–85 %, signal above 85 %. */
 export type ContextLevel = 'ok' | 'warn' | 'crit';
@@ -72,16 +73,16 @@ export function agentMark(s: AgentState): MarkKind {
 }
 
 export const STATE_LABEL: Record<AgentState, string> = {
-  starting: 'ARRANCANDO',
-  thinking: 'PENSANDO',
-  tool: 'HERRAMIENTA',
-  waiting: 'ESPERA APROBACIÓN',
-  blocked: 'BLOQUEADO',
-  paused: 'EN PAUSA',
-  compacting: 'COMPACTANDO',
-  done: 'HECHO',
-  failed: 'FALLÓ',
-  stopped: 'DETENIDO',
+  starting: t('ARRANCANDO'),
+  thinking: t('PENSANDO'),
+  tool: t('HERRAMIENTA'),
+  waiting: t('ESPERA APROBACIÓN'),
+  blocked: t('BLOQUEADO'),
+  paused: t('EN PAUSA'),
+  compacting: t('COMPACTANDO'),
+  done: t('HECHO'),
+  failed: t('FALLÓ'),
+  stopped: t('DETENIDO'),
 };
 
 export function fmtTokens(n: number): string {

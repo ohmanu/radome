@@ -1,37 +1,44 @@
-import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session, type SessionView } from '@radome/protocol';
-import { Palette, Toasts, isWorking, needsAttention, type PaletteItem, type Toast } from '@radome/ui';
+import { RAD_COMMANDS, VIEW_CATALOG, ViewKind, type Session } from '@radome/protocol';
+import {
+  Palette,
+  Toasts,
+  chooseLang,
+  isWorking,
+  lang,
+  langChoice,
+  needsAttention,
+  t,
+  type PaletteItem,
+  type Toast,
+} from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { alertText, alertsFor, osNotify, snapshot } from './alerts.ts';
-import { AgentsView } from './AgentsView.tsx';
+import { AgentsView, trackAgentModes } from './AgentsView.tsx';
 import { DaemonClient, findDaemon } from './daemon-client.ts';
+import { DocsView, trackDocs } from './DocsView.tsx';
 import { Hud } from './Hud.tsx';
 import { MemoryView } from './MemoryView.tsx';
 import { GitView, MrView, TasksView } from './WorkViews.tsx';
 import { handleExternalLinks } from './links.ts';
 import { useAgents, useBranches, usePref, useSessions, useTheme } from './hooks.ts';
 import { SHORTCUT_KEYS, matchShortcut } from './shortcuts.ts';
+import { end } from './perf.ts';
+import { findUpdate, updatesSupported, type AppUpdate } from './updates.ts';
 import { Splash } from './Splash.tsx';
 import { Terminal, terminalKey, terminals, type PtyInfo, type SplashTicket } from './Terminal.tsx';
 
 type Link =
   | { state: 'connecting' }
   | { state: 'ready'; client: DaemonClient; version: string; splash: boolean }
-  | { state: 'down'; reason: string };
+  | { state: 'down'; reason: string; attempt: number };
+
+/** Wait before the next reconnection: 1, 2, 4, 8 s, then every 10 s while radomed is down. */
+export const retryDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 10_000);
 
 export function dtg(d = new Date()): string {
   const M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}Z ${M[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
-}
-
-/** E-ink full refresh: ink, paper, ink, paper (≤ 400 ms). Skipped with prefers-reduced-motion. */
-function useFullRefresh(): [boolean, () => void] {
-  const [on, setOn] = useState(false);
-  const run = useCallback(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    [true, false, true, false].forEach((v, i) => setTimeout(() => setOn(v), i * 80));
-  }, []);
-  return [on, run];
 }
 
 type Item = PaletteItem & { run: () => void };
@@ -40,7 +47,6 @@ export function App() {
   const [link, setLink] = useState<Link>({ state: 'connecting' });
   const [pty, setPty] = useState<PtyInfo | undefined>();
   const [clock, setClock] = useState(dtg());
-  const [flash, refresh] = useFullRefresh();
   const { theme, choice, choose } = useTheme();
   const [osAlerts, setOsAlerts] = usePref('radome.osNotify', false);
   const [palette, setPalette] = useState(false);
@@ -48,25 +54,42 @@ export function App() {
   const [splash, setSplash] = useState(false);
   const [naming, setNaming] = useState(false);
 
-  const connect = useCallback(() => {
-    setLink({ state: 'connecting' });
+  // The client in use (or being tried), closed when the window goes away.
+  const live = useRef<DaemonClient | undefined>(undefined);
+  /** `quiet`: an automatic retry, which keeps the notice on screen instead of «Conectando…». */
+  const connect = useCallback((o: { quiet?: boolean } = {}) => {
+    if (!o.quiet) setLink({ state: 'connecting' });
     const client = new DaemonClient();
+    live.current = client;
     findDaemon()
       .then((ep) => client.connect(ep))
       .then(async (hello) => {
-        client.onClose = (reason) => setLink({ state: 'down', reason: `conexión cerrada: ${reason}` });
+        client.onClose = (reason) =>
+          setLink({ state: 'down', reason: `${t('conexión cerrada')}: ${reason}`, attempt: 0 });
         const ui = await client.call('ui.splash', {}).catch(() => ({ enabled: false }));
         setLink({ state: 'ready', client, version: hello.version, splash: ui.enabled });
-        refresh();
       })
-      .catch((e: Error) => setLink({ state: 'down', reason: e.message }));
-    return client;
-  }, [refresh]);
+      .catch((e: Error) =>
+        setLink((l) => ({
+          state: 'down',
+          reason: e.message,
+          attempt: o.quiet && l.state === 'down' ? l.attempt + 1 : 0,
+        })),
+      );
+  }, []);
 
   useEffect(() => {
-    const c = connect();
-    return () => c.close();
+    connect();
+    return () => live.current?.close();
   }, [connect]);
+
+  // radomed restarted or not up yet: keep trying, so the window comes back on its own.
+  const retryIn = link.state === 'down' ? retryDelay(link.attempt) : undefined;
+  useEffect(() => {
+    if (retryIn === undefined) return;
+    const timer = setTimeout(() => connect({ quiet: true }), retryIn);
+    return () => clearTimeout(timer);
+  }, [link, retryIn, connect]);
 
   useEffect(() => {
     const t = setInterval(() => setClock(dtg()), 15_000);
@@ -74,6 +97,8 @@ export function App() {
   }, []);
 
   const client = link.state === 'ready' ? link.client : undefined;
+  useEffect(() => client && trackDocs(client), [client]);
+  useEffect(() => client && trackAgentModes(client), [client]);
   const s = useSessions(client);
   const { agents, loaded, limits, setLimits } = useAgents(client);
   const branches = useBranches(client, s.sessions);
@@ -83,6 +108,13 @@ export function App() {
     [agents, current?.id],
   );
   const activeView = current?.views.find((v) => v.id === current.activeView);
+
+  // RNF-01: each measurement ends with the first paint that shows its result.
+  useEffect(() => {
+    if (client && current) end('startup');
+  }, [client, current]);
+  useEffect(() => end('switch'), [s.active, activeView?.id]);
+  useEffect(() => end('hud'), [agents]);
 
   // The splash plays once per window, in the first terminal that opens.
   const splashUsed = useRef(false);
@@ -100,12 +132,10 @@ export function App() {
     [link],
   );
 
-  // A new session is a full refresh, as on an e-ink panel.
-  const lastSession = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (lastSession.current && s.active && lastSession.current !== s.active) refresh();
-    lastSession.current = s.active;
-  }, [s.active, refresh]);
+  // Sessions already shown stay mounted (hidden), so coming back to one is instant: no new
+  // terminals to attach, no views to load again.
+  const shown = useRef(new Set<string>());
+  if (current) shown.current.add(current.id);
 
   const toast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -113,6 +143,37 @@ export function App() {
     if (t.mark !== 'blocked' && t.mark !== 'waiting' && t.mark !== 'fail')
       setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), 6000);
   }, []);
+
+  // Once per window: an update on offer stays as a notice until it is installed or dismissed.
+  const offerUpdate = useCallback(
+    (u: AppUpdate) =>
+      toast({
+        mark: 'waiting',
+        title: t('RADOME {version} disponible', { version: u.version }),
+        detail: t('Al actualizar, radomed se reinicia con la versión nueva y las terminales se cierran.'),
+        action: {
+          label: t('Actualizar y reiniciar'),
+          run: () => {
+            toast({ mark: 'running', title: t('Descargando RADOME {version}…', { version: u.version }) });
+            // radomed runs from the installed files: it stops before the installer replaces them.
+            void (client?.call('daemon.shutdown', {}).catch(() => undefined) ?? Promise.resolve())
+              .then(() => u.install())
+              .catch((e: Error) =>
+                toast({ mark: 'fail', title: t('NO SE PUDO ACTUALIZAR'), detail: e.message }),
+              );
+          },
+        },
+      }),
+    [client, toast],
+  );
+  const checkedUpdates = useRef(false);
+  useEffect(() => {
+    if (!client || checkedUpdates.current) return;
+    checkedUpdates.current = true;
+    findUpdate()
+      .then((u) => u && offerUpdate(u))
+      .catch(() => undefined); // offline or no release yet: try again next time
+  }, [client, offerUpdate]);
 
   // Issues, MR and CI runs open in the person's browser, also from the native window.
   useEffect(
@@ -158,7 +219,12 @@ export function App() {
       if (!current) return;
       const target =
         activeView?.kind === 'terminal' ? activeView : current.views.find((v) => v.kind === 'terminal');
-      if (!target) return toast({ mark: 'idle', title: 'SIN TERMINAL', detail: 'Abre una con Ctrl+Shift+T' });
+      if (!target)
+        return toast({
+          mark: 'idle',
+          title: t('SIN TERMINAL'),
+          detail: t('Abre una con {keys}', { keys: 'Ctrl+Shift+T' }),
+        });
       if (target !== activeView) s.focusView(current, target);
       setTimeout(() => terminals.get(terminalKey(current.id, target.id))?.type(text), 30);
     },
@@ -200,15 +266,15 @@ export function App() {
     const list: Item[] = [
       {
         id: 'a:new-session',
-        group: 'ACCIONES',
-        label: 'Nueva sesión',
+        group: t('ACCIONES'),
+        label: t('Nueva sesión'),
         keys: SHORTCUT_KEYS.newSession,
         run: () => setNaming(true),
       },
       {
         id: 'a:new-terminal',
-        group: 'ACCIONES',
-        label: 'Nueva terminal',
+        group: t('ACCIONES'),
+        label: t('Nueva terminal'),
         keys: SHORTCUT_KEYS.newTerminal,
         run: newTerminal,
       },
@@ -216,9 +282,9 @@ export function App() {
         .filter((k) => k !== 'terminal' && VIEW_CATALOG[k].ready)
         .map((k) => ({
           id: `a:open-${k}`,
-          group: 'ACCIONES',
-          label: `Abrir ${VIEW_CATALOG[k].title}`,
-          hint: VIEW_CATALOG[k].summary,
+          group: t('ACCIONES'),
+          label: t('Abrir {title}', { title: t(VIEW_CATALOG[k].title) }),
+          hint: t(VIEW_CATALOG[k].summary),
           terms: k,
           run: () => s.openView(current.id, k),
         })),
@@ -226,8 +292,8 @@ export function App() {
         ? [
             {
               id: 'a:close-view',
-              group: 'ACCIONES',
-              label: `Cerrar la pestaña ${activeView.title}`,
+              group: t('ACCIONES'),
+              label: t('Cerrar la pestaña {title}', { title: t(activeView.title) }),
               keys: SHORTCUT_KEYS.closeView,
               run: closeView,
             },
@@ -235,58 +301,91 @@ export function App() {
         : []),
       {
         id: 'a:theme',
-        group: 'ACCIONES',
-        label: theme === 'radome-eink-hc' ? 'Tema: volver a e-ink' : 'Tema: alto contraste',
-        hint: choice === 'auto' ? 'ahora según el sistema' : undefined,
-        terms: 'contraste accesibilidad tema',
+        group: t('ACCIONES'),
+        label: theme === 'radome-eink-hc' ? t('Tema: volver a e-ink') : t('Tema: alto contraste'),
+        hint: choice === 'auto' ? t('ahora según el sistema') : undefined,
+        terms: 'contraste accesibilidad tema contrast accessibility theme',
         run: () => choose(theme === 'radome-eink-hc' ? 'radome-eink' : 'radome-eink-hc'),
       },
       ...(choice !== 'auto'
         ? [
             {
               id: 'a:theme-auto',
-              group: 'ACCIONES',
-              label: 'Tema: según el sistema',
+              group: t('ACCIONES'),
+              label: t('Tema: según el sistema'),
               run: () => choose('auto'),
             },
           ]
         : []),
       {
+        id: 'a:lang',
+        group: t('ACCIONES'),
+        label: lang() === 'es' ? 'Language: English' : 'Idioma: español',
+        hint: langChoice() === 'auto' ? t('ahora según el sistema') : undefined,
+        terms: 'idioma language english español ingles',
+        run: () => chooseLang(lang() === 'es' ? 'en' : 'es'),
+      },
+      ...(langChoice() !== 'auto'
+        ? [
+            {
+              id: 'a:lang-auto',
+              group: t('ACCIONES'),
+              label: t('Idioma: según el sistema'),
+              run: () => chooseLang('auto'),
+            },
+          ]
+        : []),
+      ...(updatesSupported()
+        ? [
+            {
+              id: 'a:update',
+              group: t('ACCIONES'),
+              label: t('Buscar actualizaciones'),
+              run: () =>
+                findUpdate()
+                  .then((u) => (u ? offerUpdate(u) : toast({ mark: 'pass', title: t('RADOME está al día') })))
+                  .catch((e: Error) =>
+                    toast({ mark: 'fail', title: t('NO SE PUDO BUSCAR ACTUALIZACIONES'), detail: e.message }),
+                  ),
+            },
+          ]
+        : []),
+      {
         id: 'a:os',
-        group: 'ACCIONES',
+        group: t('ACCIONES'),
         label: osAlerts
-          ? 'Desactivar las notificaciones del sistema'
-          : 'Activar las notificaciones del sistema',
-        hint: 'agentes bloqueados, a la espera o con fallos',
-        terms: 'avisos',
+          ? t('Desactivar las notificaciones del sistema')
+          : t('Activar las notificaciones del sistema'),
+        hint: t('agentes bloqueados, a la espera o con fallos'),
+        terms: 'avisos notifications',
         run: () => setOsAlerts(!osAlerts),
       },
       {
         id: 'a:os-test',
-        group: 'ACCIONES',
-        label: 'Probar la notificación del sistema',
-        terms: 'avisos windows',
+        group: t('ACCIONES'),
+        label: t('Probar la notificación del sistema'),
+        terms: 'avisos notifications windows',
         run: () =>
-          void osNotify('RADOME · prueba', 'Las notificaciones del sistema funcionan.', true)
+          void osNotify(t('RADOME · prueba'), t('Las notificaciones del sistema funcionan.'), true)
             .then((r) =>
               toast({
                 mark: r === 'sent' ? 'pass' : 'fail',
-                title: `NOTIFICACIÓN: ${r.toUpperCase()}`,
-                detail: `foco de la ventana: ${document.hasFocus() ? 'sí' : 'no'}`,
+                title: t('NOTIFICACIÓN: {result}', { result: r.toUpperCase() }),
+                detail: t('foco de la ventana: {focus}', { focus: document.hasFocus() ? t('sí') : t('no') }),
               }),
             )
-            .catch((e: Error) => toast({ mark: 'fail', title: 'NOTIFICACIÓN: ERROR', detail: e.message })),
+            .catch((e: Error) => toast({ mark: 'fail', title: t('NOTIFICACIÓN: ERROR'), detail: e.message })),
       },
       {
         id: 'a:splash',
-        group: 'ACCIONES',
-        label: 'Reproducir el splash',
+        group: t('ACCIONES'),
+        label: t('Reproducir el splash'),
         hint: 'rad splash',
         run: () => typeInTerminal('rad splash\r'),
       },
       ...s.sessions.map((x, i) => ({
         id: `s:${x.id}`,
-        group: 'SESIONES',
+        group: t('SESIONES'),
         label: x.name,
         hint: x.cwd,
         ...(i < 9 ? { keys: `Ctrl+${i + 1}` } : {}),
@@ -294,17 +393,17 @@ export function App() {
       })),
       ...current.views.map((v, i) => ({
         id: `v:${v.id}`,
-        group: 'VISTAS',
-        label: v.title,
+        group: t('VISTAS'),
+        label: t(v.title),
         hint: v.command?.join(' '),
         ...(i < 9 ? { keys: `Alt+${i + 1}` } : {}),
         run: () => s.focusView(current, v),
       })),
       ...RAD_COMMANDS.map((c) => ({
         id: `r:${c.usage}`,
-        group: 'COMANDOS RAD',
+        group: t('COMANDOS RAD'),
         label: c.usage,
-        hint: c.summary,
+        hint: t(c.summary),
         run: () => typeInTerminal(c.insert),
       })),
     ];
@@ -337,7 +436,7 @@ export function App() {
           <img src="/radome-mark.png" alt="" />
           <b>RADOME</b>
         </div>
-        <ul className="sessions" aria-label="Sesiones">
+        <ul className="sessions" aria-label={t('Sesiones')}>
           {s.sessions.map((x, i) => (
             <SessionItem
               key={x.id}
@@ -359,20 +458,20 @@ export function App() {
                 name="name"
                 autoFocus
                 maxLength={64}
-                placeholder="Nombre (Intro)"
+                placeholder={t('Nombre (Intro)')}
                 onBlur={() => setNaming(false)}
                 onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
               />
             </form>
           ) : (
             <button className="btn" type="button" disabled={!client} onClick={() => setNaming(true)}>
-              ＋ Nueva sesión
+              ＋ {t('Nueva sesión')}
             </button>
           )}
         </div>
       </aside>
       <main className="main">
-        <nav className="tabs" role="tablist" aria-label="Vistas de la sesión">
+        <nav className="tabs" role="tablist" aria-label={t('Vistas de la sesión')}>
           {current?.views.map((v, i) => (
             <span key={v.id} className={`tab${v.id === activeView?.id ? ' on' : ''}`}>
               <button
@@ -382,13 +481,13 @@ export function App() {
                 title={v.command ? v.command.join(' ') : undefined}
                 onClick={() => s.focusView(current, v)}
               >
-                {v.title}
+                {t(v.title)}
                 {i < 9 ? <span className="k">{i + 1}</span> : null}
               </button>
               <button
                 type="button"
                 className="x"
-                aria-label={`Cerrar la pestaña ${v.title}`}
+                aria-label={t('Cerrar la pestaña {title}', { title: t(v.title) })}
                 onClick={() => s.closeView(current, v)}
               >
                 ✕
@@ -399,7 +498,7 @@ export function App() {
             <button
               type="button"
               className="tab-new"
-              title={`Nueva terminal (${SHORTCUT_KEYS.newTerminal})`}
+              title={t('Nueva terminal ({keys})', { keys: SHORTCUT_KEYS.newTerminal })}
               onClick={newTerminal}
             >
               ＋
@@ -408,7 +507,7 @@ export function App() {
           <button
             type="button"
             className="tab-pal"
-            title="Paleta de comandos"
+            title={t('Paleta de comandos')}
             onClick={() => setPalette(true)}
             disabled={!client}
           >
@@ -417,34 +516,40 @@ export function App() {
           <Hud agents={sessionAgents} />
         </nav>
         <section className="view">
-          {link.state === 'ready' && current && (
-            <ViewHost
-              key={current.id}
-              client={link.client}
-              session={current}
-              activeView={activeView}
-              theme={theme}
-              splash={ticket}
-              onInfo={setPty}
-              agents={agents}
-              limits={limits}
-              onLimits={setLimits}
-              onNewTerminal={newTerminal}
-            />
-          )}
-          {link.state === 'ready' && !current && <div className="notice">Sin sesiones abiertas.</div>}
-          {link.state === 'connecting' && <div className="notice">Conectando con radomed…</div>}
+          {link.state === 'ready' &&
+            s.sessions
+              .filter((x) => shown.current.has(x.id))
+              .map((x) => (
+                <div key={x.id} className="pane" hidden={x.id !== current?.id}>
+                  <ViewHost
+                    client={link.client}
+                    session={x}
+                    visible={x.id === current?.id}
+                    theme={theme}
+                    splash={ticket}
+                    onInfo={setPty}
+                    agents={agents}
+                    limits={limits}
+                    onLimits={setLimits}
+                    onNewTerminal={newTerminal}
+                  />
+                </div>
+              ))}
+          {link.state === 'ready' && !current && <div className="notice">{t('Sin sesiones abiertas.')}</div>}
+          {link.state === 'connecting' && <div className="notice">{t('Conectando con radomed…')}</div>}
           {link.state === 'down' && (
             <div className="notice">
               <p>
-                <i className="mk fail" /> <b>radomed no responde.</b> {link.reason}
+                <i className="mk fail" /> <b>{t('radomed no responde.')}</b> {link.reason}
               </p>
               <p className="mut">
-                Arráncalo con <code>rad daemon start</code> (cualquier comando <code>rad</code> lo arranca) y
-                vuelve a intentarlo.
+                {t('Arráncalo con {cmd} (cualquier comando rad lo arranca) y vuelve a intentarlo.', {
+                  cmd: 'rad daemon start',
+                })}
               </p>
-              <button className="btn pri" type="button" onClick={connect}>
-                Reintentar
+              <p className="mut">{t('Reintentando sola cada {s} s.', { s: (retryIn ?? 0) / 1000 })}</p>
+              <button className="btn pri" type="button" onClick={() => connect()}>
+                {t('Reintentar')}
               </button>
             </div>
           )}
@@ -458,18 +563,14 @@ export function App() {
           {pty && activeView?.kind === 'terminal' && (
             <span>
               PTY {pty.shell} · {pty.cols}×{pty.rows}
-              {pty.exited !== undefined ? ` · FIN ${pty.exited}` : ''}
+              {pty.exited !== undefined ? ` · ${t('FIN')} ${pty.exited}` : ''}
             </span>
           )}
-          <span className="rm">
-            {theme === 'radome-eink-hc' ? 'ALTO CONTRASTE · ' : ''}
-            {flash ? 'REFRESCO COMPLETO' : 'REFRESCO PARCIAL'}
-          </span>
+          {theme === 'radome-eink-hc' ? <span className="rm">{t('ALTO CONTRASTE')}</span> : null}
         </footer>
       </main>
       {palette && <Palette items={items} onRun={(i) => i.run()} onClose={() => setPalette(false)} />}
-      <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((t) => t.id !== id))} />
-      {flash && <div className="refresh" />}
+      <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>
   );
 }
@@ -514,18 +615,21 @@ function SessionItem({
           </span>
         ) : null}
         <span className="st">
-          {attention ? <b className="att">▲ ATENCIÓN · </b> : null}
-          {working ? `${working} AGT` : 'SIN AGENTES'} · {folder}
+          {attention ? <b className="att">▲ {t('ATENCIÓN')} · </b> : null}
+          {working ? `${working} AGT` : t('SIN AGENTES')} · {folder}
         </span>
-        <span className={`ct${attention ? ' att' : ''}`} aria-label={`${working} agentes trabajando`}>
+        <span
+          className={`ct${attention ? ' att' : ''}`}
+          aria-label={t('{n} agentes trabajando', { n: working })}
+        >
           {working}
         </span>
       </button>
       <button
         className="x"
         type="button"
-        aria-label={`Cerrar la sesión ${session.name}`}
-        title="Cerrar la sesión (termina sus terminales)"
+        aria-label={t('Cerrar la sesión {name}', { name: session.name })}
+        title={t('Cerrar la sesión (termina sus terminales)')}
         onClick={onClose}
       >
         ✕
@@ -536,11 +640,14 @@ function SessionItem({
 
 const ignore = () => undefined;
 
-/** The session's tabs. Terminals stay mounted while hidden, so switching tabs is instant. */
+/**
+ * The session's tabs. A tab stays mounted (hidden) once shown, so switching tabs is instant:
+ * terminals keep their screen and the other views their data, which they refresh themselves.
+ */
 function ViewHost({
   client,
   session,
-  activeView,
+  visible,
   theme,
   splash,
   onInfo,
@@ -551,7 +658,8 @@ function ViewHost({
 }: {
   client: DaemonClient;
   session: Session;
-  activeView: SessionView | undefined;
+  /** This session is the one on screen. */
+  visible: boolean;
   theme: ReturnType<typeof useTheme>['theme'];
   splash: SplashTicket;
   onInfo: (i: PtyInfo) => void;
@@ -560,44 +668,55 @@ function ViewHost({
   onLimits: Parameters<typeof AgentsView>[0]['onLimits'];
   onNewTerminal: () => void;
 }) {
+  const active = session.views.find((v) => v.id === session.activeView);
+  const shown = useRef(new Set<string>());
+  if (active) shown.current.add(active.id);
   if (!session.views.length)
     return (
       <div className="notice">
-        <p>Esta sesión no tiene pestañas abiertas.</p>
+        <p>{t('Esta sesión no tiene pestañas abiertas.')}</p>
         <button className="btn pri" type="button" onClick={onNewTerminal}>
-          Nueva terminal
+          {t('Nueva terminal')}
         </button>
       </div>
     );
   return (
     <>
-      {session.views
-        .filter((v) => v.kind === 'terminal')
-        .map((v) => (
-          <Terminal
-            key={v.id}
-            client={client}
-            sessionId={session.id}
-            view={v}
-            visible={v.id === activeView?.id}
-            theme={theme}
-            splash={splash}
-            onInfo={v.id === activeView?.id ? onInfo : ignore}
-          />
-        ))}
-      {activeView?.kind === 'agents' && (
-        <AgentsView
-          client={client}
-          sessionId={session.id}
-          agents={agents}
-          limits={limits}
-          onLimits={onLimits}
-        />
-      )}
-      {activeView?.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'git' && <GitView client={client} sessionId={session.id} />}
-      {activeView?.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
+      {session.views.map((v) => {
+        const on = visible && v.id === active?.id;
+        if (v.kind === 'terminal')
+          return (
+            <Terminal
+              key={v.id}
+              client={client}
+              sessionId={session.id}
+              view={v}
+              visible={on}
+              theme={theme}
+              splash={splash}
+              onInfo={on ? onInfo : ignore}
+            />
+          );
+        if (!shown.current.has(v.id)) return null;
+        return (
+          <div key={v.id} className="pane" hidden={v.id !== active?.id}>
+            {v.kind === 'agents' && (
+              <AgentsView
+                client={client}
+                sessionId={session.id}
+                agents={agents}
+                limits={limits}
+                onLimits={onLimits}
+              />
+            )}
+            {v.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
+            {v.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
+            {v.kind === 'git' && <GitView client={client} sessionId={session.id} />}
+            {v.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
+            {v.kind === 'docs' && <DocsView client={client} sessionId={session.id} theme={theme} />}
+          </div>
+        );
+      })}
     </>
   );
 }

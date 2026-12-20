@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { AgentRun, EngineInfo, EngineLimit } from './agent.ts';
+import { AgentRun, AgentState, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, GateStatus, Role } from './common.ts';
+import { EvalRun } from './evals.ts';
 import { VerifyCheck } from './evidence.ts';
 import { RadEvent } from './events.ts';
 import {
@@ -18,7 +19,7 @@ import {
 } from './git.ts';
 import { RadomeConfig } from './kit.ts';
 import { MemoryFact, MemoryHit, MemorySection, MemoryStats, MemoryTool } from './memory.ts';
-import { DoctorCheck, PtyInfo, Session } from './session.ts';
+import { DiagnosticBundle, DoctorCheck, PtyInfo, Session } from './session.ts';
 import { SessionView, ViewKind } from './view.ts';
 
 /**
@@ -65,7 +66,10 @@ export const RpcErrorCode = {
   NotFound: -32004,
   Conflict: -32009,
   FailedPrecondition: -32012,
-  /** The policy forbids it (kit/policy.yaml); `data` is `{ kind: 'policy', rule }`. */
+  /**
+   * The policy forbids it (kit/policy.yaml); `data` is `{ kind: 'policy', rule }`. An agent
+   * calling what only a person may gets it too, with the rule `person_only`.
+   */
   PolicyDenied: -32013,
 } as const;
 
@@ -79,6 +83,14 @@ const MemoryScope = z.object({
 
 /** The repository a git, task or MR call is about: `dir`, else the session's folder (or the focused one's). */
 const RepoScope = z.object({ dir: z.string().optional(), sessionId: z.string().optional() });
+
+export const DocEntry = z.object({
+  path: z.string(),
+  /** The first `# ` heading, else the file name. */
+  title: z.string(),
+  bytes: z.number().int().nonnegative(),
+});
+export type DocEntry = z.infer<typeof DocEntry>;
 
 export const SkillsSyncResult = z.object({
   packs: z.array(
@@ -134,6 +146,66 @@ export const FlowStatus = z.object({
   updatedAt: z.string(),
 });
 export type FlowStatus = z.infer<typeof FlowStatus>;
+/** A card of the task board (RF-M7-02): a task in a workflow. */
+export const BoardCard = z.object({
+  taskId: z.string(),
+  title: z.string(),
+  workflow: z.string(),
+  state: z.string(),
+  final: z.boolean(),
+  pending: z.string().optional(),
+  auto: z.boolean(),
+  /** Checkout the task is worked in. */
+  root: z.string(),
+  branch: z.string().optional(),
+  updatedAt: z.string(),
+});
+export type BoardCard = z.infer<typeof BoardCard>;
+export const TimelineItem = z.object({
+  seq: z.number().int(),
+  ts: z.string(),
+  kind: z.enum(['flow', 'agent', 'gate', 'artifact', 'approval', 'policy', 'task', 'branch', 'mr']),
+  mark: z.enum(['ok', 'fail', 'wait', 'info']),
+  title: z.string(),
+  detail: z.string().optional(),
+  path: z.string().optional(),
+  url: z.string().optional(),
+});
+export type TimelineItem = z.infer<typeof TimelineItem>;
+
+/** Who read a section of the memory and when (RF-M7-05). */
+export const SectionUsage = z.object({
+  ref: z.string(),
+  path: z.string(),
+  reads: z.number().int().nonnegative(),
+  shown: z.number().int().nonnegative(),
+  lastAt: z.string(),
+  readers: z.array(z.object({ who: z.string(), reads: z.number().int().nonnegative(), lastAt: z.string() })),
+});
+export type SectionUsage = z.infer<typeof SectionUsage>;
+
+/** The schematic graph of the agents (RF-M5-03): agents, artifacts, memory and docs. */
+export const GraphNode = z.object({
+  id: z.string(),
+  kind: z.enum(['agent', 'artifact', 'memory', 'doc']),
+  label: z.string(),
+  sub: z.string().optional(),
+  agentId: z.string().optional(),
+  state: AgentState.optional(),
+  path: z.string().optional(),
+  taskId: z.string().optional(),
+});
+export const GraphEdge = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  kind: z.enum(['produces', 'handoff', 'memory', 'reads']),
+  label: z.string().optional(),
+  live: z.boolean(),
+});
+export const AgentGraph = z.object({ nodes: z.array(GraphNode), edges: z.array(GraphEdge) });
+export type AgentGraph = z.infer<typeof AgentGraph>;
+
 export const FlowSummary = z.object({
   taskId: z.string(),
   repo: z.string(),
@@ -165,9 +237,23 @@ const ComposedStacks = z.object({
 
 /** Request methods: params and result schemas. */
 export const Methods = {
+  /**
+   * `token` is the person's (daemon.json) or the credential of an agent run
+   * (`RADOME_AGENT_CREDENTIAL`): the connection then acts as that agent and may only call what
+   * an agent may (core/caller.ts).
+   */
   'daemon.hello': {
     params: z.object({ token: z.string(), client: z.string() }),
-    result: z.object({ version: z.string(), pid: z.number().int() }),
+    result: z.object({
+      version: z.string(),
+      pid: z.number().int(),
+      caller: z
+        .discriminatedUnion('kind', [
+          z.object({ kind: z.literal('person') }),
+          z.object({ kind: z.literal('agent'), agentRunId: z.string() }),
+        ])
+        .optional(),
+    }),
   },
   'daemon.ping': {
     params: z.object({}).optional(),
@@ -213,6 +299,8 @@ export const Methods = {
       kind: ViewKind.optional(),
       command: z.array(z.string().min(1)).min(1).optional(),
       title: z.string().min(1).max(32).optional(),
+      /** How a native view shows itself (AGENTES: `table` or `graph`); sent as `view.mode`. */
+      mode: z.string().min(1).max(32).optional(),
     }),
     result: z.object({ session: Session, view: SessionView }),
   },
@@ -330,6 +418,11 @@ export const Methods = {
     result: z.object({ agents: z.array(AgentRun) }),
   },
   'agent.get': { params: z.object({ id: z.string() }), result: AgentRun },
+  /** rad agents --graphic: the graph of a session's agents (of every session with `all`). */
+  'agents.graph': {
+    params: z.object({ sessionId: z.string().optional(), all: z.boolean().optional() }).optional(),
+    result: AgentGraph,
+  },
   'agent.pause': { params: z.object({ id: z.string() }), result: AgentRun },
   'agent.resume': { params: z.object({ id: z.string(), prompt: z.string().optional() }), result: AgentRun },
   'agent.stop': { params: z.object({ id: z.string() }), result: AgentRun },
@@ -394,6 +487,51 @@ export const Methods = {
     result: z.object({ facts: z.array(MemoryFact), tokens: z.number().int().nonnegative() }),
   },
   'memory.forget': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
+  /** A person rewrites a fact (RF-M6-08); `evidence: ''` clears it. */
+  'memory.edit': {
+    params: MemoryScope.extend({
+      id: z.string(),
+      fact: z.string().min(1).max(2000),
+      evidence: z.string().max(500).optional(),
+    }),
+    result: MemoryFact,
+  },
+  /** Browse the index: its files and, with `path`, that file's sections. */
+  'memory.outline': {
+    params: MemoryScope.extend({ path: z.string().optional() }).optional(),
+    result: z.object({
+      files: z.array(
+        z.object({
+          path: z.string(),
+          kind: z.enum(['doc', 'symbol', 'file']),
+          sections: z.number().int().nonnegative(),
+          tokens: z.number().int().nonnegative(),
+        }),
+      ),
+      sections: z.array(MemoryHit),
+    }),
+  },
+  /**
+   * A section's neighbourhood (RF-M6-08): what it links to, what links to it, its neighbours in
+   * the file, the facts that cite it, and who read each one (RF-M7-05). Not charged to anyone.
+   */
+  'memory.graph': {
+    params: MemoryScope.extend({ ref: z.string().min(1) }),
+    result: z.object({
+      center: MemoryHit,
+      links: z.array(z.object({ hit: MemoryHit, relation: z.enum(['links', 'linked_by', 'near']) })),
+      facts: z.array(MemoryFact),
+      usage: z.array(SectionUsage),
+    }),
+  },
+  /** The «analizado» marks: who read which section and when, most read first (RF-M7-05). */
+  'memory.usage': {
+    params: MemoryScope.extend({
+      path: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    }).optional(),
+    result: z.object({ sections: z.array(SectionUsage) }),
+  },
   /** A person approves a session fact as project memory (RF-M6-05). */
   'memory.promote': { params: MemoryScope.extend({ id: z.string() }), result: MemoryFact },
   'memory.reindex': {
@@ -569,6 +707,31 @@ export const Methods = {
     params: z.object({ dir: z.string().optional(), all: z.boolean().optional() }),
     result: z.object({ runs: z.array(FlowSummary) }),
   },
+  /**
+   * The board (RF-M7-02): the repository's tasks in a workflow, finished ones included, and the
+   * states of each workflow in order, for the columns.
+   */
+  'task.board': {
+    params: RepoScope.optional(),
+    result: z.object({
+      workflows: z.array(z.object({ name: z.string(), states: z.array(z.string()) })),
+      cards: z.array(BoardCard),
+    }),
+  },
+  /**
+   * A task told as it happened: its events and its agents' (RF-M7-02), the artifacts in its
+   * checkout and its workflow as a Mermaid diagram with the path taken (RF-M7-03).
+   */
+  'task.timeline': {
+    params: RepoScope.extend({ ref: z.string().min(1) }),
+    result: z.object({
+      card: BoardCard,
+      items: z.array(TimelineItem),
+      /** Files of `.radome/tasks/<id>/`, relative to the task's checkout (`card.root`). */
+      artifacts: z.array(z.string()),
+      diagram: z.string(),
+    }),
+  },
   /** The scheduler drives the run: starts it if needed, then runs each state's job (ADR-0012). */
   /** Packs and skills of the project, who uses each one and whether it is intact (RF-M8-04). */
   'skills.list': {
@@ -700,10 +863,66 @@ export const Methods = {
     result: z.object({ published: z.boolean(), url: z.string().optional() }),
   },
 
+  /**
+   * Project documentation (M7): Markdown files of the session's folder (or `dir`), as the
+   * memory index sees them (git's files, .gitignore respected). Paths are relative, with `/`.
+   */
+  'docs.list': {
+    params: RepoScope.optional(),
+    result: z.object({ root: z.string(), docs: z.array(DocEntry) }),
+  },
+  'docs.read': {
+    params: RepoScope.extend({ path: z.string().min(1) }),
+    result: z.object({ path: z.string(), text: z.string(), mtime: z.string() }),
+  },
+  /** An image a document shows (png, jpg, gif, webp, svg), as a data URL. */
+  'docs.asset': {
+    params: RepoScope.extend({ path: z.string().min(1) }),
+    result: z.object({ path: z.string(), url: z.string() }),
+  },
+  /** rad docs [ruta]: open the session's DOCS tab, at this document (`doc.opened`). */
+  'docs.open': {
+    params: z.object({ sessionId: z.string().optional(), path: z.string().min(1).optional() }),
+    result: z.object({ session: Session, view: SessionView, path: z.string().optional() }),
+  },
+
   'doctor.run': {
     params: z.object({ dir: z.string().optional() }).optional(),
     result: z.object({ checks: z.array(DoctorCheck) }),
   },
+  /**
+   * `rad doctor --export` (RNF-10): what is needed to debug RADOME, without sensitive data.
+   * Events keep only ids, states and counters; free text is redacted. Person only.
+   */
+  'doctor.export': {
+    params: z
+      .object({ dir: z.string().optional(), events: z.number().int().min(0).max(5000).optional() })
+      .optional(),
+    result: DiagnosticBundle,
+  },
+  /**
+   * rad eval run (RF-M3-08, ADR-0021): runs the kit's skill evals with real agents, each on a copy of
+   * its fixture, and grades them. Returns at once; follow it with eval.get. Person only.
+   */
+  'eval.run': {
+    params: z
+      .object({
+        /** Only the cases of this skill. */
+        skill: z.string().optional(),
+        /** Only these case ids. */
+        cases: z.array(z.string()).optional(),
+        /** Folder with a SKILL.md to compare with the kit's (baseline vs candidate). */
+        candidate: z.string().optional(),
+        engine: Engine.optional(),
+        model: z.string().optional(),
+        /** Longest a case may take, in minutes (10 by default). */
+        timeoutMin: z.number().min(1).max(60).optional(),
+      })
+      .optional(),
+    result: EvalRun,
+  },
+  /** A run of rad eval (the latest without `id`), running or finished. */
+  'eval.get': { params: z.object({ id: z.string().optional() }).optional(), result: EvalRun },
 } as const;
 export type MethodName = keyof typeof Methods;
 export type MethodParams<M extends MethodName> = z.input<(typeof Methods)[M]['params']>;
