@@ -95,12 +95,12 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function setup() {
+function setup(version = VERSION) {
   const cwd = mkdtempSync(join(tmpdir(), 'radome-cli-'));
   dirs.push(cwd);
   const daemon = new Daemon({
     token: 't',
-    version: '0.1.0',
+    version,
     home: cwd,
     store: new SqliteEventStore(':memory:'),
     ptyFactory: () => {
@@ -151,6 +151,46 @@ describe('rad commands', () => {
     expect((await rad('status')).lines.join('\n')).toContain(
       'PROYECTO demo · node-ts · autonomía L3 · motor codex',
     );
+  });
+
+  it('warns when radomed version differs', async () => {
+    const { rad } = setup('0.0.9');
+    const out = await rad('status');
+    expect(out.lines.at(-1)).toContain(`rad ${VERSION}`);
+    expect(out.lines.at(-1)).toContain('radomed 0.0.9');
+    expect(out.lines.at(-1)).toContain('rad daemon restart');
+    expect(out.lines.at(-1)).toMatch(/cierra las terminales|cierra.*terminales/i);
+  });
+
+  it('keeps status output unchanged when versions match', async () => {
+    const { rad } = setup();
+    const out = await rad('status');
+    const normalized = [...out.lines];
+    normalized[0] = normalized[0]!.replace(/pid \d+ · \d+ s/, 'pid <pid> · <uptime> s');
+    expect(normalized).toEqual([
+      `RADOMED  ${VERSION} · pid <pid> · <uptime> s · 0 sesiones · 0 terminales · 1 clientes`,
+      'SESIÓN   ninguna (fuera de una terminal de RADOME)',
+      'PROYECTO sin .radome/ (rad init)',
+      'GIT      no es un repositorio git',
+      'TAREA    — (rad task pick)',
+    ]);
+    expect(out.lines.join('\n')).not.toContain('AVISO');
+  });
+
+  it('includes CLI and daemon versions in status JSON', async () => {
+    const matching = await setup().rad('status', '--json');
+    expect(matching.data).toMatchObject({
+      versions: { rad: VERSION, radomed: VERSION, match: true },
+    });
+
+    const differing = await setup('0.0.9').rad('status', '--json');
+    expect(differing.data).toMatchObject({
+      versions: { rad: VERSION, radomed: '0.0.9', match: false },
+    });
+    expect(differing.data).toHaveProperty('daemon');
+    expect(differing.data).toHaveProperty('session');
+    expect(differing.data).toHaveProperty('project');
+    expect(differing.data).toHaveProperty('git');
   });
 
   it('session lifecycle and doctor', async () => {
