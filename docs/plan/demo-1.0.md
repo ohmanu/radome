@@ -47,3 +47,4 @@ Agentes: 1 Analyst, 3 workers, 2 revisores en el workflow y 1 revisor de `rad mr
 7. El rail sigue mostrando sesiones de worktrees ya borrados (#7 y #8).
 8. La paleta no busca pestañas por nombre («terminal 2» no da resultados).
 9. Instalar desde un proceso de la app de escritorio de Claude deja la instalación en su carpeta virtualizada; hay que lanzar el instalador desde una terminal normal.
+10. radomed deja abierto el índice de memoria de un worktree aunque se cierre su sesión y se borre la rama: `.radome/memory/index.db` no se puede borrar hasta que radomed se reinicia.
