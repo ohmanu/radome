@@ -1196,13 +1196,16 @@ export class ConnectionHandler implements PtySubscriber {
             (n, f) => n + estimateTokens(`${f.id} ${f.text} ${f.evidence ?? ''}`) + 8,
             0,
           );
-          m.record({
-            tool: 'recall',
-            query: (p['topic'] as string | undefined) ?? '',
-            hits: [],
-            tokens,
-            ms: performance.now() - t,
-          });
+          // Listing the facts is looking, not asking: only an agent's or a topic's recall is a query.
+          // (The MEMORY view refreshes on every query: logging its own listing looped every 400 ms.)
+          if (m.agent || p['topic'])
+            m.record({
+              tool: 'recall',
+              query: (p['topic'] as string | undefined) ?? '',
+              hits: [],
+              tokens,
+              ms: performance.now() - t,
+            });
           return { facts, tokens };
         }
         case 'memory.forget':

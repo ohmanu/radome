@@ -54,7 +54,12 @@ export interface KnowledgeOptions {
    * (the first download) the search answers with BM25 alone, and the vector serves the next one.
    */
   coldWaitMs?: number;
+  /** BM25 weights of a section's title, heading, summary and body. `pnpm bench:relevance` tunes them. */
+  weights?: Bm25Weights;
 }
+
+export type Bm25Weights = readonly [title: number, heading: number, summary: number, body: number];
+export const DEFAULT_WEIGHTS: Bm25Weights = [6, 2, 2, 1];
 
 export interface SearchOptions {
   k?: number | undefined;
@@ -231,6 +236,7 @@ export class Knowledge {
   private readonly git: Git;
   private readonly queryWaitMs: number;
   private readonly coldWaitMs: number;
+  private readonly weights: Bm25Weights;
   private vec: 'on' | 'off' | 'unavailable';
   private vecDim = 0;
   private embedding: Promise<void> | undefined;
@@ -248,6 +254,10 @@ export class Knowledge {
     this.git = o.git ?? realGit;
     this.queryWaitMs = o.queryWaitMs ?? 100;
     this.coldWaitMs = o.coldWaitMs ?? 2_000;
+    const w = o.weights ?? DEFAULT_WEIGHTS;
+    if (w.length !== 4 || !w.every((x) => Number.isFinite(x) && x >= 0))
+      throw new MemoryError('invalid', `pesos BM25 no válidos: ${w.join(', ')}`);
+    this.weights = w;
     const path = o.dbPath ?? join(o.root, '.radome', 'memory', 'index.db');
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
@@ -259,6 +269,11 @@ export class Knowledge {
     this.db = new DatabaseSync(path, { allowExtension: true });
     this.db.exec('pragma journal_mode = wal; pragma synchronous = normal;');
     this.db.exec(SCHEMA);
+    if (!this.meta('query_log_v2')) {
+      // Until 1.0.1 the MEMORY view logged its own listing of facts, every 400 ms while open.
+      this.db.exec("delete from query_log where tool = 'recall' and query = '' and agent_id is null");
+      this.setMeta('query_log_v2', '1');
+    }
     this.vec = 'off';
     if (this.embedder) this.vec = this.loadVec() ? 'on' : 'unavailable';
   }
@@ -574,7 +589,7 @@ export class Knowledge {
             .prepare(
               `select s.id from section_fts join section s on s.id = section_fts.rowid where section_fts match ?
                and (? is null or s.path like ? || '%') and (? is null or s.kind = ?)
-               order by bm25(section_fts, 6.0, 2.0, 2.0, 1.0) limit 40`,
+               order by bm25(section_fts, ${this.weights.join(', ')}) limit 40`,
             )
             .all(expr, scope ?? null, scope ?? null, o.kind ?? null, o.kind ?? null) as { id: number }[]
         ).map((r) => Number(r.id))

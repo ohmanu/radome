@@ -125,7 +125,8 @@ export function chunkMarkdown(path: string, text: string): Section[] {
       .slice(cur.anchor ? 1 : 0)
       .join('\n')
       .trim();
-    if (content.length < 20) return;
+    // Only a heading (or a rule, or blank): nothing to find. A short line is content all the same.
+    if (!/[\p{L}\p{N}]/u.test(content)) return;
     const body = cur.lines.join('\n').trim();
     out.push({
       path,

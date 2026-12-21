@@ -106,7 +106,7 @@ gantt
 | `rad agents` | Hecho. Vista en vivo con Ink: tabla, barras de contexto, uso de la suscripción y registro de eventos; teclas para pausar, reanudar y detener. Fuera de un terminal imprime la tabla |
 | Asignación por rol | Hecho. `engines.roles` en `radome.yaml` (`rad engine use <motor> --role <rol>`); el objetivo del rol sale de `kit/roles.yaml` |
 | Codex CLI | Hecho. Verificado con Codex CLI 0.175.0 y la sesión de ChatGPT: `codex exec --json` y `codex exec resume`. Codex no informa del modelo ni de la ventana de contexto |
-| Fallback de motor (RF-M2-07) | Pasa a F5, con el orquestador. Hoy se hace a mano con `rad agent reassign` |
+| Fallback de motor (RF-M2-07) | ~~Pasa a F5, con el orquestador.~~ Hecho en F6: el scheduler pasa a otro motor instalado. A mano sigue `rad agent reassign` |
 
 ## F3 · Shell de escritorio y HUD (3 sem)
 
@@ -156,7 +156,7 @@ gantt
 | Integración | Hecho. Claude (`--mcp-config` y `--allowedTools`), Copilot (`--additional-mcp-config` y `--allow-tool`) y Codex (`-c mcp_servers…`, con aprobación automática porque `exec` no puede preguntar). Las herramientas de cada rol salen de su definición. Los agentes solo recuerdan en la memoria de la sesión; aprobar para el proyecto u olvidar es cosa de la persona. Hay eventos `memory.query`, `memory.indexed` y `memory.fact`; `agent.started` lleva los tokens del arranque |
 | CLI | Hecho. `rad memory search|show|map|remember|recall|forget|promote|reindex|stats`, más la vista MEMORIA del escritorio: búsqueda, lectura con secciones relacionadas, hechos con Aprobar y Olvidar, y huecos de documentación. El HUD y la vista AGENTES muestran los tokens servidos por la memoria (`MEM`) y los del arranque |
 | Métricas | Hecho. `rad memory stats`: corpus frente a tokens servidos, p50 y p95, consultas sin resultado (huecos), secciones más leídas y hechos |
-| Pendiente | Un conjunto de evaluación con consultas reales de agentes para ajustar los pesos; medir en un repositorio de ≥ 5 000 ficheros; más gramáticas de tree-sitter (Go, Java, C#) |
+| Pendiente | ~~Un conjunto de evaluación con consultas reales de agentes para ajustar los pesos~~ (hecho tras la 1.0: `pnpm bench:relevance` saca los casos de lo que los agentes buscan y leen, más 19 a mano; con 23 casos, la híbrida da recall@5 0,74 y MRR 0,61, y ningún juego de pesos mejora más de 0,02, así que se quedan los de siempre); ~~medir en un repositorio de ≥ 5 000 ficheros~~ (5 000 ficheros y 20 000 secciones: indexa en 5 s, búsqueda p95 27 ms léxica y 50 ms híbrida, reindexar un fichero 0,1 s; `pnpm check` lo vigila); ~~más gramáticas de tree-sitter (Go, Java, C#)~~ (hecho) |
 
 ## F5 · Git, tareas y MR (3 sem)
 
@@ -179,7 +179,7 @@ gantt
 | Selector de tareas | Hecho. Vista TAREAS con filtros (búsqueda, etiqueta, hito, persona, estado, origen) y `rad task list|show|new|pick`; `pick` sin argumento pregunta en la terminal. La tarea de la sesión sale en `rad status` |
 | Rama y análisis | Hecho. `rad branch new` (rama `tipo/<id>-<slug>`, worktree en `.radome/worktrees/`, sesión) y `rad analyze` (Analyst con escritura; `--architect` lo encadena). Los artefactos se registran al terminar |
 | MR | Hecho. `rad mr create` con plantilla, tarea enlazada y evidencia; vista previa y publicación solo con confirmación (`--yes`, el botón o la respuesta). `rad mr validate` emite un `gate.result` por paso; `rad mr review` lanza un revisor de solo lectura y deja `review.md` atado al commit; `--publish` lo comenta en la MR. Código de salida 7: necesita tu aprobación |
-| Pendiente | Con el orquestador de F6: ~~evidencia (`rad run verify`)~~ (hecho en F6), manifiesto obligatorio y fallback de motor (RF-M2-07) |
+| Pendiente | Con el orquestador de F6: ~~evidencia (`rad run verify`)~~ (hecho en F6), ~~manifiesto obligatorio~~ (sin manifiesto válido no se lanza ningún worker ni RADOME hace commit) y ~~fallback de motor (RF-M2-07)~~ (hecho en F6) |
 
 ## F6 · Orquestación completa (3 sem)
 

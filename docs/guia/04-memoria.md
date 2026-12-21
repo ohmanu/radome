@@ -2,7 +2,7 @@
 
 RADOME indexa el código y la documentación del proyecto, y los agentes la consultan en vez de leer ficheros enteros. Así gastan menos contexto y todos parten de lo mismo.
 
-- **Qué indexa:** Markdown por secciones, código por símbolos (funciones, clases, tipos) y el resto de ficheros por nombre.
+- **Qué indexa:** Markdown por secciones, código por símbolos (funciones, clases, tipos; en TypeScript, JavaScript, Python, Rust, Go, Java y C#) y el resto de ficheros por nombre.
 - **Cómo busca:** combina búsqueda por palabras y por significado. El modelo de embeddings (`multilingual-e5-small`) se ejecuta en tu equipo; se descarga la primera vez en `%USERPROFILE%\.radome\models` y entiende consultas en español y en inglés.
 - **Dónde vive:** en `.radome/memory/` de cada proyecto, que no se versiona. El índice se actualiza solo cuando cambian los ficheros.
 

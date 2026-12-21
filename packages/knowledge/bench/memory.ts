@@ -8,6 +8,9 @@
  * búsqueda híbrida (BM25 + sqlite-vec + RRF) sin cargar el modelo real. Con `--model` usa el
  * modelo real de radomed (de `~/.radome/models`, que ya debe estar descargado) y mide las
  * búsquedas mientras sigue calculando vectores de secciones, que es el caso que se pasaba de 150 ms.
+ * Con `--files 5000` reparte las secciones en ese número de ficheros, la mitad código TypeScript
+ * (tree-sitter) y la mitad Markdown, en carpetas de 100: mide un repositorio grande, no solo un
+ * índice grande.
  */
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -45,10 +48,25 @@ function paragraph(r: () => number, n: number) {
 
 const SECTIONS_PER_FILE = 20;
 
-function doc(r: () => number, f: number, version = 0) {
+function doc(r: () => number, f: number, version = 0, per = SECTIONS_PER_FILE) {
   const out = [`# Documento ${f}${version ? ` v${version}` : ''}`, '', paragraph(r, 30), ''];
-  for (let s = 1; s < SECTIONS_PER_FILE; s++)
+  for (let s = 1; s < per; s++)
     out.push(`## Apartado ${f}-${s}`, '', paragraph(r, 40), '', paragraph(r, 25), '');
+  return out.join('\n');
+}
+
+/** A TypeScript module: one documented function per section. */
+function code(r: () => number, f: number, version = 0, per = SECTIONS_PER_FILE) {
+  const out: string[] = [];
+  for (let s = 0; s < per; s++)
+    out.push(
+      `/** ${paragraph(r, 12)} */`,
+      `export function f${f}_${s}${version ? `_v${version}` : ''}(x: number): number {`,
+      `  // ${paragraph(r, 20)}`,
+      `  return x + ${s};`,
+      '}',
+      '',
+    );
   return out.join('\n');
 }
 
@@ -59,13 +77,27 @@ const pct = (xs: number[], p: number) => {
 const round = (x: number) => Math.round(x * 10) / 10;
 
 export async function benchMemory(
-  o: { sections?: number; vectors?: boolean; model?: boolean } = {},
+  o: { sections?: number; files?: number; vectors?: boolean; model?: boolean } = {},
 ): Promise<MemoryBench> {
-  const files = Math.ceil((o.sections ?? 10_000) / SECTIONS_PER_FILE);
+  const total = o.sections ?? 10_000;
+  const files = o.files ?? Math.ceil(total / SECTIONS_PER_FILE);
+  const per = Math.max(1, Math.ceil(total / files));
+  const mixed = o.files !== undefined;
   const root = mkdtempSync(join(tmpdir(), 'radome-bench-'));
   const r = rng(42);
-  mkdirSync(join(root, 'docs'));
-  for (let f = 0; f < files; f++) writeFileSync(join(root, 'docs', `d${f}.md`), doc(r, f));
+  // Markdown in docs/; with --files, every other file is TypeScript, 100 per folder.
+  const pathOf = (f: number) =>
+    mixed ? `src/m${Math.floor(f / 100)}/${f % 2 ? `c${f}.ts` : `d${f}.md`}` : `docs/d${f}.md`;
+  const write = (f: number, version = 0) => {
+    const path = pathOf(f);
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(
+      join(root, path),
+      path.endsWith('.ts') ? code(r, f, version, per) : doc(r, f, version, per),
+    );
+    return path;
+  };
+  for (let f = 0; f < files; f++) write(f);
   const embedder: Embedder | undefined = o.model
     ? new WorkerEmbedder({ cacheDir: join(homedir(), '.radome', 'models') })
     : o.vectors
@@ -106,10 +138,9 @@ export async function benchMemory(
 
     const updates: number[] = [];
     for (let i = 1; i <= 10; i++) {
-      const f = Math.floor(r() * files);
-      writeFileSync(join(root, 'docs', `d${f}.md`), doc(r, f, i));
+      const path = write(Math.floor(r() * files), i);
       t = performance.now();
-      await k.update([`docs/d${f}.md`]);
+      await k.update([path]);
       updates.push(performance.now() - t);
     }
 
@@ -141,6 +172,7 @@ if (import.meta.url === `file:///${process.argv[1]?.replaceAll('\\', '/').replac
   };
   const res = await benchMemory({
     sections: Number(arg('--sections') ?? 10_000),
+    ...(arg('--files') ? { files: Number(arg('--files')) } : {}),
     vectors: process.argv.includes('--vectors'),
     model: process.argv.includes('--model'),
   });

@@ -1,0 +1,69 @@
+[
+  {
+    "query": "cómo se autentica un cliente contra el daemon",
+    "relevant": [
+      "docs/adr/0019-identidad-del-que-llama.md",
+      "docs/analysis/02-analisis-tecnico.md#6-seguridad"
+    ]
+  },
+  {
+    "query": "qué evidencia hace falta para pasar un gate",
+    "relevant": ["docs/agentic/README.md#evidencia-y-gates", "kit/contracts/evidence.md"]
+  },
+  {
+    "query": "ADR-0004 decisión memoria híbrida",
+    "relevant": ["docs/adr/0004-memoria-hibrida-mcp.md#decisión"]
+  },
+  { "query": "presupuesto de tokens por respuesta", "relevant": ["docs/guia/04-memoria.md#presupuesto"] },
+  {
+    "query": "cómo se reanuda un agente pausado",
+    "relevant": ["packages/daemon/src/agents.ts#AgentManager.resume", "docs/guia/03-agentes.md"]
+  },
+  {
+    "query": "eventos de la terminal pty",
+    "relevant": ["packages/daemon/src/pty-hub.ts", "docs/spikes/F0-pty.md"]
+  },
+  { "query": "tema oscuro de la interfaz", "relevant": ["docs/guia/02-primeros-pasos.md#tema-e-idioma"] },
+  {
+    "query": "reglas de dependencias entre paquetes",
+    "relevant": [
+      ".dependency-cruiser.cjs",
+      "docs/analysis/02-analisis-tecnico.md#3-estructura-del-repositorio"
+    ]
+  },
+  {
+    "query": "splash animado",
+    "relevant": ["apps/desktop/src/Splash.tsx", "packages/daemon/src/terminal.ts#splashScript"]
+  },
+  { "query": "watcher de ficheros", "relevant": ["packages/knowledge/src/watcher.ts"] },
+  {
+    "query": "qué hace rad doctor",
+    "relevant": ["docs/guia/09-problemas.md#primero-rad-doctor", "apps/cli/src/commands.ts#doctor"]
+  },
+  { "query": "formato del INDEX.md", "relevant": ["packages/knowledge/src/map.ts"] },
+  {
+    "query": "worktrees por tarea",
+    "relevant": ["docs/adr/0007-forjas-gh-glab-worktrees.md", "docs/guia/05-tareas-y-mr.md#rama-y-worktree"]
+  },
+  {
+    "query": "paleta de comandos",
+    "relevant": ["packages/ui/src/palette.ts", "docs/guia/02-primeros-pasos.md#atajos"]
+  },
+  {
+    "query": "esquema de eventos",
+    "relevant": ["packages/protocol/src/events.ts", "docs/analysis/02-analisis-tecnico.md#eventos-extracto"]
+  },
+  { "query": "fusión RRF", "relevant": ["packages/knowledge/src/knowledge.ts#rrf"] },
+  {
+    "query": "credenciales de los motores",
+    "relevant": ["docs/adr/0003-motores-via-cli-oficiales.md#decisión", "docs/guia/03-agentes.md#motores"]
+  },
+  {
+    "query": "firma actualización",
+    "relevant": ["docs/adr/0022-instalador-y-actualizaciones.md", "docs/guia/01-instalar.md#actualizar"]
+  },
+  {
+    "query": "como se arranca la CLI",
+    "relevant": ["apps/cli/src/main.ts", "docs/guia/02-primeros-pasos.md#rad-dentro-y-fuera-de-radome"]
+  }
+]

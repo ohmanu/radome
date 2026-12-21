@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chunkCode } from './code.ts';
 import { nextRequest } from './embed-queue.ts';
@@ -83,6 +84,15 @@ describe('sections', () => {
     expect(s[1]!.links).toEqual(['docs/arch.md#decisión']);
   });
 
+  it('keeps a short section and leaves out one with only its heading', () => {
+    const s = chunkMarkdown(
+      'docs/a.md',
+      '# Arranque\n\nCómo arranca.\n\n## Vacía\n\n---\n\n## Puerto\n\nEl 47400.\n',
+    );
+    expect(s.map((x) => x.anchor)).toEqual(['arranque', 'puerto']);
+    expect(s[1]!.summary).toBe('El 47400.');
+  });
+
   it('makes GitHub anchors and resolves relative links', () => {
     expect(slugify('ADR-0004 · Memoria: índice')).toBe('adr-0004--memoria-índice');
     expect(markdownLinks('docs/a/b.md', '[x](../c.md) [y](https://e.com) [z](#top)')).toEqual([
@@ -117,6 +127,31 @@ describe('sections', () => {
     );
     expect(rs.map((x) => x.anchor)).toEqual(['add', 'S', 'S-1', 'S.m']);
     expect(rs[0]!.summary).toBe('Suma.');
+  });
+
+  it('maps Go, Java and C#', async () => {
+    const go = await chunkCode(
+      'srv/server.go',
+      'package srv\n\n// Server sirve el puerto.\ntype Server struct{ port int }\n\n// Start arranca.\nfunc (s *Server) Start() error { return nil }\n\nfunc New(port int) *Server { return nil }\n\nconst Max = 3\n',
+    );
+    expect(go.map((x) => x.anchor)).toEqual(['Server', 'Server.Start', 'New', 'Max']);
+    expect(go[0]!.summary).toBe('Server sirve el puerto.');
+    expect(go[1]!.summary).toBe('Start arranca.');
+    const java = await chunkCode(
+      'src/Server.java',
+      'package a;\nimport x.Y;\n\n/** Un servidor. */\npublic class Server {\n  public Server() {}\n  /** Arranca. */\n  public void start(int port) { }\n}\ninterface Runner { void run(); }\n',
+    );
+    expect(java.map((x) => x.anchor)).toEqual(['Server', 'Server.start', 'Runner', 'Runner.run']);
+    expect(java[0]!.summary).toBe('Un servidor.');
+    expect(java[1]!.summary).toBe('Arranca.');
+    const cs = await chunkCode(
+      'App/Server.cs',
+      'using System;\nnamespace App.Core {\n  /// <summary>Un servidor.</summary>\n  public class Server {\n    public Server() {}\n    /// <summary>Arranca.</summary>\n    public void Start(int port) { }\n  }\n}\nnamespace Other;\npublic record P(int X);\npublic struct S { public int M() => 1; }\n',
+    );
+    expect(cs.map((x) => x.anchor)).toEqual(['Server', 'Server.Start', 'P', 'S', 'S.M']);
+    expect(cs[0]!.summary).toBe('Un servidor.');
+    expect(cs[1]!.summary).toBe('Arranca.');
+    expect(['a.go', 'B.java', 'C.cs'].every(indexable)).toBe(true);
   });
 
   it('indexes docs, code and config, but not dependencies or lock files', () => {
@@ -366,6 +401,23 @@ describe('Knowledge', () => {
     await new Promise((r) => setTimeout(r, 450));
     expect((await k.search('token daemon')).mode).toBe('hybrid');
     expect(queries).toEqual(['websocket', 'token daemon']);
+  });
+
+  it('clears once the fact listings the MEMORY view used to log', async () => {
+    const root = project(FILES);
+    const first = knowledge({ root, git: noGit });
+    first.logQuery({ tool: 'recall', query: '', hits: 0, tokens: 0, ms: 1 });
+    first.logQuery({ tool: 'recall', query: 'puerto', hits: 0, tokens: 0, ms: 1 });
+    first.close();
+    // An index from before the fix: its mark is not there yet.
+    const db = new DatabaseSync(join(root, '.radome', 'memory', 'index.db'));
+    db.exec("delete from meta where key = 'query_log_v2'");
+    db.close();
+    const k = knowledge({ root, git: noGit });
+    expect(k.stats().queries).toBe(1);
+    k.logQuery({ tool: 'recall', query: '', hits: 0, tokens: 0, ms: 1 });
+    k.close();
+    expect(knowledge({ root, git: noGit }).stats().queries).toBe(2);
   });
 
   it('remembers facts with provenance, recalls, promotes and forgets them', async () => {

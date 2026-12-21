@@ -576,6 +576,16 @@ export class WorkService {
   ): Promise<AgentRun> {
     const tf = readTaskFiles(root, task.id);
     const manifest = tf.manifest?.ok ? tf.manifest.value : undefined;
+    // The manifest is mandatory: without it a worker has no scope and RADOME nothing to check.
+    if (!manifest)
+      return Promise.reject(
+        new WorkError(
+          'precondition',
+          tf.manifest
+            ? `el manifiesto de ${task.id} no es válido: ${tf.manifest.ok ? '' : tf.manifest.error}`
+            : `la tarea ${task.id} no tiene manifiesto: rad analyze ${task.id}`,
+        ),
+      );
     const rel = relative(root, taskDir(root, task.id)).replace(/\\/g, '/');
     return this.host.ask({
       role: o.role,
@@ -584,8 +594,8 @@ export class WorkService {
       write: true,
       prompt: [
         `Implementa la tarea ${task.source === 'local' ? task.id : `#${task.id}`}: «${task.title}».`,
-        `Sigue ${rel}/plan.md y cumple los criterios de ${rel}/manifest.yaml${manifest ? ` (${manifest.acceptance_criteria.map((c) => c.id).join(', ')})` : ''}.`,
-        `Toca solo estas rutas: ${manifest?.scope.join(', ') ?? 'las del plan'}. Escribe los tests de cada criterio.`,
+        `Sigue ${rel}/plan.md y cumple los criterios de ${rel}/manifest.yaml (${manifest.acceptance_criteria.map((c) => c.id).join(', ')}).`,
+        `Toca solo estas rutas: ${manifest.scope.join(', ')}. Escribe los tests de cada criterio.`,
         'No hagas commit ni push: RADOME hace el commit de lo que dejes y ejecuta la verificación.',
         ...(o.failures?.length
           ? ['La última verificación falló; arregla esto primero:', ...o.failures.map((f) => `- ${f}`)]
@@ -608,8 +618,9 @@ export class WorkService {
     );
     if (!dirty.length) return { committed: false, outside: [] };
     const tf = readTaskFiles(root, task.id);
-    const scope = tf.manifest?.ok ? tf.manifest.value.scope : undefined;
-    const outside = scope ? outOfScope(dirty, scope) : [];
+    // Without a manifest nothing is in scope: RADOME commits nothing it cannot check.
+    const scope = tf.manifest?.ok ? tf.manifest.value.scope : [];
+    const outside = outOfScope(dirty, scope);
     if (outside.length) return { committed: false, outside };
     await repo.git(['add', '-A', '--', '.', ':(exclude).radome/tasks/*/review.md']);
     await repo.git(['commit', '-q', '-m', mrTitle(task)]);

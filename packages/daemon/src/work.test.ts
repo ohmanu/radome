@@ -474,6 +474,27 @@ describe('sessions of removed worktrees', () => {
   });
 });
 
+describe('mandatory manifest', () => {
+  it('no worker and no commit for a task without a valid manifest', { timeout: 60_000 }, async () => {
+    const { daemon, fake, call } = await setup();
+    const dir = await project(call);
+    const task = { id: 'L9', title: 'Sin manifiesto', type: 'feat', source: 'local' } as const;
+    const runs = fake.runs.length;
+    await expect(daemon.work.implement(dir, task, { role: 'backend' })).rejects.toThrow(
+      /no tiene manifiesto: rad analyze L9/,
+    );
+    mkdirSync(join(dir, '.radome', 'tasks', 'L9'), { recursive: true });
+    writeFileSync(join(dir, '.radome', 'tasks', 'L9', 'manifest.yaml'), 'scope: 3\n');
+    await expect(daemon.work.implement(dir, task, { role: 'backend' })).rejects.toThrow(
+      /el manifiesto de L9 no es válido/,
+    );
+    expect(fake.runs.length).toBe(runs);
+    // Whatever is left in the checkout stays there: nothing is in the scope of no manifest.
+    writeFileSync(join(dir, 'suelto.ts'), 'export {};\n');
+    expect(await daemon.work.commitWork(dir, task)).toEqual({ committed: false, outside: ['suelto.ts'] });
+  });
+});
+
 describe('task folder of an issue', () => {
   it(
     'clears the files of another task with the same number before the analysis',

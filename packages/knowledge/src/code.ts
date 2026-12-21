@@ -21,7 +21,7 @@ interface TreeSitter {
   Language: { load(path: string): Promise<unknown> };
 }
 
-type Grammar = 'typescript' | 'tsx' | 'javascript' | 'python' | 'rust';
+type Grammar = 'typescript' | 'tsx' | 'javascript' | 'python' | 'rust' | 'go' | 'java' | 'c-sharp';
 
 const GRAMMAR: Record<string, Grammar> = {
   '.ts': 'typescript',
@@ -34,6 +34,9 @@ const GRAMMAR: Record<string, Grammar> = {
   '.jsx': 'javascript',
   '.py': 'python',
   '.rs': 'rust',
+  '.go': 'go',
+  '.java': 'java',
+  '.cs': 'c-sharp',
 };
 
 export const grammarFor = (path: string): Grammar | undefined =>
@@ -108,6 +111,28 @@ const DECLS: Record<Grammar, Set<string>> = {
     'mod_item',
     'macro_definition',
   ]),
+  go: new Set([
+    'function_declaration',
+    'method_declaration',
+    'type_declaration',
+    'const_declaration',
+    'var_declaration',
+  ]),
+  java: new Set([
+    'class_declaration',
+    'interface_declaration',
+    'enum_declaration',
+    'record_declaration',
+    'annotation_type_declaration',
+  ]),
+  'c-sharp': new Set([
+    'class_declaration',
+    'interface_declaration',
+    'struct_declaration',
+    'enum_declaration',
+    'record_declaration',
+    'delegate_declaration',
+  ]),
 };
 DECLS.tsx = DECLS.typescript;
 
@@ -145,6 +170,11 @@ const cleanDoc = (doc: string) =>
     .replace(/^\s*(\/\*\*?|\*\/|\*|\/\/\/?|#|"""|''')/gm, '')
     .replace(/\*\/\s*$/g, '')
     .replace(/"""|'''/g, '')
+    // C# XML doc: the text, without its tags.
+    .replace(
+      /<\/?(summary|remarks|returns|value|para|example)>|<(param|typeparam|see|seealso)\b[^>]*\/?>|<\/(param|typeparam|see)>/g,
+      '',
+    )
     .split('\n')
     .filter((l) => !/^\s*[-=#*~_]{3,}\s*$/.test(l))
     .join('\n')
@@ -165,6 +195,9 @@ function signatureOf(node: TsNode, g: Grammar): string {
 function nameOf(node: TsNode): string | undefined {
   const n = node.childForFieldName('name') ?? node.childForFieldName('type');
   if (n) return n.text;
+  // Go: type, const and var declarations name their first spec.
+  const spec = kids(node).find((c) => /^(type|const|var)_spec$/.test(c.type));
+  if (spec) return spec.childForFieldName('name')?.text;
   // const a = …, b = …: the first declarator.
   const decl = kids(node).find((c) => c.type === 'variable_declarator');
   return decl?.childForFieldName('name')?.text;
@@ -180,6 +213,12 @@ function symbols(root: TsNode, g: Grammar): Sym[] {
     if (g === 'python' && decl.type === 'decorated_definition')
       target = decl.childForFieldName('definition') ?? decl;
     let name = nameOf(target);
+    if (g === 'go' && target.type === 'method_declaration') {
+      // func (s *Server) Start(): Server.Start
+      const recv = target.childForFieldName('receiver');
+      const ty = /[\w.]+(?=\s*(\[[^\]]*\])?\s*\)$)/.exec(recv?.text ?? '')?.[0];
+      if (ty) name = `${ty}.${name}`;
+    }
     if (target.type === 'impl_item') {
       const trait = target.childForFieldName('trait')?.text;
       const ty = target.childForFieldName('type')?.text;
@@ -211,8 +250,14 @@ function symbols(root: TsNode, g: Grammar): Sym[] {
         ? new Set(['function_definition', 'decorated_definition'])
         : g === 'rust'
           ? new Set(['function_item'])
-          : new Set(['method_definition', 'abstract_method_signature', 'method_signature']);
-    if (/class|impl_item|trait_item/.test(target.type))
+          : g === 'java' || g === 'c-sharp'
+            ? new Set(['method_declaration'])
+            : new Set(['method_definition', 'abstract_method_signature', 'method_signature']);
+    const container =
+      g === 'java' || g === 'c-sharp'
+        ? /^(class|interface|struct|record|enum)_declaration$/
+        : /class|impl_item|trait_item/;
+    if (container.test(target.type))
       for (const m of kids(body))
         if (memberTypes.has(m.type)) {
           const def =
@@ -231,7 +276,10 @@ function symbols(root: TsNode, g: Grammar): Sym[] {
           });
         }
   };
-  for (const n of kids(root)) {
+  const top = (n: TsNode): TsNode[] =>
+    // C#: what a namespace holds (a file-scoped one leaves it at the top level).
+    n.type === 'namespace_declaration' ? kids(n.childForFieldName('body')).flatMap(top) : [n];
+  for (const n of kids(root).flatMap(top)) {
     if (n.type === 'export_statement') {
       const decl = n.childForFieldName('declaration') ?? kids(n).find((c) => DECLS[g].has(c.type));
       if (decl && DECLS[g].has(decl.type)) add(n, decl);

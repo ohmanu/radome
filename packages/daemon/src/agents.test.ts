@@ -625,6 +625,19 @@ describe('shared memory', () => {
     expect(
       ((await call('memory.recall', { dir, topic: 'puerto' })).result!['facts'] as unknown[]).length,
     ).toBe(1);
+    // The MEMORY view lists the facts on every query: its listing is no query, or it would loop.
+    const queries = () =>
+      sent.filter(
+        (m) =>
+          m.method === 'rad.event' &&
+          (m.params as { type: string; tool?: string }).type === 'memory.query' &&
+          (m.params as { tool?: string }).tool === 'recall',
+      ).length;
+    const before = queries();
+    await call('memory.recall', { dir, limit: 50 });
+    expect(queries()).toBe(before);
+    await call('memory.recall', { dir, topic: 'puerto' });
+    expect(queries()).toBe(before + 1);
     expect((await call('memory.forget', { dir, id: 'f-1' })).result).toMatchObject({ id: 'f-1' });
     const actions = sent
       .filter((m) => m.method === 'rad.event' && (m.params as { type: string }).type === 'memory.fact')

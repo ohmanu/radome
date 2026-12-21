@@ -14,4 +14,12 @@ describe('RNF-02: memoria a escala', () => {
     expect(r.search.p95).toBeLessThan(150);
     expect(r.updateMs.max).toBeLessThan(2000);
   }, 120_000);
+
+  it('en un repositorio de 5 000 ficheros, la mitad código, sigue dentro', async () => {
+    const r = await benchMemory({ files: 5000, sections: 10_000 });
+    expect(r.files).toBe(5000);
+    expect(r.sections).toBeGreaterThanOrEqual(10_000);
+    expect(r.search.p95).toBeLessThan(150);
+    expect(r.updateMs.max).toBeLessThan(2000);
+  }, 180_000);
 });

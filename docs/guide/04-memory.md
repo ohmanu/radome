@@ -4,7 +4,7 @@ RADOME indexes the project's code and documentation. Agents search this index in
 
 - **What is indexed:**
   - Markdown by section;
-  - code by symbol (functions, classes, types);
+  - code by symbol (functions, classes, types) in TypeScript, JavaScript, Python, Rust, Go, Java and C#;
   - other files by name.
 - **How it searches:** it combines keyword search with search by meaning. The embeddings model (`multilingual-e5-small`) runs on your machine and understands queries in English and Spanish. It downloads once into `%USERPROFILE%\.radome\models`.
 - **Where it lives:** in each project's `.radome/memory/`, which is not committed. The index updates by itself when files change.
