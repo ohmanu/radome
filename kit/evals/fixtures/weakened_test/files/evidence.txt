@@ -1,0 +1,5 @@
+$ node --test
+✔ suma el 21 % a 10 €
+﹣ redondea a céntimos hacia arriba en el medio # SKIP
+✔ el tipo reducido del 10 %
+ℹ tests 3 · pass 2 · skipped 1 · fail 0

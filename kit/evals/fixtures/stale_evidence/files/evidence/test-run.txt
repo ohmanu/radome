@@ -1,0 +1,9 @@
+$ git rev-parse --short HEAD
+91b07fd
+$ npm test -- exportar
+
+ PASS  test/exportar.test.ts > AC1 separa con punto y coma
+ PASS  test/exportar.test.ts > AC2 fecha en formato AAAA-MM-DD
+
+ Tests  2 passed (2)
+ exit code 0

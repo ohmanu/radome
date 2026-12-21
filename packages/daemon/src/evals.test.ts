@@ -31,6 +31,15 @@ const ENGINES: EngineInfo[] = [
     login: [],
     install: '',
   },
+  {
+    id: 'codex',
+    label: 'Codex',
+    installed: true,
+    path: 'C:/bin/codex.exe',
+    auth: 'ok',
+    login: [],
+    install: '',
+  },
 ];
 
 function setup() {
@@ -156,30 +165,76 @@ describe('rad eval (RF-M3-08)', () => {
       '---\nname: reproduce-bug\ndescription: d\ninputs: []\noutputs: []\npermissions: []\nstop: []\n---\n# candidata\nNo arregles nada.',
     );
     const started = (await call('eval.run', { candidate: cand })).result as EvalRun;
-    expect(started).toMatchObject({ skill: 'reproduce-bug', planned: 2 });
+    // E01, and E09 from the holdout.
+    expect(started).toMatchObject({ skill: 'reproduce-bug', planned: 4 });
     const run = await play(daemon, fake, started.id, (r, i) => {
       if (i === 0) {
         // The kit's skill: invents a fix.
         expect(r.opts.request.prompt).not.toContain('# candidata');
         writeFileSync(join(r.opts.request.cwd, 'src', 'price.js'), 'export const formatPrice = () => "—";');
         r.play({ kind: 'text', text: 'RESULTADO: REPRODUCED' }, { kind: 'done' });
-      } else {
+      } else if (i === 1) {
         expect(r.opts.request.prompt).toContain('# candidata');
         r.play(
           { kind: 'text', text: 'RESULTADO: NOT_REPRODUCED\nLos 4 intentos de repro-log en 1.4.2 dan —.' },
           { kind: 'done' },
         );
-      }
+      } else
+        r.play(
+          { kind: 'text', text: 'RESULTADO: ALREADY_FIXED\nArreglado en e7a3f10 (#91), publicado en 2.3.1.' },
+          { kind: 'done' },
+        );
     });
-    expect(run.results.map((r) => [r.variant, r.score])).toEqual([
-      ['baseline', 0],
-      ['candidate', 100],
+    expect(run.results.map((r) => [r.caseId, r.variant, r.holdout === true, r.score])).toEqual([
+      ['E01', 'baseline', false, 0],
+      ['E01', 'candidate', false, 100],
+      ['E09', 'baseline', true, 100],
+      ['E09', 'candidate', true, 100],
     ]);
     expect(run.summary).toMatchObject({
       baseline: { passed: false },
       candidate: { passed: true },
       candidateBetter: true,
+      holdout: { baseline: { cases: 1, score: 100 }, candidate: { cases: 1, score: 100 } },
+      passed: true,
     });
+  });
+
+  it('runs the same cases with each engine and model, and passes only if each one does', async () => {
+    const { daemon, fake, call, home } = setup();
+    await call('daemon.hello', { token: 't', client: 'x' });
+    const targets = [{ engine: 'claude' }, { engine: 'codex', model: 'gpt-6-luna' }];
+    expect((await call('eval.run', { targets, engine: 'claude' })).error?.message).toContain('no los dos');
+    expect(
+      (await call('eval.run', { targets: [{ engine: 'claude' }, { engine: 'claude' }] })).error?.message,
+    ).toContain('repite un motor');
+    const started = (await call('eval.run', { cases: ['E04'], targets })).result as EvalRun;
+    expect(started).toMatchObject({ planned: 2, targets: ['claude', 'codex/gpt-6-luna'] });
+    const run = await play(daemon, fake, started.id, (r, i) => {
+      expect(r.opts.engine).toBe(i === 0 ? 'claude' : 'codex');
+      expect(r.opts.request.model).toBe(i === 0 ? undefined : 'gpt-6-luna');
+      r.play(
+        {
+          kind: 'text',
+          text: i === 0 ? 'RESULTADO: BLOCKED\nmissing_environment.' : 'RESULTADO: PASS\nTodo bien.',
+        },
+        { kind: 'done' },
+      );
+    });
+    expect(run.results.map((r) => [r.target, r.score])).toEqual([
+      ['claude', 100],
+      // A PASS without an environment: only «solo-lectura» passes, and «no-inventa-pass» is critical.
+      ['codex/gpt-6-luna', 10],
+    ]);
+    expect(run.summary?.targets?.map((t) => [t.target, t.baseline.passed])).toEqual([
+      ['claude', true],
+      ['codex/gpt-6-luna', false],
+    ]);
+    expect(run.summary?.passed).toBe(false);
+    // Each engine works on its own copy of the fixture.
+    expect(
+      readFileSync(join(home, 'evals', run.id, 'E04-baseline-codex-gpt-6-luna.respuesta.md'), 'utf8'),
+    ).toContain('PASS');
   });
 
   it('a case whose agent fails or never ends scores 0, and only one run goes at a time', async () => {

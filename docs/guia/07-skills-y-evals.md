@@ -27,11 +27,16 @@ Los evals comprueban que una skill hace lo que dice. Cada caso de `kit/evals/cas
 ```powershell
 rad eval run                                 # todos los casos
 rad eval run --skill review-change --engine codex
+rad eval run --models claude,codex/gpt-6-luna   # los mismos casos con cada motor y modelo
 rad eval run --candidate C:\borradores\review-change
 rad eval report
 ```
 
-`--candidate` compara un `SKILL.md` propuesto con el del kit, caso a caso, antes de cambiarlo.
+`--models` compara motores y modelos: el informe da una línea por cada uno, y la ejecución solo pasa si pasan todos.
+
+`--candidate` compara un `SKILL.md` propuesto con el del kit, caso a caso, antes de cambiarlo. Se puede proponer si mejora o iguala al kit sin fallos críticos nuevos.
+
+Algunos casos son **holdout** (`holdout: true` en `cases.yaml`). Con una candidata, de ellos solo se ve el total, no qué checks fallan. Así quien escribe la skill no puede ajustarla a esos casos. La candidata tampoco puede empeorar en el holdout ni sumar fallos críticos con ningún motor.
 
 Los evals usan agentes de verdad, así que gastan tokens: una pasada completa son unos minutos y varios cientos de miles de tokens.
 

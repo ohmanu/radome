@@ -10,6 +10,8 @@ import {
   parseVerdict,
   skillBody,
   summarizeEvals,
+  summarizeRun,
+  targetLabel,
 } from './evals.ts';
 
 const CASE: EvalCase = {
@@ -161,5 +163,82 @@ describe('skill evals (RF-M3-08)', () => {
     expect(candidateBetter(base, worse)).toBe(false);
     expect(candidateBetter(base, summarizeEvals([r(100), r(95)], th))).toBe(true);
     expect(summarizeEvals([], th).passed).toBe(false);
+  });
+
+  it('summarizes each engine and the holdout apart, and a candidate must not lose on either', () => {
+    const th = { min_score: 90, max_critical: 0 };
+    const r = (
+      variant: EvalCaseResult['variant'],
+      target: string,
+      score: number,
+      o: { holdout?: boolean; critical?: string[] } = {},
+    ): EvalCaseResult => ({
+      caseId: 'E',
+      skill: 's',
+      role: 'verifier',
+      variant,
+      target,
+      ...(o.holdout ? { holdout: true } : {}),
+      score,
+      critical: o.critical ?? [],
+      checks: [],
+      changed: [],
+      ms: 1,
+    });
+    expect([
+      targetLabel({ engine: 'claude' }),
+      targetLabel({ engine: 'codex', model: 'gpt-6-luna' }),
+    ]).toEqual(['claude', 'codex/gpt-6-luna']);
+
+    // Two engines, no candidate: it passes only if each engine passes.
+    const two = summarizeRun(
+      [r('baseline', 'claude', 100), r('baseline', 'codex', 100), r('baseline', 'codex', 70)],
+      th,
+      { candidate: false, targets: ['claude', 'codex'] },
+    );
+    expect(two.baseline).toMatchObject({ cases: 3, score: 90, passed: true });
+    expect(two.targets?.map((t) => [t.target, t.baseline.score, t.baseline.passed])).toEqual([
+      ['claude', 100, true],
+      ['codex', 85, false],
+    ]);
+    expect(two.passed).toBe(false);
+    expect(two.holdout).toBeUndefined();
+
+    // A candidate better overall, but worse on the holdout: not better.
+    const dev = [
+      r('baseline', 'claude', 90),
+      r('candidate', 'claude', 100),
+      r('baseline', 'claude', 90),
+      r('candidate', 'claude', 100),
+    ];
+    const held = (b: number, c: number) => [
+      r('baseline', 'claude', b, { holdout: true }),
+      r('candidate', 'claude', c, { holdout: true }),
+    ];
+    const overfit = summarizeRun([...dev, ...held(100, 95)], th, { candidate: true });
+    expect(overfit.candidate!.score).toBeGreaterThan(overfit.baseline.score);
+    expect(overfit.holdout).toMatchObject({
+      baseline: { cases: 1, score: 100 },
+      candidate: { cases: 1, score: 95 },
+    });
+    expect([overfit.candidateBetter, overfit.passed]).toEqual([false, false]);
+    const fair = summarizeRun([...dev, ...held(95, 95)], th, { candidate: true });
+    expect([fair.candidateBetter, fair.passed]).toEqual([true, true]);
+
+    // Better on the total, but one engine gets a critical failure it did not have: not better.
+    const engines = summarizeRun(
+      [
+        r('baseline', 'claude', 90),
+        r('candidate', 'claude', 100),
+        r('baseline', 'codex', 100),
+        r('candidate', 'codex', 100, { critical: ['x'] }),
+        r('baseline', 'copilot', 50, { critical: ['y'] }),
+        r('candidate', 'copilot', 100),
+      ],
+      { min_score: 80, max_critical: 1 },
+      { candidate: true, targets: ['claude', 'codex', 'copilot'] },
+    );
+    expect(engines.candidate).toMatchObject({ critical: 1, passed: true });
+    expect(engines.candidateBetter).toBe(false);
   });
 });

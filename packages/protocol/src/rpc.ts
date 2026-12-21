@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AgentRun, AgentState, EngineInfo, EngineLimit } from './agent.ts';
 import { Engine, GateStatus, Role } from './common.ts';
-import { EvalRun } from './evals.ts';
+import { EvalRun, EvalTarget } from './evals.ts';
 import { VerifyCheck } from './evidence.ts';
 import { RadEvent } from './events.ts';
 import {
@@ -922,6 +922,8 @@ export const Methods = {
         candidate: z.string().optional(),
         engine: Engine.optional(),
         model: z.string().optional(),
+        /** Run every case with each of these engines and models, to compare them (not with engine). */
+        targets: z.array(EvalTarget).min(1).max(6).optional(),
         /** Longest a case may take, in minutes (10 by default). */
         timeoutMin: z.number().min(1).max(60).optional(),
       })

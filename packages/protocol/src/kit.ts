@@ -306,6 +306,11 @@ export const EvalCase = z.strictObject({
   expected: z.array(z.string().regex(/^[A-Z_]+$/)).min(1),
   /** The failure this case exists to catch, in words. */
   critical_failure: z.string().min(1),
+  /**
+   * Kept apart to judge a candidate skill: it must not do worse here, and a candidate's report
+   * shows only the total of these cases, so whoever writes the skill cannot tune it to them.
+   */
+  holdout: z.boolean().optional(),
   checks: z.array(EvalCheck).min(1),
 });
 export type EvalCase = z.infer<typeof EvalCase>;

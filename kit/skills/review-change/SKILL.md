@@ -19,7 +19,7 @@ memory: { search_first: true, remember: [decisions, blockers] }
 5. Separar hechos de sospechas.
 
 ## Salida
-Lista priorizada de hallazgos y veredicto (approve / changes_requested).
+Lista priorizada de hallazgos y un veredicto de los criterios: PASS si no hay ningún blocker ni major (el cambio es apto aunque queden minors), FAIL si hay alguno (no apto) y BLOCKED si falta lo necesario para revisar. Un hallazgo que no se puede comprobar es una sospecha: va como minor, no impide el PASS.
 
 ## Criterios
 - PASS: salida completa y comprobable.

@@ -14,9 +14,9 @@ memory: { search_first: true, remember: [decisions, blockers] }
 ## Procedimiento
 1. Clasificar la causa.
 2. Preferir API, lint o test si es automatizable.
-3. Diseñar casos A/B y holdout.
-4. Comparar resultados ciegos, coste y latencia.
-5. Proponer el cambio solo si mejora sin fallos críticos.
+3. Diseñar casos A/B en `kit/evals/cases.yaml`. No leer los casos con `holdout: true` ni sus fixtures: sirven para comprobar que la mejora no se ajusta solo a los casos que ves.
+4. Comparar con `rad eval run --candidate <carpeta>`, mejor con varios motores (`--models`): resultados, coste y latencia. Del holdout solo sale el total.
+5. Proponer el cambio solo si `rad eval` dice que la candidata mejora: sin fallos críticos nuevos, sin empeorar en el holdout ni con ningún motor.
 
 ## Salida
 Comparación de evals y MR separado al kit.

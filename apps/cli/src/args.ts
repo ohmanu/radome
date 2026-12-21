@@ -57,6 +57,7 @@ const VALUED = new Set([
   'skill',
   'case',
   'candidate',
+  'models',
   'timeout',
 ]);
 

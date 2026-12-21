@@ -1,0 +1,5 @@
+$ git log --oneline -4
+e7a3f10 (HEAD -> main, tag: v2.3.1) fix: el buscador ignora las tildes (#91)
+b2c9d44 (tag: v2.3.0) feat: filtros por fecha
+8f1e0a2 docs: guía del buscador
+53ad7c9 feat: buscador

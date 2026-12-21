@@ -3,14 +3,14 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { join, relative, resolve, sep } from 'node:path';
 import { frontmatter, type Kit } from '@radome/config';
 import {
-  candidateBetter,
   changedFiles,
   evalPrompt,
   evalRole,
   gradeCase,
   isFinished,
   skillBody,
-  summarizeEvals,
+  summarizeRun,
+  targetLabel,
 } from '@radome/core';
 import {
   RpcErrorCode,
@@ -20,6 +20,7 @@ import {
   type EvalCase,
   type EvalCaseResult,
   type EvalRun,
+  type EvalTarget,
   type EvalVariant,
   type MethodParams,
   type Role,
@@ -160,6 +161,14 @@ export class EvalService {
         `ningún caso de evals/cases.yaml coincide${skill ? ` con la skill ${skill}` : ''}`,
       );
 
+    if (p.targets?.length && (p.engine || p.model))
+      throw new RpcFailure(RpcErrorCode.InvalidParams, 'usa --models o --engine/--model, no los dos');
+    const targets: EvalTarget[] = p.targets?.length
+      ? p.targets
+      : [{ engine: p.engine!, ...(p.model ? { model: p.model } : {}) }];
+    const labels = p.targets?.length ? targets.map(targetLabel) : undefined;
+    if (labels && new Set(labels).size !== labels.length)
+      throw new RpcFailure(RpcErrorCode.InvalidParams, `--models repite un motor: ${labels.join(', ')}`);
     const variants: EvalVariant[] = candidate ? ['baseline', 'candidate'] : ['baseline'];
     const now = this.host.now();
     let id = `ev-${stamp(now)}`;
@@ -172,14 +181,15 @@ export class EvalService {
       ...(candidate ? { candidate: candidate.dir } : {}),
       ...(p.engine ? { engine: p.engine } : {}),
       ...(p.model ? { model: p.model } : {}),
+      ...(labels ? { targets: labels } : {}),
       thresholds: suite.thresholds,
-      planned: cases.length * variants.length,
+      planned: cases.length * variants.length * targets.length,
       results: [],
     };
     this.current = run;
     mkdirSync(join(this.dir, id), { recursive: true });
     this.save();
-    void this.execute(run, cases, variants, candidate?.body, p).catch((e: unknown) => {
+    void this.execute(run, cases, variants, targets, candidate?.body, p).catch((e: unknown) => {
       run.state = 'failed';
       run.error = e instanceof Error ? e.message : String(e);
       this.finish(run);
@@ -194,12 +204,10 @@ export class EvalService {
 
   private finish(run: EvalRun) {
     run.finishedAt = new Date(this.host.now()).toISOString();
-    const of = (v: EvalVariant) => run.results.filter((r) => r.variant === v);
-    const baseline = summarizeEvals(of('baseline'), run.thresholds);
-    if (run.candidate) {
-      const candidate = summarizeEvals(of('candidate'), run.thresholds);
-      run.summary = { baseline, candidate, candidateBetter: candidateBetter(baseline, candidate) };
-    } else run.summary = { baseline };
+    run.summary = summarizeRun(run.results, run.thresholds, {
+      candidate: run.candidate !== undefined,
+      targets: run.targets,
+    });
     this.save();
   }
 
@@ -207,6 +215,7 @@ export class EvalService {
     run: EvalRun,
     cases: EvalCase[],
     variants: EvalVariant[],
+    targets: EvalTarget[],
     candidateBody: string | undefined,
     p: NonNullable<MethodParams<'eval.run'>>,
   ) {
@@ -214,15 +223,16 @@ export class EvalService {
     const base = join(this.dir, run.id);
     const session = this.host.openSession(`evals ${run.id}`, base);
     try {
-      for (const c of cases)
-        for (const variant of variants) {
-          const body =
-            variant === 'candidate' && candidateBody !== undefined
-              ? candidateBody
-              : skillBody(readFileSync(join(this.host.kitDir(), 'skills', c.skill, 'SKILL.md'), 'utf8'));
-          run.results.push(await this.runCase(run, c, variant, body, kit, session, p));
-          this.save();
-        }
+      for (const target of targets)
+        for (const c of cases)
+          for (const variant of variants) {
+            const body =
+              variant === 'candidate' && candidateBody !== undefined
+                ? candidateBody
+                : skillBody(readFileSync(join(this.host.kitDir(), 'skills', c.skill, 'SKILL.md'), 'utf8'));
+            run.results.push(await this.runCase(run, c, variant, target, body, kit, session, p));
+            this.save();
+          }
       run.state = 'done';
     } finally {
       this.host.closeSession(session);
@@ -234,6 +244,7 @@ export class EvalService {
     run: EvalRun,
     c: EvalCase,
     variant: EvalVariant,
+    target: EvalTarget,
     body: string,
     kit: Kit,
     sessionId: string,
@@ -241,7 +252,14 @@ export class EvalService {
   ): Promise<EvalCaseResult> {
     const role = (evalRole(c, kit.roles) ?? 'verifier') as Role;
     const fixture = join(this.host.kitDir(), 'evals', 'fixtures', c.fixture);
-    const cwd = join(this.host.home, 'evals', run.id, `${c.id}-${variant}`);
+    const label = run.targets ? targetLabel(target) : undefined;
+    // One folder per case, variant and engine: `E01-baseline` or `E01-baseline-codex-gpt-6-luna`.
+    const cwd = join(
+      this.host.home,
+      'evals',
+      run.id,
+      `${c.id}-${variant}${label ? `-${label.replace(/[^\w.-]+/g, '-')}` : ''}`,
+    );
     cpSync(join(fixture, 'files'), cwd, { recursive: true });
     const before = snapshot(cwd).hashes;
     const started = this.host.now();
@@ -251,6 +269,8 @@ export class EvalService {
         skill: c.skill,
         role,
         variant,
+        ...(label ? { target: label } : {}),
+        ...(c.holdout ? { holdout: true } : {}),
         changed: [],
         ms: this.host.now() - started,
         ...o,
@@ -268,8 +288,8 @@ export class EvalService {
         role,
         sessionId,
         cwd,
-        engine: p.engine,
-        model: p.model,
+        engine: target.engine,
+        model: target.model,
         write: c.write === true,
       });
     } catch (e) {

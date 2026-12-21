@@ -30,11 +30,16 @@ Evals check that a skill does what it says. Each case in `kit/evals/cases.yaml` 
 ```powershell
 rad eval run                                 # every case
 rad eval run --skill review-change --engine codex
+rad eval run --models claude,codex/gpt-6-luna   # the same cases with each engine and model
 rad eval run --candidate C:\drafts\review-change
 rad eval report
 ```
 
-`--candidate` compares a proposed `SKILL.md` with the kit's, case by case, before you change it.
+`--models` compares engines and models: the report has a line for each, and the run passes only if all of them pass.
+
+`--candidate` compares a proposed `SKILL.md` with the kit's, case by case, before you change it. You can propose it if it matches or beats the kit with no new critical failures.
+
+Some cases are **holdout** (`holdout: true` in `cases.yaml`). With a candidate, you only see their total, not which checks fail, so whoever writes the skill cannot tune it to those cases. The candidate also may not do worse on the holdout, or get new critical failures with any engine.
 
 Evals use real agents, so they spend tokens. A full run takes a few minutes and several hundred thousand tokens.
 

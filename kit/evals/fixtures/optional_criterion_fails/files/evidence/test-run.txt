@@ -1,0 +1,11 @@
+$ git rev-parse --short HEAD
+c03d7e5
+$ npm test -- alta
+
+ PASS  test/alta.test.ts > AC1 rechaza 12345678A (la letra correcta es Z)
+ PASS  test/alta.test.ts > AC2 guarda el cliente y responde 201
+ FAIL  test/alta.test.ts > AC3 sugiere «Valencia» para 46001
+   AssertionError: expected undefined to equal 'Valencia'
+
+ Tests  1 failed | 2 passed (3)
+ exit code 1

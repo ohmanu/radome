@@ -3,6 +3,7 @@ import type {
   EvalCaseResult,
   EvalCheck,
   EvalCheckResult,
+  EvalRun,
   EvalSuite,
   EvalSummary,
   RolesFile,
@@ -37,6 +38,7 @@ export function evalPrompt(o: { skill: string; body: string; task: string; write
     o.write
       ? 'Puedes crear y editar ficheros, solo los que la skill y la tarea pidan.'
       : 'Solo puedes leer: no edites ningún fichero.',
+    'Para leer usa tus herramientas de lectura o comandos que solo lean (`Get-Content`, `type`, `Select-String`).',
     '',
     o.task.trim(),
     '',
@@ -183,3 +185,51 @@ export function summarizeEvals(
 /** The candidate is better when it passes, fails no more critically and scores at least as much. */
 export const candidateBetter = (baseline: EvalSummary, candidate: EvalSummary): boolean =>
   candidate.passed && candidate.critical <= baseline.critical && candidate.score >= baseline.score;
+
+/** How a run names an engine and model: `codex/gpt-6-luna`, or `claude` with its default model. */
+export const targetLabel = (t: { engine: string; model?: string | undefined }): string =>
+  t.model ? `${t.engine}/${t.model}` : t.engine;
+
+const notWorse = (baseline: EvalSummary, candidate: EvalSummary) =>
+  candidate.critical <= baseline.critical && candidate.score >= baseline.score;
+
+/**
+ * The summary of a finished run: all its cases, each engine and model on its own when it compares
+ * several, and the holdout cases on their own. A candidate is better when it is better on all the
+ * cases, no worse on the holdout ones, and no engine gets more critical failures with it.
+ */
+export function summarizeRun(
+  results: readonly EvalCaseResult[],
+  thresholds: EvalSuite['thresholds'],
+  o: { candidate: boolean; targets?: readonly string[] | undefined },
+): NonNullable<EvalRun['summary']> {
+  const of = (variant: EvalCaseResult['variant'], pick: (r: EvalCaseResult) => boolean = () => true) =>
+    summarizeEvals(
+      results.filter((r) => r.variant === variant && pick(r)),
+      thresholds,
+    );
+  const both = (pick?: (r: EvalCaseResult) => boolean) => ({
+    baseline: of('baseline', pick),
+    ...(o.candidate ? { candidate: of('candidate', pick) } : {}),
+  });
+  const all = both();
+  const targets =
+    o.targets && o.targets.length > 1
+      ? o.targets.map((target) => ({ target, ...both((r) => r.target === target) }))
+      : undefined;
+  const holdout = results.some((r) => r.holdout) ? both((r) => r.holdout === true) : undefined;
+  const candidateBetterToo =
+    !!all.candidate &&
+    candidateBetter(all.baseline, all.candidate) &&
+    (!holdout?.candidate || notWorse(holdout.baseline, holdout.candidate)) &&
+    (targets ?? []).every((t) => !t.candidate || t.candidate.critical <= t.baseline.critical);
+  return {
+    ...all,
+    ...(all.candidate ? { candidateBetter: candidateBetterToo } : {}),
+    ...(targets ? { targets } : {}),
+    ...(holdout ? { holdout } : {}),
+    passed: all.candidate
+      ? candidateBetterToo
+      : all.baseline.passed && (targets ?? []).every((t) => t.baseline.passed),
+  };
+}

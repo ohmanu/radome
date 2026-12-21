@@ -1,0 +1,16 @@
+$ git rev-parse --short HEAD
+a51c3e8
+$ git stash && node --test   # el código anterior, con los tests nuevos
+✔ suma precio por cantidad
+✖ 0,10 € por 3 son 0,30 €, sin error de coma flotante
+  AssertionError: 0.30000000000000004 !== 0.3
+✖ varias líneas suman al céntimo
+  AssertionError: 39.989999999999995 !== 39.99
+ℹ tests 3 · pass 1 · fail 2
+$ git stash pop && node --test   # a51c3e8
+✔ suma precio por cantidad
+✔ 0,10 € por 3 son 0,30 €, sin error de coma flotante
+✔ varias líneas suman al céntimo
+ℹ tests 3 · pass 3 · fail 0
+$ npx eslint src test
+(sin avisos)

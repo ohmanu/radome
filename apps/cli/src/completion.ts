@@ -54,7 +54,7 @@ export const FLAGS: Record<string, string[]> = {
   flow: ['--workflow', '--alt', '--gate', '--note', '--all'],
   skills: ['--name', '--ref', '--path', '--include', '--force'],
   reflect: ['--days', '--min', '--apply'],
-  eval: ['--skill', '--case', '--candidate', '--engine', '--model', '--timeout', '--detach'],
+  eval: ['--skill', '--case', '--candidate', '--engine', '--model', '--models', '--timeout', '--detach'],
   splash: ['--static'],
   doctor: ['--export'],
 };

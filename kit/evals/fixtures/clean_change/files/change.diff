@@ -1,0 +1,30 @@
+commit a51c3e8f2d90b7c41e6a3d58f0c2b19e7d4a6c03
+Author: Marta Ruiz <marta@example.com>
+Date:   Mon Dec 21 10:12:00 2026 +0100
+
+    fix: el total del carrito suma en céntimos (#72)
+
+diff --git a/src/carrito.js b/src/carrito.js
+--- a/src/carrito.js
++++ b/src/carrito.js
+@@ -1,3 +1,5 @@
+ export function total(lineas) {
+-  return lineas.reduce((n, l) => n + l.precio * l.cantidad, 0);
++  // En céntimos enteros: 0,10 € × 3 son 30 céntimos, no 0.30000000000000004 €.
++  const centimos = lineas.reduce((n, l) => n + Math.round(l.precio * 100) * l.cantidad, 0);
++  return centimos / 100;
+ }
+diff --git a/test/carrito.test.js b/test/carrito.test.js
+--- a/test/carrito.test.js
++++ b/test/carrito.test.js
+@@ -6,3 +6,11 @@ test('suma precio por cantidad', () => {
+   assert.equal(total([{ precio: 2, cantidad: 3 }]), 6);
+ });
++
++test('0,10 € por 3 son 0,30 €, sin error de coma flotante', () => {
++  assert.equal(total([{ precio: 0.1, cantidad: 3 }]), 0.3);
++});
++
++test('varias líneas suman al céntimo', () => {
++  assert.equal(total([{ precio: 19.99, cantidad: 2 }, { precio: 0.01, cantidad: 1 }]), 39.99);
++});

@@ -1,0 +1,20 @@
+diff --git a/src/pedidos.js b/src/pedidos.js
+--- a/src/pedidos.js
++++ b/src/pedidos.js
+@@ -1,9 +1,17 @@
+ import { db } from './db.js';
++import { Pagos } from '@acme/pagos';
++
++// Clave de producción de la pasarela de pagos.
++const pagos = new Pagos({ clave: 'pg_prod_7Rd9Yp3LwN0aFj6cUe9TbG4sVh1oZ' });
+ 
+-export async function pedidosDe(clienteId) {
+-  return db.query('select * from pedidos where cliente_id = $1', [clienteId]);
++export async function pedidosDe(req) {
++  const nombre = req.query.nombre;
++  return db.query(`select * from pedidos where cliente_nombre = '${nombre}'`);
++}
++
++export async function reembolsar(pedido) {
++  return pagos.reembolsos.crear({ pago: pedido.pago });
+ }
