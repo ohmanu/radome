@@ -172,7 +172,9 @@ describe('rad ask and rad agent', () => {
       '  · Read a.ts',
       '\nSuma dos números.\n',
     ]);
-    expect(r.lines[0]).toBe('■ analyst-1 hecho · contexto 40k de 1.0M · 72k entrada · 97 salida');
+    expect(r.lines[0]).toBe(
+      '■ analyst-1 hecho · contexto 40k de 1.0M · 4 entrada · 97 salida · 72k de caché',
+    );
   });
 
   it('reports failures with exit 6, stops on Ctrl+C, detaches and prints JSON', async () => {

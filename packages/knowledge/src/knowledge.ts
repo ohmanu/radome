@@ -44,12 +44,16 @@ export interface KnowledgeOptions {
   now?: () => number;
   git?: Git;
   /**
-   * How long a search waits for the query's vector (ms). While the model is not loaded (~1 s
-   * after a while without use) searches answer with BM25 alone and start loading it. The default
-   * leaves room under RNF-02 (p95 < 150 ms): a late vector costs the search its semantic half,
-   * never its deadline.
+   * How long a search waits for the query's vector (ms). The default leaves room under RNF-02
+   * (p95 < 150 ms): a late vector costs the search its semantic half, never its deadline.
    */
   queryWaitMs?: number;
+  /**
+   * How long a search waits while the model loads (ms): the first one after a while without use.
+   * Loading a model already on disk takes ~1 s, so that search is hybrid too; when it takes longer
+   * (the first download) the search answers with BM25 alone, and the vector serves the next one.
+   */
+  coldWaitMs?: number;
 }
 
 export interface SearchOptions {
@@ -226,6 +230,7 @@ export class Knowledge {
   private readonly now: () => number;
   private readonly git: Git;
   private readonly queryWaitMs: number;
+  private readonly coldWaitMs: number;
   private vec: 'on' | 'off' | 'unavailable';
   private vecDim = 0;
   private embedding: Promise<void> | undefined;
@@ -242,6 +247,7 @@ export class Knowledge {
     this.now = o.now ?? Date.now;
     this.git = o.git ?? realGit;
     this.queryWaitMs = o.queryWaitMs ?? 100;
+    this.coldWaitMs = o.coldWaitMs ?? 2_000;
     const path = o.dbPath ?? join(o.root, '.radome', 'memory', 'index.db');
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
@@ -534,11 +540,7 @@ export class Knowledge {
       return Promise.resolve(cached);
     }
     const e = this.embedder!;
-    if (e.ready?.() === false) {
-      // Load the model in the background; this search does not wait for it.
-      e.embed([query], 'query').catch(() => undefined);
-      return Promise.resolve(undefined);
-    }
+    const wait = e.ready?.() === false ? this.coldWaitMs : this.queryWaitMs;
     const vector = e.embed([query], 'query').then(
       ([v]) => {
         // Kept even when it arrives late: the next identical query will not wait.
@@ -553,7 +555,7 @@ export class Knowledge {
     );
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), this.queryWaitMs);
+      timer = setTimeout(() => resolve(undefined), wait);
     });
     return Promise.race([vector, late]).finally(() => clearTimeout(timer));
   }

@@ -149,6 +149,20 @@ describe('contract: Codex CLI 0.175.0', () => {
     expect(s.at(-1)).toEqual({ kind: 'done' });
   });
 
+  it('a turn that adds up past the window reports its usage, not a context', () => {
+    // A long turn: its input adds up every model call, 1.2 M against a 272k window.
+    const big = JSON.stringify({
+      type: 'turn.completed',
+      usage: { input_tokens: 1_200_000, cached_input_tokens: 1_000_000, output_tokens: 14_000 },
+    });
+    const s = parse('codex', big);
+    expect(s).toContainEqual({
+      kind: 'usage',
+      usage: { input: 200_000, output: 14_000, cacheRead: 1_000_000, cacheWrite: 0 },
+    });
+    expect(s.some((x) => x.kind === 'context')).toBe(false);
+  });
+
   it('shows the command inside the PowerShell wrapper', () => {
     expect(shellCommand(`"C:\\WINDOWS\\powershell.exe" -Command 'git status'`)).toBe('git status');
     expect(shellCommand('pwsh -Command "ls"')).toBe('ls');

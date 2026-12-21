@@ -190,8 +190,18 @@ export function AgentsView({
                       </td>
                       <td className="av-tool">{a.lastTool && isWorking(a.state) ? a.lastTool : ''}</td>
                       <td className="num">{a.memoryTokens ? `~${fmtTokens(a.memoryTokens)}` : '—'}</td>
-                      <td className="num">
-                        {u ? fmtTokens(u.input + u.output + u.cacheRead + u.cacheWrite) : '—'}
+                      <td
+                        className="num"
+                        title={
+                          u
+                            ? t('{fresh} sin caché · {cache} de caché', {
+                                fresh: fmtTokens(u.input + u.output),
+                                cache: fmtTokens(u.cacheRead + u.cacheWrite),
+                              })
+                            : undefined
+                        }
+                      >
+                        {u ? fmtTokens(u.input + u.output) : '—'}
                       </td>
                     </tr>
                   );

@@ -39,7 +39,7 @@ rad agent reassign <agente> --engine codex
 
 En la ventana, la pestaña **AGENTES** muestra lo mismo de tres maneras:
 
-- **TABLA:** cada agente con su contexto, su gasto y su registro.
+- **TABLA:** cada agente con su contexto, su gasto y su registro. La columna TOKENS cuenta lo que no viene de la caché; al pasar el ratón por encima ves también los tokens de caché, que cuestan mucho menos.
 - **GRAFO:** agentes, artefactos, traspasos entre ellos, memoria y documentos (`rad agents --graphic`).
 - **OFICINA:** cada agente es una persona en su mesa; trabaja, espera o pide ayuda según su estado (`rad agents --graphic --cute`). `rad agents --skins` enseña la leyenda de cada rol y motor.
 
@@ -55,3 +55,5 @@ rad compact <agente>
 ```
 
 El agente resume su trabajo en la memoria de la sesión y vuelve a empezar limpio con ese resumen.
+
+RADOME lo hace solo cuando el motor informa del contexto real, como Claude. Con Codex y Copilot el contexto es una estimación (se ve con `~`) y la compactación queda en tus manos: una estimación que se pasa haría que el agente repitiera su trabajo.

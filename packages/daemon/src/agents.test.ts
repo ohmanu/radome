@@ -314,10 +314,16 @@ describe('agents', () => {
     const agent = async (id: string) => (await call('agent.get', { id })).result!;
 
     // Over the policy's 85 %, it compacts on its own: summary in its own engine session, read-only.
+    // An estimate never does: it can overshoot, and compacting makes the agent repeat its work.
     await call('agent.ask', { prompt: 'refactoriza el login', role: 'analyst', cwd: dir });
     const first = fake.last;
     first.play(
       { kind: 'session', id: 's-1' },
+      { kind: 'context', used: 190_000, window: 200_000, estimated: true },
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fake.runs).toHaveLength(1);
+    first.play(
       { kind: 'text', text: 'Llevo la mitad' },
       { kind: 'context', used: 170_000, window: 200_000, estimated: false },
     );

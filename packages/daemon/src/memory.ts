@@ -157,6 +157,27 @@ export class MemoryHub {
     });
   }
 
+  /**
+   * Close the index of every task worktree (`.radome/worktrees/…`) that no open session works
+   * in: the worktree is usually removed next, and an open index keeps its files locked. Another
+   * query opens it again. Returns the roots it closed.
+   */
+  releaseUnused(inUse: readonly string[]): string[] {
+    const norm = (p: string) => resolve(p).replace(/\\/g, '/').toLowerCase();
+    const dirs = inUse.map(norm);
+    const closed: string[] = [];
+    for (const [key, o] of this.open) {
+      const root = norm(o.k.root);
+      if (!root.includes('/.radome/worktrees/')) continue;
+      if (dirs.some((d) => d === root || d.startsWith(`${root}/`))) continue;
+      o.stop();
+      o.k.close();
+      this.open.delete(key);
+      closed.push(o.k.root);
+    }
+    return closed;
+  }
+
   close(): void {
     for (const o of this.open.values()) {
       o.stop();

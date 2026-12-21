@@ -409,8 +409,10 @@ export class AgentManager {
           windowTokens: s.window,
           estimated: s.estimated,
         });
+        // Only a measured context compacts on its own: an estimate (Codex, Copilot) can overshoot,
+        // and compacting restarts the agent, which then repeats its work.
         const at = this.host.compactAt?.();
-        if (at && s.window > 0 && (s.used / s.window) * 100 >= at)
+        if (at && !s.estimated && s.window > 0 && (s.used / s.window) * 100 >= at)
           void this.compact(id, { auto: true }).catch(() => undefined);
         return;
       }

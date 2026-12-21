@@ -12,7 +12,8 @@ import {
   needsAttention,
   sessionContext,
 } from './context.ts';
-import { filterItems, fuzzyScore, moveIndex } from './palette.ts';
+import { filterItems, fuzzyScore, moveIndex, viewItemLabel } from './palette.ts';
+import { QUIET_RELOAD_KEY, takeQuietReload } from './i18n.ts';
 import { COLORS, HIGH_CONTRAST, contrast, palette, terminalTheme } from './tokens.ts';
 
 const css = readFileSync(new URL('./eink.css', import.meta.url), 'utf8');
@@ -112,6 +113,18 @@ describe('palette', () => {
     expect(filterItems(items, 'agents')[0]!.id).toBe('4');
   });
 
+  it('finds a tab by the number the tab bar shows', () => {
+    const tabs = ['TERMINAL', 'TERMINAL', 'AGENTES'].map((title, i) => ({
+      id: `v${i}`,
+      group: 'VISTAS',
+      label: viewItemLabel(title, i),
+      terms: title === 'AGENTES' ? 'agents' : 'terminal',
+    }));
+    expect(tabs.map((x) => x.label)).toEqual(['TERMINAL 1', 'TERMINAL 2', 'AGENTES 3']);
+    expect(filterItems([...items, ...tabs], 'terminal 2')[0]!.id).toBe('v1');
+    expect(filterItems(tabs, 'agents')[0]!.id).toBe('v2');
+  });
+
   it('wraps the selection', () => {
     expect([moveIndex(0, -1, 3), moveIndex(2, 1, 3), moveIndex(0, 1, 0)]).toEqual([2, 0, 0]);
   });
@@ -148,5 +161,20 @@ describe('components', () => {
     );
     expect(toast).toContain('toast fail');
     expect(toast).toContain('aria-live="polite"');
+  });
+});
+
+describe('language change', () => {
+  it('the reload it makes is quiet once: no splash, then back to normal', () => {
+    const store = new Map<string, string>();
+    const fake = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    expect(takeQuietReload(fake)).toBe(false);
+    fake.setItem(QUIET_RELOAD_KEY, '1');
+    expect(takeQuietReload(fake)).toBe(true);
+    expect(takeQuietReload(fake)).toBe(false);
   });
 });

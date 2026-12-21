@@ -9,6 +9,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Buscar actualizaciones': 'Check for updates',
   'RADOME está al día': 'RADOME is up to date',
   'NO SE PUDO BUSCAR ACTUALIZACIONES': 'COULD NOT CHECK FOR UPDATES',
+  '{fresh} sin caché · {cache} de caché': '{fresh} uncached · {cache} cached',
   '(sin descripción)': '(no description)',
   '+{n} fuera de la oficina: no caben más mesas.': '+{n} outside the office: no more desks fit.',
   ACCIONES: 'ACTIONS',

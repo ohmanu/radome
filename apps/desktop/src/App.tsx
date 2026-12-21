@@ -8,6 +8,8 @@ import {
   langChoice,
   needsAttention,
   t,
+  takeQuietReload,
+  viewItemLabel,
   type PaletteItem,
   type Toast,
 } from '@radome/ui';
@@ -117,7 +119,8 @@ export function App() {
   useEffect(() => end('hud'), [agents]);
 
   // The splash plays once per window, in the first terminal that opens.
-  const splashUsed = useRef(false);
+  // A reload for a change of language comes back without it.
+  const splashUsed = useRef(takeQuietReload());
   const ticket = useMemo<SplashTicket>(
     () => ({
       take: () => {
@@ -394,7 +397,8 @@ export function App() {
       ...current.views.map((v, i) => ({
         id: `v:${v.id}`,
         group: t('VISTAS'),
-        label: t(v.title),
+        label: viewItemLabel(t(v.title), i),
+        terms: v.kind,
         hint: v.command?.join(' '),
         ...(i < 9 ? { keys: `Alt+${i + 1}` } : {}),
         run: () => s.focusView(current, v),

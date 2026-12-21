@@ -47,7 +47,7 @@ rad agent reassign <agent> --engine codex
 
 In the window, the **AGENTS** tab shows the same in three ways:
 
-- **TABLE:** each agent with its context, usage and log.
+- **TABLE:** each agent with its context, usage and log. The TOKENS column counts what did not come from the cache; hover over it to see the cached tokens too, which cost much less.
 - **GRAPH** (`rad agents --graphic`): the agents, their artifacts, the handovers between them, memory and documents.
 - **OFFICE** (`rad agents --graphic --cute`): each agent is a person at a desk who works, waits or asks for help depending on its state. `rad agents --skins` shows the legend for each role and engine.
 
@@ -63,3 +63,5 @@ rad compact <agent>
 ```
 
 The agent summarises its work into the session's memory and starts again, clean, from that summary.
+
+RADOME does it on its own only when the engine reports the real context, as Claude does. With Codex and Copilot the context is an estimate (shown with `~`) and compacting is up to you: an estimate that overshoots would make the agent repeat its work.

@@ -36,15 +36,15 @@ Se ejecutó el 21 de diciembre de 2026, sin grabar, como prueba final de la 1.0.
 
 Agentes: 1 Analyst, 3 workers, 2 revisores en el workflow y 1 revisor de `rad mr review`.
 
-**Hallazgos.** Los tres primeros, corregidos en `985b870`; el resto, pendientes.
+**Hallazgos.** Los tres primeros, corregidos en `985b870`; los demás, en el commit siguiente.
 
 1. La carpeta `.radome/tasks/<n>/` es del número de la issue, y este repositorio reinició la numeración al hacerse público: la tarea #5 encontró en git el brief, el plan y un borrador de ADR de la antigua #5, y la memoria se los dio al Analyst. Se dio cuenta y no los usó; el borrador se quitó a mano en la MR. Ahora `rad analyze` los quita y la carpeta guarda su dueño en `issue.json`.
 2. Un test intermitente ajeno al cambio gasta los reintentos del worker y bloquea la tarea. Ahora el runner repite una vez los tests que fallan y, si pasan, los marca como intermitentes; el test (`work.test.ts`) esperaba 1 s al scheduler y ahora espera hasta 20 s.
 3. `rad flow status` muestra `${manifest.workers}` sin sustituir en IMPLEMENTING. Ahora dice «los workers de la tarea».
-4. Consumo alto: `rad ask` con una pregunta, ~323 k tokens; `rad analyze`, 1,2 M de entrada (repasa su propio trabajo dos veces).
-5. La primera `rad memory search` tras arrancar es solo léxica porque el modelo de embeddings aún carga; las siguientes son híbridas.
-6. Cambiar de idioma recarga la vista: se ve el splash unos segundos y se pierde la validación mostrada en MR.
-7. El rail sigue mostrando sesiones de worktrees ya borrados (#7 y #8).
-8. La paleta no busca pestañas por nombre («terminal 2» no da resultados).
-9. Instalar desde un proceso de la app de escritorio de Claude deja la instalación en su carpeta virtualizada; hay que lanzar el instalador desde una terminal normal.
-10. radomed deja abierto el índice de memoria de un worktree aunque se cierre su sesión y se borre la rama: `.radome/memory/index.db` no se puede borrar hasta que radomed se reinicia.
+4. Consumo alto: `rad ask` con una pregunta, ~323 k tokens; `rad analyze`, 1,2 M de entrada (repasa su propio trabajo dos veces). Causa: Codex informa al final del turno de la entrada acumulada de todas sus llamadas, RADOME la tomaba por el contexto, veía más del 85 % y compactaba al agente ya terminado, que repetía el trabajo. Ahora Codex no informa un contexto imposible, la compactación automática solo usa contextos medidos y la columna TOKENS cuenta lo que no viene de la caché (los 323 k de `rad ask` eran casi todo caché).
+5. La primera `rad memory search` tras arrancar es solo léxica porque el modelo de embeddings aún carga; las siguientes son híbridas. Ahora la búsqueda espera hasta 2 s a que cargue el modelo (~1 s si ya está en disco).
+6. Cambiar de idioma recarga la vista: se ve el splash unos segundos y se pierde la validación mostrada en MR. Ahora la recarga por idioma no enseña el splash; recargar sigue siendo necesario para traducir también los textos de los módulos.
+7. El rail sigue mostrando sesiones de worktrees ya borrados (#7 y #8). Ahora radomed cierra solo las sesiones de un worktree de tarea cuya carpeta ya no existe.
+8. La paleta no busca pestañas por nombre («terminal 2» no da resultados). Ahora cada pestaña sale con su número, como en la barra.
+9. Instalar desde un proceso de la app de escritorio de Claude deja la instalación en su carpeta virtualizada; hay que lanzar el instalador desde una terminal normal. No es un fallo de RADOME.
+10. radomed deja abierto el índice de memoria de un worktree aunque se cierre su sesión y se borre la rama: `.radome/memory/index.db` no se puede borrar hasta que radomed se reinicia. Ahora, al cerrar la sesión de una tarea, radomed suelta el índice de su worktree.

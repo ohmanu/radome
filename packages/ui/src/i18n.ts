@@ -58,10 +58,35 @@ export function setLang(l: Lang) {
   if (typeof document !== 'undefined') document.documentElement.lang = l;
 }
 
-/** Stores the choice and reloads, so every label (also those in constants) is in the new language. */
-export function chooseLang(c: LangChoice) {
+/** Set for the reload a language change makes: the window comes back without its splash. */
+export const QUIET_RELOAD_KEY = 'radome.quietReload';
+
+const session = (): Storage | undefined => {
+  if (typeof document === 'undefined') return undefined;
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether this window was reloaded by a language change (read once: it clears the mark). */
+export function takeQuietReload(
+  store: Pick<Storage, 'getItem' | 'removeItem'> | undefined = session(),
+): boolean {
+  const quiet = store?.getItem(QUIET_RELOAD_KEY) === '1';
+  if (quiet) store?.removeItem(QUIET_RELOAD_KEY);
+  return quiet;
+}
+
+/**
+ * Stores the choice and reloads, so every label (also those in constants) is in the new language.
+ * The reload is quiet: no splash, the same session and tab (they live in radomed).
+ */
+export function chooseLang(c: LangChoice, quiet: Pick<Storage, 'setItem'> | undefined = session()) {
   if (c === 'auto') storage()?.removeItem(LANG_KEY);
   else storage()?.setItem(LANG_KEY, c);
+  quiet?.setItem(QUIET_RELOAD_KEY, '1');
   globalThis.location?.reload();
 }
 

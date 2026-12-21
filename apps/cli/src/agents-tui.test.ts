@@ -149,7 +149,7 @@ describe('agents view helpers', () => {
     expect(contextBar({ usedTokens: 2, windowTokens: 1, estimated: false }, 4)).toBe('▕████▏ 100%');
     expect(
       usageLine(agent({ usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, premiumRequests: 2 } })),
-    ).toBe('8 entrada · 2 salida · 2 premium requests');
+    ).toBe('1 entrada · 2 salida · 7 de caché · 2 premium requests');
     expect(usageLine(agent({}))).toBe('');
     const ev = (e: object) => ({ seq: 1, ts: '2026-12-09T10:00:00.000Z', ...e }) as StoredEvent;
     expect(

@@ -434,6 +434,46 @@ describe('git, tasks and merge requests', () => {
   });
 });
 
+describe('memory of a task worktree', () => {
+  it(
+    'closing the task session frees its index, so the worktree can be removed',
+    { timeout: 60_000 },
+    async () => {
+      const { call } = await setup();
+      const dir = await project(call);
+      const b = (await call('branch.new', { dir, ref: '#12' })).result!;
+      const wt = b['worktree'] as unknown as string;
+      await call('memory.search', { dir: wt, query: 'login' });
+      await call('memory.search', { dir, query: 'login' });
+      const index = join(wt, '.radome', 'memory');
+      expect(existsSync(join(index, 'index.db'))).toBe(true);
+
+      await call('session.close', { id: b['sessionId'] });
+      rmSync(index, { recursive: true, force: true });
+      expect(existsSync(index)).toBe(false);
+      // The main project's index stays open: it answers without opening anything again.
+      expect((await call('memory.search', { dir, query: 'login' })).error).toBeUndefined();
+    },
+  );
+});
+
+describe('sessions of removed worktrees', () => {
+  it('close on their own; other sessions stay', { timeout: 60_000 }, async () => {
+    const { call } = await setup();
+    const dir = await project(call);
+    const b = (await call('branch.new', { dir, ref: '#12' })).result!;
+    const wt = b['worktree'] as unknown as string;
+    const other = (await call('session.create', { name: 'fuera', cwd: dir })).result!;
+    const open = async () =>
+      ((await call('session.list', {})).result!['sessions'] as { id: string }[]).map((x) => x.id);
+    expect(await open()).toEqual(expect.arrayContaining([b['sessionId'], other['id']]));
+
+    git(dir, 'worktree', 'remove', '--force', wt);
+    expect(await open()).not.toContain(b['sessionId']);
+    expect(await open()).toContain(other['id']);
+  });
+});
+
 describe('task folder of an issue', () => {
   it(
     'clears the files of another task with the same number before the analysis',

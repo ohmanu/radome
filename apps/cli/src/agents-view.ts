@@ -40,7 +40,7 @@ export function usageLine(a: AgentRun): string {
     );
   if (a.usage) {
     parts.push(
-      `${fmtTokens(a.usage.input + a.usage.cacheRead + a.usage.cacheWrite)} entrada · ${fmtTokens(a.usage.output)} salida`,
+      `${fmtTokens(a.usage.input)} entrada · ${fmtTokens(a.usage.output)} salida${a.usage.cacheRead + a.usage.cacheWrite ? ` · ${fmtTokens(a.usage.cacheRead + a.usage.cacheWrite)} de caché` : ''}`,
     );
     if (a.usage.premiumRequests)
       parts.push(`${a.usage.premiumRequests} premium request${a.usage.premiumRequests === 1 ? '' : 's'}`);

@@ -126,6 +126,8 @@ export interface DaemonOptions {
   work?: { exec?: Exec; shell?: ShellRun; verifyTimeoutMs?: number; pollMs?: number };
   /** How often rad eval looks at its agents (tests make it short). */
   evalPollMs?: number;
+  /** How often sessions of removed task worktrees are looked for (default 60 s). */
+  orphanCheckMs?: number;
 }
 
 const SESSION_CODES: Record<SessionError['kind'], number> = {
@@ -472,6 +474,28 @@ export class Daemon {
     });
     // Auto runs left by a previous radomed pick up where they were.
     this.scheduler.kick();
+    this.closeOrphanSessions();
+    this.orphanTimer = setInterval(() => this.closeOrphanSessions(), opts.orphanCheckMs ?? 60_000);
+    this.orphanTimer.unref?.();
+  }
+
+  private readonly orphanTimer: ReturnType<typeof setInterval>;
+
+  /**
+   * Sessions of a task worktree (`.radome/worktrees/…`) whose folder is gone: the worktree was
+   * removed with its branch, and no terminal can open there again. They close on their own, and
+   * their index of memory with them. Sessions anywhere else are the person's to close.
+   */
+  closeOrphanSessions(): string[] {
+    const gone = listSessions(this.state).filter(
+      (x) => /[\\/]\.radome[\\/]worktrees[\\/]/i.test(x.cwd) && !existsSync(x.cwd),
+    );
+    for (const x of gone) {
+      this.hub.killSession(x.id);
+      this.emit(planClose(this.state, x.id));
+    }
+    if (gone.length) this.memory.releaseUnused(listSessions(this.state).map((x) => x.cwd));
+    return gone.map((x) => x.id);
   }
 
   /** An open session in `cwd` (focused), or a new one with a free name. */
@@ -679,6 +703,7 @@ export class Daemon {
   }
 
   shutdown(): void {
+    clearInterval(this.orphanTimer);
     this.scheduler.stop();
     this.agentManager.shutdown();
     this.memory.close();
@@ -839,6 +864,7 @@ export class ConnectionHandler implements PtySubscriber {
           return findSession(d.sessions, (e as { sessionId: string }).sessionId);
         }
         case 'session.list':
+          d.closeOrphanSessions();
           return {
             sessions: listSessions(d.sessions, p['all'] === true),
             focused: d.sessions.focused ?? null,
@@ -850,7 +876,10 @@ export class ConnectionHandler implements PtySubscriber {
         case 'session.close': {
           const event = planClose(d.sessions, str('id'));
           d.hub.killSession((event as { sessionId: string }).sessionId);
-          return this.sessionAfter(d.emit(event));
+          const after = this.sessionAfter(d.emit(event));
+          // A task's session closing frees its worktree's index, so the worktree can be removed.
+          d.memory.releaseUnused(listSessions(d.sessions, false).map((x) => x.cwd));
+          return after;
         }
         case 'session.focus':
           return this.sessionAfter(d.emit(planFocus(d.sessions, str('id'))));

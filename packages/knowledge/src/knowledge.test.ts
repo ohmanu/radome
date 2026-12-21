@@ -332,27 +332,40 @@ describe('Knowledge', () => {
     ).toEqual([3, 4, 1, 2, undefined]);
   });
 
-  it('does not wait for a model that is not loaded, and starts loading it', async () => {
+  it('waits a little for a model that is loading, and never past its limit', async () => {
     const root = project(FILES);
     const embedder = hashEmbedder();
     let loaded = true;
+    let loadMs = 0;
     const queries: string[] = [];
     const k = knowledge({
       root,
       git: noGit,
+      coldWaitMs: 100,
       embedder: {
         ...embedder,
         ready: () => loaded,
-        embed: async (t, kind) => (kind === 'query' && queries.push(t[0]!), embedder.embed(t, kind)),
+        embed: async (t, kind) => {
+          if (kind === 'query') queries.push(t[0]!);
+          if (!loaded) await new Promise((r) => setTimeout(r, loadMs));
+          return embedder.embed(t, kind);
+        },
       },
     });
     await k.reindex();
     await k.settled();
+    // The first search after a while: the model loads within the wait, and the search is hybrid.
     loaded = false;
-    expect((await k.search('websocket')).mode).toBe('lexical');
-    expect(queries).toEqual(['websocket']);
-    loaded = true;
+    loadMs = 20;
     expect((await k.search('websocket')).mode).toBe('hybrid');
+    // A model that takes longer (its first download): BM25 alone, and its vector serves the next.
+    loadMs = 400;
+    const t = performance.now();
+    expect((await k.search('token daemon')).mode).toBe('lexical');
+    expect(performance.now() - t).toBeLessThan(300);
+    await new Promise((r) => setTimeout(r, 450));
+    expect((await k.search('token daemon')).mode).toBe('hybrid');
+    expect(queries).toEqual(['websocket', 'token daemon']);
   });
 
   it('remembers facts with provenance, recalls, promotes and forgets them', async () => {

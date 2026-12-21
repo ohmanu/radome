@@ -114,12 +114,18 @@ export const codex: EngineAdapter = {
                   cacheWrite: num(u['cache_write_input_tokens']),
                 },
               },
-              {
-                kind: 'context',
-                used: input + num(u['output_tokens']),
-                window: CODEX_WINDOW,
-                estimated: true,
-              },
+              // The turn's usage adds up every model call in it, not what the context holds now:
+              // past the window it is no context at all, so it is not reported as one.
+              ...(input + num(u['output_tokens']) <= CODEX_WINDOW
+                ? [
+                    {
+                      kind: 'context' as const,
+                      used: input + num(u['output_tokens']),
+                      window: CODEX_WINDOW,
+                      estimated: true,
+                    },
+                  ]
+                : []),
             ];
           }
           case 'turn.failed':

@@ -57,3 +57,9 @@ export function filterItems<T extends PaletteItem>(items: readonly T[], query: s
 /** Move the selection, wrapping around. */
 export const moveIndex = (i: number, delta: number, length: number): number =>
   length ? (((i + delta) % length) + length) % length : 0;
+
+/**
+ * A tab in the palette: its title and the number the tab bar shows next to it (`TERMINAL 2`),
+ * so «terminal 2» finds the second tab.
+ */
+export const viewItemLabel = (title: string, index: number): string => `${title} ${index + 1}`;
