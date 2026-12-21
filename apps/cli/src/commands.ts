@@ -317,10 +317,7 @@ async function status(c: RadClient, env: Env): Promise<Outcome> {
     lines.push(
       `AVISO    rad ${versions.rad} · radomed ${versions.radomed}. Ejecuta «rad daemon restart» para reiniciar; el reinicio cierra las terminales.`,
     );
-  return ok(
-    lines,
-    data,
-  );
+  return ok(lines, data);
 }
 
 // ---------------------------------------------------------------- open
