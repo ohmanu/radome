@@ -270,6 +270,10 @@ export async function analyzeCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise
       });
       dir = a.dir;
       if (!env.json) env.write(`Análisis de ${ref} en ${a.dir}`);
+      if (a.cleared && !env.json)
+        env.write(
+          `${mark('warn', env.style)} la carpeta tenía ficheros de otra tarea con el mismo número (${a.cleared}): quitados, siguen en el historial de git`,
+        );
       return a.agents[0]!;
     },
     env,
@@ -469,6 +473,8 @@ export async function runCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Out
     off();
   }
   const pending = r.checks.filter((k) => k.status !== 'PASS');
+  // A pass the runner had to repeat: green, but a person should know the test is intermittent.
+  const flaky = r.checks.filter((k) => k.status === 'PASS' && k.reason);
   return {
     code: r.overall === 'PASS' && !r.errors.length ? 0 : EXIT_GATE,
     data: r,
@@ -479,6 +485,7 @@ export async function runCmd(c: RadClient, p: Parsed, env: WorkEnv): Promise<Out
         `${mark(STEP_MARK[k.status], env.style)} ${k.id.padEnd(16)} ${k.status.padEnd(8)} ${k.reason ?? ''}`,
         ...(k.artifact ? [`  ${' '.repeat(16)} → ${k.artifact}`] : []),
       ]),
+      ...flaky.map((k) => `${mark('warn', env.style)} ${k.id.padEnd(16)} PASS     ${k.reason}`),
       r.overall === 'PASS' && !r.errors.length
         ? `${mark('ok', env.style)} ${r.checks.length - pending.length} comprobaciones en verde · ${r.evidence}`
         : `${mark(r.overall === 'FAIL' ? 'fail' : 'warn', env.style)} ${r.overall} · ${r.evidence}${r.errors.length ? ` · ${r.errors.join(', ')}` : ''}`,

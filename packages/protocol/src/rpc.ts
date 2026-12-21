@@ -629,7 +629,12 @@ export const Methods = {
       engine: Engine.optional(),
       model: z.string().optional(),
     }),
-    result: z.object({ agents: z.array(AgentRun), dir: z.string() }),
+    result: z.object({
+      agents: z.array(AgentRun),
+      dir: z.string(),
+      /** Why files of another task with the same number were removed from the folder first. */
+      cleared: z.string().optional(),
+    }),
   },
   /**
    * Open a merge request for the session's branch (RF-M4-06). Publishing needs `confirm`

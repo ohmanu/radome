@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildEvidence, checkResult, dirtyOutsideTasks, planVerification, setupCommands } from './verify.ts';
+import {
+  buildEvidence,
+  checkResult,
+  dirtyOutsideTasks,
+  planVerification,
+  repeatsOnFailure,
+  setupCommands,
+} from './verify.ts';
 import { validateEvidence } from './evidence.ts';
 
 const nodeTs = {
@@ -68,6 +75,34 @@ describe('planVerification (RF-M3-06)', () => {
     });
     expect(pending.every((p) => p.command === undefined)).toBe(true);
     expect(pending[0]!.skip).toBe('el manifiesto está pending: su comando no se ejecuta');
+  });
+});
+
+describe('repeated runs', () => {
+  const tests = { id: 'gate:tests', source: 'gate' as const, mandatory: true, command: 'pnpm test' };
+  const failed = { code: 1, log: 'runs/x/gate_tests.log', ms: 5 };
+
+  it('repeats a failed test or e2e gate once, and nothing else', () => {
+    expect(repeatsOnFailure(tests, failed)).toBe(true);
+    expect(repeatsOnFailure({ ...tests, id: 'gate:runtime' }, failed)).toBe(true);
+    expect(repeatsOnFailure({ ...tests, id: 'gate:tests:node-ts' }, failed)).toBe(true);
+    expect(repeatsOnFailure({ ...tests, id: 'gate:lint' }, failed)).toBe(false);
+    expect(repeatsOnFailure({ ...tests, id: 'AC1', source: 'criterion' }, failed)).toBe(false);
+    expect(repeatsOnFailure(tests, { ...failed, code: 0 })).toBe(false);
+    expect(repeatsOnFailure(tests, { ...failed, code: 124 })).toBe(false);
+    expect(repeatsOnFailure(tests, { ...failed, code: 127 })).toBe(false);
+  });
+
+  it('a repeat that passes is a pass that says it is intermittent, in the evidence too', () => {
+    const c = checkResult(tests, { code: 0, log: 'runs/x/gate_tests.repeat.log', ms: 5 }, failed);
+    expect(c).toMatchObject({ status: 'PASS', artifact: 'runs/x/gate_tests.repeat.log' });
+    expect(c.reason).toBe(
+      'intermitente: falló con código 1 y pasó al repetirlo (log del fallo: runs/x/gate_tests.log)',
+    );
+    const e = buildEvidence({ taskId: '5', sha: 'abc', environment: 'isolated-test', checks: [c] });
+    expect(e.overall).toBe('PASS');
+    expect(e.criteria[0]).toMatchObject({ status: 'PASS', reason: c.reason });
+    expect(checkResult(tests, { code: 0, log: 'l', ms: 5 }).reason).toBeUndefined();
   });
 });
 

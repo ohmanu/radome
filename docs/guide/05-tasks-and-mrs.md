@@ -52,6 +52,8 @@ The `analyst` role reads the task and the project, and leaves three documents in
 
 With `--architect`, the `architect` role also reviews the impact on the architecture.
 
+The task folder records which issue it belongs to in `issue.json`. If it finds files of another issue with the same number, for example because the repository restarted its numbering, `rad analyze` removes them before starting and warns you. They stay in the git history.
+
 Read the manifest before going on: it is what gets checked later. With the default autonomy (`L1`), you approve it with `rad flow approve 12 --gate scope_approved`. See [Workflows](06-workflows.md).
 
 ## Verify
@@ -68,6 +70,8 @@ It checks the last commit against:
 It writes `evidence.json` and one log per check in `.radome/tasks/12/runs/<commit>/`.
 
 Evidence is tied to its commit: after a new commit, verify again.
+
+If the tests or the end-to-end checks fail, the runner repeats them once. If they pass on the repeat, the check is green with a warning that they are intermittent and the log of the failure: the worker is not sent back for something it did not break.
 
 ## Merge request
 

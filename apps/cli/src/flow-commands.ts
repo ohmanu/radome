@@ -17,12 +17,16 @@ const scope = (env: WorkEnv) => ({
 
 const MARK = { PASS: 'ok', FAIL: 'fail', BLOCKED: 'warn' } as const;
 
+/** The workflow names the implementing state `${manifest.workers}`: the scheduler picks them per task. */
+export const agentLabel = (agent: string): string =>
+  /^\$\{manifest\.workers\}$/.test(agent) ? 'los workers de la tarea' : agent;
+
 /** A run as text: state, gates of the state and what moves it. */
 export function flowLines(s: FlowStatus, env: Pick<WorkEnv, 'style'>): string[] {
   const width = Math.max(10, ...s.gates.map((g) => g.gate.length));
   return [
     `FLUJO · tarea ${s.taskId} · ${s.workflow} · ${s.state}${s.final ? ' (terminado)' : ''}${s.retries ? ` · reintento ${s.retries}/${s.maxRetries}` : ''}`,
-    ...(s.agent ? [`  trabaja  ${s.agent}${s.skill ? ` · skill ${s.skill}` : ''}`] : []),
+    ...(s.agent ? [`  trabaja  ${agentLabel(s.agent)}${s.skill ? ` · skill ${s.skill}` : ''}`] : []),
     ...(s.auto
       ? [
           `  auto     ${s.job ? `${s.job.kind}${s.job.agentId ? ` (${s.job.agentId})` : ''} · ${s.job.why}` : 'el scheduler la mueve'}`,

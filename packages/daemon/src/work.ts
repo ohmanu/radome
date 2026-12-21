@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import {
   DEFAULT_BRANCH_PATTERN,
@@ -12,10 +12,13 @@ import {
   checkResult,
   dirtyOutsideTasks,
   planVerification,
+  repeatsOnFailure,
   DEFAULT_BUDGET,
   suggestedBudget,
   setupCommands,
   skipCiCommits,
+  staleTaskFolder,
+  type TaskFolderOwner,
   type CommandOutcome,
   estimateTokens,
   isProtectedBranch,
@@ -454,11 +457,17 @@ export class WorkService {
     const folder = taskDir(root, task.id);
     mkdirSync(folder, { recursive: true });
     const rel = relative(root, folder).replace(/\\/g, '/');
+    const cleared = task.source === 'local' ? undefined : await this.claimTaskFolder(root, folder, task);
     const sha = root === repo.root ? h.head : (await (await this.repo(root)).head()).head;
     const issue = task.source === 'local' ? `la tarea local ${task.id}` : `la issue #${task.id}`;
     const prompt = [
       `Analiza ${issue}: «${task.title}»${task.url ? ` (${task.url})` : ''} y prepara su trabajo.`,
       'Busca primero en la memoria del proyecto (radome-memory: search, read_section) y lee solo lo necesario.',
+      ...(cleared
+        ? [
+            `${rel}/ tenía ficheros de otra tarea con el mismo número (${cleared}): RADOME los ha quitado y siguen en el historial de git. Si la memoria devuelve secciones de ${rel}/ que no encajan con esta issue, son de aquella tarea: ignóralas.`,
+          ]
+        : []),
       `Escribe en ${rel}/ y en ningún otro sitio:`,
       '- brief.md: el problema en un párrafo, el alcance (dentro y fuera), supuestos, riesgos y preguntas abiertas.',
       `- manifest.yaml: el manifiesto de la tarea (kit/contracts/task-manifest.example.yaml): task_id "${task.id}", base_sha ${sha || 'HEAD'}, scope (rutas o globs que se pueden tocar), acceptance_criteria (AC1… con description, mandatory y verify: el comando que, ejecutado en la raíz del repositorio, sale con 0 solo si el criterio se cumple, normalmente un test concreto; el runner de RADOME lo ejecuta cuando una persona aprueba el manifiesto), risk (low, medium o high), budget {tokens, minutes} y approval: pending.`,
@@ -492,7 +501,45 @@ export class WorkService {
           }
         : {}),
     });
-    return { agents, dir: folder };
+    return { agents, dir: folder, ...(cleared ? { cleared } : {}) };
+  }
+
+  /**
+   * An issue's folder may hold files of another task with the same number (staleTaskFolder):
+   * they are removed before the analysis writes, so neither it nor the MR mixes the two. The
+   * folder then records whose it is (issue.json). Returns why it was cleared, if it was.
+   */
+  private async claimTaskFolder(
+    root: string,
+    folder: string,
+    task: Pick<Task, 'id' | 'url' | 'createdAt'>,
+  ): Promise<string | undefined> {
+    const ownerFile = join(folder, 'issue.json');
+    let owner: TaskFolderOwner | undefined;
+    try {
+      owner = existsSync(ownerFile)
+        ? (JSON.parse(readFileSync(ownerFile, 'utf8')) as TaskFolderOwner)
+        : undefined;
+    } catch {
+      owner = undefined;
+    }
+    const files = readdirSync(folder).filter((f) => f !== 'issue.json');
+    const rel = relative(root, folder).replace(/\\/g, '/');
+    const lastCommit =
+      owner || !files.length
+        ? undefined
+        : (
+            await (await this.repo(root)).git(['log', '-1', '--format=%cI', '--', rel]).catch(() => '')
+          ).trim() || undefined;
+    const why = staleTaskFolder(task, { files, owner, lastCommit });
+    if (why) for (const f of files) rmSync(join(folder, f), { recursive: true, force: true });
+    const mine: TaskFolderOwner = {
+      id: task.id,
+      ...(task.url ? { url: task.url } : {}),
+      ...(task.createdAt ? { createdAt: task.createdAt } : {}),
+    };
+    writeFileSync(ownerFile, `${JSON.stringify(mine, null, 2)}\n`);
+    return why;
   }
 
   /** The Architect on a task's brief and plan: impact, plan.md adjusted and adr-draft.md. */
@@ -894,12 +941,21 @@ export class WorkService {
           if (refusal) p = { id: p.id, source: p.source, mandatory: p.mandatory, skip: refusal };
         }
         let outcome: CommandOutcome | undefined;
+        let failedFirst: CommandOutcome | undefined;
         if (p.command) {
-          const log = join(runs, `${p.id.replace(/[^a-zA-Z0-9_.-]+/g, '_')}.log`);
-          const r = await shell({ command: p.command, cwd: repo.root, log, timeoutMs });
-          outcome = { code: r.code, ms: r.ms, log: rel(log), timeoutMs };
+          const name = p.id.replace(/[^a-zA-Z0-9_.-]+/g, '_');
+          const once = async (file: string): Promise<CommandOutcome> => {
+            const log = join(runs, file);
+            const r = await shell({ command: p.command!, cwd: repo.root, log, timeoutMs });
+            return { code: r.code, ms: r.ms, log: rel(log), timeoutMs };
+          };
+          outcome = await once(`${name}.log`);
+          if (repeatsOnFailure(p, outcome)) {
+            failedFirst = outcome;
+            outcome = await once(`${name}.repeat.log`);
+          }
         }
-        const c = checkResult(p, outcome);
+        const c = checkResult(p, outcome, outcome?.code === 0 ? failedFirst : undefined);
         checks.push(c);
         this.host.emit({
           type: 'gate.result',

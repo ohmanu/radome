@@ -16,6 +16,7 @@ import {
   validateMr,
   type MrFacts,
   ciLogExcerpt,
+  staleTaskFolder,
 } from './work.ts';
 import { isProtectedBranch } from './policy.ts';
 
@@ -414,5 +415,41 @@ describe('ciLogExcerpt', () => {
         '\uFEFF2026-12-18T09:31:44.3550425Z ##[group]Run pnpm format:check\n2026-12-18T09:31:45.1Z [warn] a.ts',
       ),
     ).toEqual(['Run pnpm format:check', '[warn] a.ts']);
+  });
+});
+
+describe('staleTaskFolder', () => {
+  const task = { id: '5', url: 'https://github.com/o/r/issues/5', createdAt: '2026-12-21T01:00:00Z' };
+
+  it('an empty folder, or one with no way to tell, may be the task’s own', () => {
+    expect(staleTaskFolder(task, { files: [] })).toBeUndefined();
+    expect(staleTaskFolder(task, { files: ['brief.md'] })).toBeUndefined();
+    expect(
+      staleTaskFolder({ id: '5' }, { files: ['brief.md'], lastCommit: '2026-12-10T00:00:00Z' }),
+    ).toBeUndefined();
+  });
+
+  it('files committed before the issue existed are another task’s', () => {
+    expect(staleTaskFolder(task, { files: ['brief.md'], lastCommit: '2026-12-10T09:00:00+01:00' })).toBe(
+      'su último commit (2026-12-10) es anterior a la issue (2026-12-21)',
+    );
+    expect(
+      staleTaskFolder(task, { files: ['brief.md'], lastCommit: '2026-12-21T02:00:00Z' }),
+    ).toBeUndefined();
+  });
+
+  it('the owner the analysis left decides', () => {
+    const files = ['brief.md'];
+    expect(staleTaskFolder(task, { files, owner: { ...task } })).toBeUndefined();
+    // Its own owner wins over an older commit: the issue's files were committed before an edit.
+    expect(
+      staleTaskFolder(task, { files, owner: { ...task }, lastCommit: '2020-01-01T00:00:00Z' }),
+    ).toBeUndefined();
+    expect(
+      staleTaskFolder(task, { files, owner: { id: '5', url: 'https://github.com/o/viejo/issues/5' } }),
+    ).toBe('son de https://github.com/o/viejo/issues/5');
+    expect(staleTaskFolder(task, { files, owner: { id: '5', createdAt: '2026-12-01T00:00:00Z' } })).toBe(
+      'son de otra issue 5, creada el 2026-12-01',
+    );
   });
 });

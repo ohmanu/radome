@@ -10,6 +10,8 @@ import { parseArgs } from './args.ts';
 import { RpcCallError, type RadClient } from './client.ts';
 import { run, type Env } from './commands.ts';
 
+const testCodes: number[] = [];
+
 const dirs: string[] = [];
 const daemons: Daemon[] = [];
 afterEach(() => {
@@ -126,7 +128,14 @@ async function setup() {
       },
     ],
     memory: { embedder: null, watch: false, git: () => undefined },
-    work: { exec: forge.exec, shell: async () => ({ code: 0, ms: 1 }) },
+    work: {
+      exec: forge.exec,
+      // Exit codes queued for the stack's test command; everything else passes.
+      shell: async ({ command }) => ({
+        code: /\btest\b/.test(command) ? (testCodes.shift() ?? 0) : 0,
+        ms: 1,
+      }),
+    },
   });
   daemons.push(daemon);
   const dir = tmp();
@@ -260,6 +269,13 @@ describe('rad task, branch, analyze and mr', () => {
     expect(written.join('\n')).toMatch(/gate:tests\s+PASS/);
     expect(ver.lines.join('\n')).toContain('EVIDENCIA · tarea 12');
     expect(ver.lines.at(-1)).toContain('.radome/tasks/12/evidence.json');
+    // Tests that only pass when repeated: green, with a warning that they are intermittent.
+    testCodes.push(1, 0);
+    const flaky = await rad({ cwd: wt }, 'run', 'verify');
+    expect(flaky.code).toBe(0);
+    expect(flaky.lines.join('\n')).toMatch(
+      /gate:tests\s+PASS\s+intermitente: falló con código 1 y pasó al repetirlo/,
+    );
     await expect(rad({ cwd: wt }, 'run', 'nada')).rejects.toThrow('acción desconocida');
 
     // The workflow of the task, as text.

@@ -94,8 +94,29 @@ export interface CommandOutcome {
   timeoutMs?: number;
 }
 
-/** A planned check with its outcome (or none, when it was skipped). */
-export function checkResult(p: PlannedCheck, r?: CommandOutcome): VerifyCheck {
+/**
+ * Gates whose failure the runner repeats once before reporting it: tests and e2e are where a
+ * failure can come from timing on a loaded machine rather than from the change, and a worker
+ * sent back for one fixes nothing and spends a retry of the task.
+ */
+const REPEATED_GATES = new Set(['tests', 'runtime']);
+
+/** Whether a failed run of this check is repeated once (not a timeout or a missing command). */
+export function repeatsOnFailure(p: PlannedCheck, r: CommandOutcome): boolean {
+  return (
+    p.source === 'gate' &&
+    REPEATED_GATES.has(p.id.split(':')[1] ?? '') &&
+    r.code !== 0 &&
+    r.code !== 124 &&
+    r.code !== 127
+  );
+}
+
+/**
+ * A planned check with its outcome (or none, when it was skipped). `failedFirst` is the run that
+ * failed before a repeat: when the repeat passes, the check passes and says it is intermittent.
+ */
+export function checkResult(p: PlannedCheck, r?: CommandOutcome, failedFirst?: CommandOutcome): VerifyCheck {
   const base = {
     id: p.id,
     source: p.source,
@@ -104,7 +125,17 @@ export function checkResult(p: PlannedCheck, r?: CommandOutcome): VerifyCheck {
   };
   if (!r) return { ...base, status: 'BLOCKED', reason: p.skip ?? 'no se ejecutó' };
   const timing = { artifact: r.log, ms: r.ms };
-  if (r.code === 0) return { ...base, ...timing, status: 'PASS' };
+  if (r.code === 0)
+    return {
+      ...base,
+      ...timing,
+      status: 'PASS',
+      ...(failedFirst
+        ? {
+            reason: `intermitente: falló con código ${failedFirst.code} y pasó al repetirlo (log del fallo: ${failedFirst.log})`,
+          }
+        : {}),
+    };
   const reason =
     r.code === 124
       ? `no terminó en ${Math.round((r.timeoutMs ?? 0) / 60_000)} min`
@@ -131,7 +162,7 @@ export function buildEvidence(i: {
     id: c.id,
     status: c.status,
     ...(c.artifact !== undefined || c.status === 'PASS' ? { artifact: c.artifact ?? '' } : {}),
-    ...(c.status !== 'PASS' ? { reason: c.reason ?? 'sin motivo' } : {}),
+    ...(c.status !== 'PASS' ? { reason: c.reason ?? 'sin motivo' } : c.reason ? { reason: c.reason } : {}),
   }));
   const overall: GateStatus = !criteria.length
     ? 'BLOCKED'

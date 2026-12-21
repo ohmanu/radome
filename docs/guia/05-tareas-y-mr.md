@@ -42,6 +42,8 @@ El rol `analyst` lee la tarea y el proyecto y deja tres documentos en `.radome/t
 
 Con `--architect`, el rol `architect` revisa además el impacto en la arquitectura.
 
+La carpeta de la tarea guarda en `issue.json` a qué issue pertenece. Si encuentra ficheros de otra issue con el mismo número, por ejemplo porque el repositorio empezó a numerar de nuevo, `rad analyze` los quita antes de empezar y te avisa. Siguen en el historial de git.
+
 Lee el manifiesto antes de seguir: es lo que luego se comprueba. Con la autonomía por defecto (`L1`), tienes que aprobarlo tú (`rad flow approve 12 --gate scope_approved`, ver [Workflows](06-workflows.md)).
 
 ## Verificar
@@ -53,6 +55,8 @@ rad run verify 12
 Comprueba el último commit con los gates del perfil de stack (compilar, lint, tests…) y con la comprobación de cada criterio del manifiesto aprobado. Deja `evidence.json` y un log por comprobación en `.radome/tasks/12/runs/<commit>/`.
 
 La evidencia va atada al commit: si añades otro, hay que volver a verificar.
+
+Si fallan los tests o las pruebas de punta a punta, el runner los repite una vez. Si pasan al repetirlos, la comprobación queda en verde con un aviso de que son intermitentes y el log del fallo: así no se reenvía al worker por algo que no ha roto él.
 
 ## Merge request
 

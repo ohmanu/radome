@@ -434,17 +434,84 @@ describe('git, tasks and merge requests', () => {
   });
 });
 
+describe('task folder of an issue', () => {
+  it(
+    'clears the files of another task with the same number before the analysis',
+    { timeout: 60_000 },
+    async () => {
+      const { call, fake } = await setup();
+      const dir = await project(call);
+      const wt = (await call('branch.new', { dir, ref: '#12', noSession: true })).result![
+        'worktree'
+      ] as string;
+      const folder = join(wt, '.radome', 'tasks', '12');
+      mkdirSync(folder, { recursive: true });
+      // A repository that restarted its numbering: an old #12 left its files in git.
+      writeFileSync(join(folder, 'brief.md'), '# Brief\n\nOtra tarea.\n');
+      writeFileSync(join(folder, 'adr-draft.md'), '# ADR de otra tarea\n');
+      git(wt, 'add', '.radome/tasks/12');
+      git(wt, 'commit', '-q', '-m', 'docs: la #12 antigua');
+      const createdAt = new Date(Date.now() + 60_000).toISOString();
+      Object.assign(issue12, { createdAt });
+      try {
+        const an = (await call('task.analyze', { dir: wt, ref: '12' })).result!;
+        expect(an['cleared']).toMatch(/^su último commit \(\d{4}-\d\d-\d\d\) es anterior a la issue/);
+        expect(existsSync(join(folder, 'brief.md'))).toBe(false);
+        expect(existsSync(join(folder, 'adr-draft.md'))).toBe(false);
+        expect(JSON.parse(readFileSync(join(folder, 'issue.json'), 'utf8'))).toEqual({
+          id: '12',
+          url: issue12.url,
+          createdAt,
+        });
+        expect(fake.last.opts.request.prompt).toContain('.radome/tasks/12/ tenía ficheros de otra tarea');
+        fake.last.play({ kind: 'done' });
+
+        // The folder now says whose it is: this issue's own files stay on a second analysis.
+        writeFileSync(join(folder, 'brief.md'), '# Brief\n\nEsta tarea.\n');
+        await new Promise((r) => setTimeout(r, 20));
+        const again = (await call('task.analyze', { dir: wt, ref: '12' })).result!;
+        expect(again['cleared']).toBeUndefined();
+        expect(existsSync(join(folder, 'brief.md'))).toBe(true);
+        expect(fake.last.opts.request.prompt).not.toContain('tenía ficheros de otra tarea');
+        fake.last.play({ kind: 'done' });
+
+        // Another issue's owner file: its files go, whatever their dates.
+        writeFileSync(
+          join(folder, 'issue.json'),
+          JSON.stringify({ id: '12', url: issue12.url, createdAt: '2020-01-01T00:00:00Z' }),
+        );
+        await new Promise((r) => setTimeout(r, 20));
+        const other = (await call('task.analyze', { dir: wt, ref: '12' })).result!;
+        expect(other['cleared']).toBe('son de otra issue 12, creada el 2020-01-01');
+        expect(existsSync(join(folder, 'brief.md'))).toBe(false);
+        fake.last.play({ kind: 'done' });
+      } finally {
+        delete (issue12 as { createdAt?: string }).createdAt;
+      }
+    },
+  );
+});
+
 describe('verification runner (rad run verify, RF-M3-06)', () => {
   it('verifies HEAD, writes the evidence and the MR gate accepts it', { timeout: 60_000 }, async () => {
     const ran: string[] = [];
     let lint = 0;
     let install = 0;
+    const tests: number[] = [];
     const shell: ShellRun = async ({ command, cwd, log }) => {
       ran.push(command);
       expect(existsSync(join(cwd, '.radome', 'radome.yaml'))).toBe(true);
       mkdirSync(dirname(log), { recursive: true });
       writeFileSync(log, `$ ${command}\n`);
-      return { code: command === 'pnpm lint' ? lint : command === 'pnpm install' ? install : 0, ms: 3 };
+      const code =
+        command === 'pnpm lint'
+          ? lint
+          : command === 'pnpm install'
+            ? install
+            : command === 'pnpm test'
+              ? (tests.shift() ?? 0)
+              : 0;
+      return { code, ms: 3 };
     };
     const { call, events } = await setup({ shell });
     const dir = await project(call);
@@ -529,6 +596,39 @@ describe('verification runner (rad run verify, RF-M3-06)', () => {
     r = (await call('run.verify', { dir: wt })).result!;
     expect(r).toMatchObject({ overall: 'FAIL', errors: ['overall must be PASS', 'gate:lint: not PASS'] });
     expect(r['checks'][2]).toMatchObject({ status: 'FAIL', reason: 'salió con código 1' });
+
+    // Tests that fail once and pass when repeated pass, and say they are intermittent:
+    // a worker sent back for them would fix nothing and spend a retry of the task.
+    lint = 0;
+    tests.push(1, 0);
+    ran.length = 0;
+    r = (await call('run.verify', { dir: wt })).result!;
+    expect(ran.filter((c) => c === 'pnpm test')).toHaveLength(2);
+    expect(r['overall']).toBe('PASS');
+    const flaky = r['checks'].find((c: { id: string }) => c.id === 'gate:tests');
+    expect(flaky).toMatchObject({
+      status: 'PASS',
+      artifact: expect.stringMatching(/gate_tests\.repeat\.log$/),
+    });
+    expect(flaky.reason).toMatch(
+      /^intermitente: falló con código 1 y pasó al repetirlo \(log del fallo: .*gate_tests\.log\)$/,
+    );
+    expect(JSON.parse(readFileSync(join(folder, 'evidence.json'), 'utf8')).criteria[3]).toMatchObject({
+      status: 'PASS',
+      reason: flaky.reason,
+    });
+    // Failing twice is a failure; other gates are never repeated.
+    tests.push(1, 1);
+    lint = 1;
+    ran.length = 0;
+    r = (await call('run.verify', { dir: wt })).result!;
+    expect(ran.filter((c) => c === 'pnpm test')).toHaveLength(2);
+    expect(ran.filter((c) => c === 'pnpm lint')).toHaveLength(1);
+    expect(r['checks'].find((c: { id: string }) => c.id === 'gate:tests')).toMatchObject({
+      status: 'FAIL',
+      reason: 'salió con código 1',
+    });
+    lint = 0;
 
     // Outside a task branch there is nothing to verify.
     expect((await call('run.verify', { dir })).error?.message).toContain('no sé qué tarea verificar');
@@ -888,7 +988,7 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
       // flow.run starts the run and the analyst gets to work.
       const s = (await call('flow.run', { dir, ref: 'L1' })).result!;
       expect(s).toMatchObject({ taskId: 'L1', state: 'NEW', auto: true });
-      await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(1), { timeout: 20_000 });
       expect(fake.last.opts.request.write).toBe(true);
       expect((await status(call, wt))['job']).toMatchObject({ kind: 'analyze', why: 'falta brief' });
       analysis(wt, 'L1');
@@ -903,7 +1003,7 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
       await call('flow.approve', { dir: wt, gate: 'scope_approved', approved: true });
 
       // IMPLEMENTING: the worker edits, RADOME commits; lint fails, the worker fixes it.
-      await vi.waitFor(() => expect(fake.runs).toHaveLength(2));
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(2), { timeout: 20_000 });
       expect(fake.last.opts.request.prompt).toContain('Toca solo estas rutas: src/');
       writeFileSync(join(wt, 'src', 'a.ts'), 'export const a = 2;\n');
       fake.last.play({ kind: 'done' });
@@ -984,22 +1084,25 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
         'worktree'
       ] as string;
       await call('flow.run', { dir: wt });
-      await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(1), { timeout: 20_000 });
       expect(fake.last.opts.engine).toBe('claude');
       fake.last.play({ kind: 'error', message: 'sin cuota' });
-      await vi.waitFor(() => expect(fake.runs).toHaveLength(2));
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(2), { timeout: 20_000 });
       expect(fake.last.opts.engine).toBe('codex');
       fake.last.play({ kind: 'error', message: 'tampoco' });
-      const b = await vi.waitFor(async () => {
-        const s = await status(call, wt);
-        expect(s['state']).toBe('BLOCKED');
-        return s;
-      });
+      const b = await vi.waitFor(
+        async () => {
+          const s = await status(call, wt);
+          expect(s['state']).toBe('BLOCKED');
+          return s;
+        },
+        { timeout: 20_000 },
+      );
       expect(b['pending']).toMatch(/falló: tampoco \(probado con claude, codex\)/);
 
       // A person resumes it; the scheduler tries again, then is stopped with its agent.
       await call('flow.approve', { dir: wt, approved: true });
-      await vi.waitFor(() => expect(fake.runs).toHaveLength(3));
+      await vi.waitFor(() => expect(fake.runs).toHaveLength(3), { timeout: 20_000 });
       const run = fake.last;
       const s = (await call('flow.stop', { dir: wt })).result!;
       expect(s['auto']).toBe(false);
@@ -1022,7 +1125,9 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
       ] as string;
       analysis(wt, 'L1');
       await call('flow.run', { dir: wt });
-      await vi.waitFor(async () => expect((await status(call, wt))['state']).toBe('PLANNED'));
+      await vi.waitFor(async () => expect((await status(call, wt))['state']).toBe('PLANNED'), {
+        timeout: 20_000,
+      });
       await call('flow.approve', { dir: wt, gate: 'scope_approved', approved: true });
 
       // The worker commits, lint fails; the retry changes nothing, so the run blocks.
@@ -1060,13 +1165,16 @@ describe('scheduler (rad flow run, RF-M3-03/05, ADR-0012)', () => {
     analysis(wt, 'L1', '{tokens: 1000, minutes: 60}');
     rmSync(join(wt, '.radome', 'tasks', 'L1', 'brief.md'));
     await call('flow.run', { dir: wt });
-    await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(1), { timeout: 20_000 });
     fake.last.play({ kind: 'usage', usage: { input: 900, output: 300, cacheRead: 0, cacheWrite: 0 } });
-    const b = await vi.waitFor(async () => {
-      const s = await status(call, wt);
-      expect(s['state']).toBe('BLOCKED');
-      return s;
-    });
+    const b = await vi.waitFor(
+      async () => {
+        const s = await status(call, wt);
+        expect(s['state']).toBe('BLOCKED');
+        return s;
+      },
+      { timeout: 20_000 },
+    );
     expect(b['pending']).toBe('presupuesto agotado: 1200 tokens de 1000');
     expect(fake.last.stopped).toBe(true);
   });

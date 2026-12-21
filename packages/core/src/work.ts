@@ -474,3 +474,33 @@ export function validateMr(
   const next = steps.find((s) => s.status !== 'PASS');
   return next ? { steps, ready: false, next } : { steps, ready: true, result: wf.result };
 }
+
+/** Who a task folder was prepared for: `.radome/tasks/<id>/issue.json`, written by the analysis. */
+export interface TaskFolderOwner {
+  id: string;
+  url?: string | undefined;
+  createdAt?: string | undefined;
+}
+
+/**
+ * Whether the files already in an issue's folder belong to another task with the same number
+ * (a repository that restarted its numbering, an issue deleted and reused). With the owner the
+ * analysis left, it must be this issue; without one, files committed before the issue existed
+ * cannot be its own. Returns why they are stale, or undefined when they may be this task's.
+ */
+export function staleTaskFolder(
+  task: Pick<Task, 'id' | 'url' | 'createdAt'>,
+  folder: { files: readonly string[]; owner?: TaskFolderOwner | undefined; lastCommit?: string | undefined },
+): string | undefined {
+  if (!folder.files.length) return undefined;
+  const o = folder.owner;
+  if (o) {
+    if (o.url && task.url && o.url !== task.url) return `son de ${o.url}`;
+    if (o.createdAt && task.createdAt && o.createdAt !== task.createdAt)
+      return `son de otra issue ${o.id}, creada el ${o.createdAt.slice(0, 10)}`;
+    return undefined;
+  }
+  if (folder.lastCommit && task.createdAt && Date.parse(folder.lastCommit) < Date.parse(task.createdAt))
+    return `su último commit (${folder.lastCommit.slice(0, 10)}) es anterior a la issue (${task.createdAt.slice(0, 10)})`;
+  return undefined;
+}
