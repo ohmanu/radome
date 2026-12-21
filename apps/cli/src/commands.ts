@@ -297,18 +297,27 @@ async function status(c: RadClient, env: Env): Promise<Outcome> {
   const session = current ? await c.call('session.get', { id: current }).catch(() => undefined) : undefined;
   const project = await c.call('project.config', { dir: env.cwd }).catch(() => undefined);
   const repo = await c.call('git.status', { dir: env.cwd }).catch(() => undefined);
-  const data = { daemon: d, session: session ?? null, project: project ?? null, git: repo ?? null };
+  const versions = { rad: VERSION, radomed: d.version, match: VERSION === d.version };
+  const data = {
+    daemon: d,
+    session: session ?? null,
+    project: project ?? null,
+    git: repo ?? null,
+    versions,
+  };
   const task = session?.task;
-  return ok(
-    [
-      `RADOMED  ${d.version} · pid ${d.pid} · ${Math.round(d.uptimeMs / 1000)} s · ${d.sessions} sesiones · ${d.ptys} terminales · ${d.clients} clientes`,
-      `SESIÓN   ${session ? `${session.name} (${session.id}) · ${session.cwd}` : 'ninguna (fuera de una terminal de RADOME)'}`,
-      `PROYECTO ${project ? `${project.config.project} · ${project.config.stack.join(', ')} · autonomía ${project.config.autonomy} · motor ${project.config.engines?.default ?? '—'}` : 'sin .radome/ (rad init)'}`,
-      `GIT      ${repo ? `${repo.branch ?? `HEAD ${repo.head.slice(0, 7)}`}${repo.upstream ? ` ↑${repo.ahead} ↓${repo.behind}` : ''}${repo.dirty ? ` · ${repo.dirty} cambios` : ''}${repo.worktree ? ' · worktree' : ''} · ${repo.forge === 'none' ? 'sin forja' : `${repo.forge} ${repo.remote ?? ''}`.trim()}` : 'no es un repositorio git'}`,
-      `TAREA    ${task ? `${/^L/.test(task.id) ? task.id : `#${task.id}`} · ${task.title}${task.branch ? ` · ${task.branch}` : ''}` : '— (rad task pick)'}`,
-    ],
-    data,
-  );
+  const lines = [
+    `RADOMED  ${d.version} · pid ${d.pid} · ${Math.round(d.uptimeMs / 1000)} s · ${d.sessions} sesiones · ${d.ptys} terminales · ${d.clients} clientes`,
+    `SESIÓN   ${session ? `${session.name} (${session.id}) · ${session.cwd}` : 'ninguna (fuera de una terminal de RADOME)'}`,
+    `PROYECTO ${project ? `${project.config.project} · ${project.config.stack.join(', ')} · autonomía ${project.config.autonomy} · motor ${project.config.engines?.default ?? '—'}` : 'sin .radome/ (rad init)'}`,
+    `GIT      ${repo ? `${repo.branch ?? `HEAD ${repo.head.slice(0, 7)}`}${repo.upstream ? ` ↑${repo.ahead} ↓${repo.behind}` : ''}${repo.dirty ? ` · ${repo.dirty} cambios` : ''}${repo.worktree ? ' · worktree' : ''} · ${repo.forge === 'none' ? 'sin forja' : `${repo.forge} ${repo.remote ?? ''}`.trim()}` : 'no es un repositorio git'}`,
+    `TAREA    ${task ? `${/^L/.test(task.id) ? task.id : `#${task.id}`} · ${task.title}${task.branch ? ` · ${task.branch}` : ''}` : '— (rad task pick)'}`,
+  ];
+  if (!versions.match)
+    lines.push(
+      `AVISO    rad ${versions.rad} · radomed ${versions.radomed}. Ejecuta «rad daemon restart» para reiniciar; el reinicio cierra las terminales.`,
+    );
+  return ok(lines, data);
 }
 
 // ---------------------------------------------------------------- open
