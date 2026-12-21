@@ -36,11 +36,11 @@ Se ejecutó el 21 de diciembre de 2026, sin grabar, como prueba final de la 1.0.
 
 Agentes: 1 Analyst, 3 workers, 2 revisores en el workflow y 1 revisor de `rad mr review`.
 
-**Hallazgos** (pendientes):
+**Hallazgos.** Los tres primeros, corregidos en `985b870`; el resto, pendientes.
 
-1. La carpeta `.radome/tasks/<n>/` es del número de la issue, y este repositorio reinició la numeración al hacerse público: la tarea #5 encontró en git el brief, el plan y un borrador de ADR de la antigua #5, y la memoria se los dio al Analyst. Se dio cuenta y no los usó; el borrador se quitó a mano en la MR.
-2. Un test intermitente ajeno al cambio gasta los reintentos del worker y bloquea la tarea.
-3. `rad flow status` muestra `${manifest.workers}` sin sustituir en IMPLEMENTING.
+1. La carpeta `.radome/tasks/<n>/` es del número de la issue, y este repositorio reinició la numeración al hacerse público: la tarea #5 encontró en git el brief, el plan y un borrador de ADR de la antigua #5, y la memoria se los dio al Analyst. Se dio cuenta y no los usó; el borrador se quitó a mano en la MR. Ahora `rad analyze` los quita y la carpeta guarda su dueño en `issue.json`.
+2. Un test intermitente ajeno al cambio gasta los reintentos del worker y bloquea la tarea. Ahora el runner repite una vez los tests que fallan y, si pasan, los marca como intermitentes; el test (`work.test.ts`) esperaba 1 s al scheduler y ahora espera hasta 20 s.
+3. `rad flow status` muestra `${manifest.workers}` sin sustituir en IMPLEMENTING. Ahora dice «los workers de la tarea».
 4. Consumo alto: `rad ask` con una pregunta, ~323 k tokens; `rad analyze`, 1,2 M de entrada (repasa su propio trabajo dos veces).
 5. La primera `rad memory search` tras arrancar es solo léxica porque el modelo de embeddings aún carga; las siguientes son híbridas.
 6. Cambiar de idioma recarga la vista: se ve el splash unos segundos y se pierde la validación mostrada en MR.
