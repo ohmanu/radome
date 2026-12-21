@@ -241,7 +241,7 @@ gantt
 - Documentación de usuario, i18n ES/EN, export de diagnóstico.
 - Auditoría de seguridad (política, secretos, prompt injection).
 
-**Estado (2026-12-20)**: cerrada con la [1.0.0](https://github.com/ohmanu/radome/releases/tag/v1.0.0). Instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que es público. Falta grabar la demo ([guion](demo-1.0.md)).
+**Estado (2026-12-20)**: cerrada con la [1.0.0](https://github.com/ohmanu/radome/releases/tag/v1.0.0). Instalador sin firmar por ahora y actualizaciones desde las Releases de `ohmanu/radome`, que es público. La demo se ejecutó el 21-12-2026 sobre el propio RADOME (issue #5, MR #6): los diez pasos funcionan; resultado y hallazgos en [demo-1.0.md](demo-1.0.md#resultado).
 
 | Entrega | Estado |
 |---|---|
