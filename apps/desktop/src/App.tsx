@@ -45,6 +45,9 @@ export function dtg(d = new Date()): string {
 
 type Item = PaletteItem & { run: () => void };
 
+/** Read once, when the window loads: reading it clears it, and React may render App twice. */
+const quietReload = takeQuietReload();
+
 export function App() {
   const [link, setLink] = useState<Link>({ state: 'connecting' });
   const [pty, setPty] = useState<PtyInfo | undefined>();
@@ -120,7 +123,7 @@ export function App() {
 
   // The splash plays once per window, in the first terminal that opens.
   // A reload for a change of language comes back without it.
-  const splashUsed = useRef(takeQuietReload());
+  const splashUsed = useRef(quietReload);
   const ticket = useMemo<SplashTicket>(
     () => ({
       take: () => {

@@ -159,6 +159,44 @@ describe('RADOME de punta a punta (Windows)', () => {
     );
   });
 
+  it('the palette finds a tab by its number', async () => {
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('terminal 1');
+    await page.keyboard.press('Enter');
+    await page.locator('section.view .xterm-rows').first().waitFor({ state: 'visible' });
+  });
+
+  it('a reload plays the splash; a change of language does not', async () => {
+    const splash = page.locator('.splash');
+    const attached = () =>
+      until('la terminal enganchada', async () =>
+        /PS [A-Z]:\\/.test(await page.locator('section.view .xterm-rows').first().innerText()),
+      );
+    await page.reload();
+    await splash.waitFor({ state: 'visible' });
+    await splash.click();
+
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('English');
+    await page.keyboard.press('Enter');
+    await until(
+      'la interfaz en inglés',
+      async () => (await page.locator('html').getAttribute('lang')) === 'en',
+    );
+    await attached();
+    expect(await splash.count()).toBe(0);
+
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('Español');
+    await page.keyboard.press('Enter');
+    await until(
+      'la interfaz en español',
+      async () => (await page.locator('html').getAttribute('lang')) === 'es',
+    );
+    await attached();
+    expect(await splash.count()).toBe(0);
+  });
+
   it('a session created in the interface exists for rad', async () => {
     await page.locator('.rail-foot button').click();
     await page.locator('.rail-foot input[name="name"]').fill('desde-la-app');
