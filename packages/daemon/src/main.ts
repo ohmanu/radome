@@ -12,7 +12,7 @@ import type { PtyFactory } from './rpc-server.ts';
 import { writeRadShim } from './terminal.ts';
 import { startServer } from './ws-server.ts';
 
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 const existing = readInfo();
 if (existing && existing.pid !== process.pid && isAlive(existing.pid)) {
   console.log(`radomed ya está en marcha (pid ${existing.pid}, puerto ${existing.port})`);

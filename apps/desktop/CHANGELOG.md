@@ -1,5 +1,9 @@
 # @radome/desktop
 
+## 1.1.2
+
+Si RADOME se abre en otra pestaña, la terminal ya no aparece en blanco al ir a ella: arranca cuando se ve por primera vez, con su pantalla de inicio. Un comando elegido en la paleta ya no se pierde si la terminal aún no había arrancado.
+
 ## 1.1.1
 
 Al recargar la ventana, o al cerrarla y volver a abrirla, la terminal que había mostrado la pantalla de inicio ya no aparece llena de letras y números: el historial de la terminal guarda el texto, pero no las imágenes.
