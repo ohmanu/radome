@@ -223,6 +223,51 @@ describe('RADOME de punta a punta (Windows)', () => {
       30_000,
     );
   });
+
+  it('a terminal behind another tab starts when it is first seen', async () => {
+    expect(rad(['session', 'new', 'detras', '--cwd', project]).code).toBe(0);
+    await sessionButton('detras').click();
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('Abrir MEMORIA');
+    await page.keyboard.press('Enter');
+    const selected = page.locator('[role="tab"][aria-selected="true"]');
+    await until('la memoria delante', async () => /MEMORIA/.test(await selected.innerText()));
+    // A new radomed has no shells: the reloaded window has to start this one, with its splash.
+    expect(rad(['daemon', 'restart']).code).toBe(0);
+    await page.reload();
+    await until('la memoria delante otra vez', async () => /MEMORIA/.test(await selected.innerText()));
+    // Long enough for a shell started too early to play its splash unseen.
+    await new Promise((r) => setTimeout(r, 6000));
+    await page.locator('[role="tab"]', { hasText: 'TERMINAL' }).click();
+    const rows = page.locator('section.view .xterm-rows:visible');
+    const logo = page.locator('section.view .term-host:not(.hidden) canvas.xterm-image-layer');
+    await until('el splash a la vista', () => logo.count(), 15_000);
+    await until('el prompt a la vista', async () => /PS [A-Z]:\\/.test(await rows.innerText()), 20_000);
+
+    // Output that arrives while it is hidden: coming back shows the end, not the beginning.
+    await page.locator('section.view .xterm-helper-textarea:visible').focus();
+    await page.keyboard.type('Start-Sleep 2; 1..300; "fin-oculto"');
+    await page.keyboard.press('Enter');
+    await page.locator('[role="tab"]', { hasText: 'MEMORIA' }).click();
+    await new Promise((r) => setTimeout(r, 4000));
+    await page.locator('[role="tab"]', { hasText: 'TERMINAL' }).click();
+    await until('el final de la salida', async () => /300\s+fin-oculto/.test(await rows.innerText()), 5000);
+  }, 60_000);
+
+  it('a command from the palette reaches a terminal that had not started', async () => {
+    await page.locator('[role="tab"]', { hasText: 'MEMORIA' }).click();
+    const selected = page.locator('[role="tab"][aria-selected="true"]');
+    await until('la memoria delante', async () => /MEMORIA/.test(await selected.innerText()));
+    expect(rad(['daemon', 'restart']).code).toBe(0);
+    await page.reload();
+    await until('la memoria delante otra vez', async () => /MEMORIA/.test(await selected.innerText()));
+    await page.keyboard.press('Control+KeyK');
+    await page.locator('.palette input').fill('rad status');
+    await page.keyboard.press('Enter');
+    const rows = page.locator('section.view .xterm-rows:visible');
+    await until('el comando en la terminal', async () => /rad status/.test(await rows.innerText()), 20_000);
+  }, 60_000);
+
   it('rad daemon stop ends radomed and lets go of the project, after a restart and with the window open', async () => {
     const { pid } = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };
     expect(rad(['daemon', 'stop'], home).code).toBe(0);

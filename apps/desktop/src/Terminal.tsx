@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { ImageAddon } from '@xterm/addon-image';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
 
 export interface PtyInfo {
@@ -31,7 +31,9 @@ export interface SplashTicket {
 
 /**
  * One tab's terminal. Its shell belongs to radomed: leaving the tab, the session or the app
- * only detaches; coming back reattaches with the scrollback. Hidden tabs stay mounted.
+ * only detaches; coming back reattaches with the scrollback. Hidden tabs stay mounted, but a
+ * terminal only starts when it is first on screen: hidden it has no size, and nobody would see
+ * its splash.
  */
 export function Terminal({
   client,
@@ -56,10 +58,30 @@ export function Terminal({
   info.current = onInfo;
   const splashRef = useRef(splash);
   const themeRef = useRef(theme);
+  // The connection this terminal has been on screen with: after a reconnection it waits again.
+  const [seenWith, setSeenWith] = useState<DaemonClient>();
+  if (visible && seenWith !== client) setSeenWith(client);
+  const started = seenWith === client;
+  /** Writes to the shell, once there is one; what is typed before waits in `queued`. */
+  const write = useRef<((text: string) => void) | undefined>(undefined);
+  const queued = useRef('');
+
+  useEffect(() => {
+    const key = terminalKey(sessionId, view.id);
+    terminals.set(key, {
+      type: (text) => {
+        if (write.current) write.current(text);
+        else queued.current += text;
+        api.current?.term.focus();
+      },
+      focus: () => api.current?.term.focus(),
+    });
+    return () => void terminals.delete(key);
+  }, [sessionId, view.id]);
 
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
+    if (!el || !started) return;
     const term = new XTerm({
       fontFamily: '"IBM Plex Mono", ui-monospace, Consolas, monospace',
       fontSize: 13,
@@ -100,7 +122,6 @@ export function Terminal({
     fit();
     // The status bar shows the visible terminal's shell: tell it again when this one comes back.
     api.current = { term, fit, report: () => ptyId && report() };
-    const key = terminalKey(sessionId, view.id);
 
     void (async () => {
       // The cell size depends on IBM Plex Mono: measure with it, or a shell (and the splash,
@@ -127,7 +148,8 @@ export function Terminal({
         client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
         if (splashRef.current.take()) splashRef.current.fallback();
       } else {
-        const wantSplash = !view.command && splashRef.current.take();
+        // A command waiting to be typed would only skip the splash, and be lost in it.
+        const wantSplash = !view.command && !queued.current && splashRef.current.take();
         const r = await client.call('pty.spawn', {
           cols: term.cols,
           rows: term.rows,
@@ -165,14 +187,11 @@ export function Terminal({
         if (ptyId) void client.call('pty.write', { id: ptyId, data: d });
       });
       off.push(() => input.dispose());
-      terminals.set(key, {
-        type: (text) => {
-          if (ptyId) void client.call('pty.write', { id: ptyId, data: text });
-          term.focus();
-        },
-        focus: () => term.focus(),
-      });
-      off.push(() => terminals.delete(key));
+      write.current = (text) => {
+        if (ptyId) void client.call('pty.write', { id: ptyId, data: text });
+      };
+      if (queued.current) write.current(queued.current);
+      queued.current = '';
       if (el.clientWidth) term.focus();
     })().catch((e: Error) => term.write(`\x1b[31m${e.message}\x1b[0m\r\n`));
 
@@ -186,9 +205,10 @@ export function Terminal({
       // Leaving detaches; the shell keeps running in radomed.
       if (ptyId) void client.call('pty.detach', { id: ptyId }).catch(() => undefined);
       api.current = undefined;
+      write.current = undefined;
       term.dispose();
     };
-  }, [client, sessionId, view.id, view.command]);
+  }, [client, started, sessionId, view.id, view.command]);
 
   useEffect(() => {
     themeRef.current = theme;
