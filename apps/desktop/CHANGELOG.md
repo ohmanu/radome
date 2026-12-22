@@ -1,5 +1,13 @@
 # @radome/desktop
 
+## 1.1.3
+
+Si abres la paleta mientras una terminal está arrancando, la terminal ya no te quita el teclado.
+
+En la app instalada, la terminal ya no se queda en blanco al arrancar: la política de seguridad de la ventana impedía mostrar el logo de la pantalla de inicio, y con él se paraba todo lo que venía detrás.
+
+Si la ventana se recarga o se vuelve a abrir mientras se anima la pantalla de inicio, el águila sigue entera: antes quedaba solo el recuadro del ojo. Al terminar el brillo tampoco queda una raya fina en el ala.
+
 ## 1.1.2
 
 Si RADOME se abre en otra pestaña, la terminal ya no aparece en blanco al ir a ella: arranca cuando se ve por primera vez, con su pantalla de inicio. Un comando elegido en la paleta ya no se pierde si la terminal aún no había arrancado.
