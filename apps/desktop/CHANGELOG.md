@@ -1,5 +1,21 @@
 # @radome/desktop
 
+## 1.1.0
+
+RADOME 1.1: los arreglos que salieron de usar la 1.0 en su propio código, y evals que comparan modelos.
+
+**Agentes.** El Analyst con Codex ya no repite su trabajo al terminar. TOKENS cuenta lo que no viene de la caché y enseña la caché aparte. Sin un manifiesto válido no se lanza ningún worker.
+
+**De la tarea a la MR.** Los gates `tests` y `runtime` que fallan se repiten una vez: si pasan, se avisa de que son intermitentes sin gastar un reintento del worker. `rad analyze` ya no mezcla ficheros de otra tarea con el mismo número.
+
+**Memoria.** Encuentra símbolos de Go, Java y C#, y también las secciones cortas de los documentos. La primera búsqueda espera hasta 2 s a que cargue el modelo. La pestaña MEMORIA ya no se recarga sin parar.
+
+**Evals.** `rad eval run --models claude,codex/gpt-6-luna` ejecuta los mismos casos con varios motores y modelos. Hay seis casos nuevos, y cuatro son de reserva (holdout): deciden si una skill candidata es mejor sin enseñar su detalle.
+
+**Espacio de trabajo.** Las sesiones de worktrees borrados se cierran solas, la paleta encuentra cada pestaña por su número y cambiar de idioma no repite la pantalla de inicio. `rad status` avisa si radomed es de otra versión.
+
+Límites conocidos: solo Windows 11, el instalador aún no está firmado y `rad` habla solo español.
+
 ## 1.0.0
 
 RADOME 1.0: la primera versión estable.
