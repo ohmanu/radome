@@ -231,8 +231,12 @@ export function App() {
           title: t('SIN TERMINAL'),
           detail: t('Abre una con {keys}', { keys: 'Ctrl+Shift+T' }),
         });
+      // Typed before showing the tab: a terminal that starts now waits for it and skips its splash.
+      const terminal = terminals.get(terminalKey(current.id, target.id));
+      terminal?.type(text);
       if (target !== activeView) s.focusView(current, target);
-      setTimeout(() => terminals.get(terminalKey(current.id, target.id))?.type(text), 30);
+      // The palette is still closing: the focus goes to the terminal after it.
+      setTimeout(() => terminal?.focus(), 30);
     },
     [current, activeView, s, toast],
   );
