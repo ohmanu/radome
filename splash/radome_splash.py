@@ -237,8 +237,8 @@ def main(argv=None):
                         break
                 place(out, eye.row, eye.col, image(eye.frame(intensity(t)), eye.cols, eye.rows), lay.park)
                 skipped = wait(max(0.0, 1 / FPS - (time.perf_counter() - start - t)), keys)
-            if eye.ok:
-                place(out, eye.row, eye.col, image(eye.frame(0), eye.cols, eye.rows), lay.park)
+            if eye.ok:                                     # the whole picture again: no trace of the tile's edge
+                place(out, lay.top, lay.left, image(data, lay.w, lay.h), lay.park)
             if not skipped:
                 wait(0.6, keys)
         if size() != (lay.cols, lay.rows):

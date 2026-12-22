@@ -129,6 +129,15 @@ afterAll(async () => {
       if (d) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
+/** What the tests use of a canvas: this package has no DOM types. */
+interface Canvas {
+  width: number;
+  height: number;
+  getContext(kind: '2d'): {
+    getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray };
+  };
+}
+
 /** The session's button in the rail (never the ✕ next to it). */
 const sessionButton = (name: string) =>
   page.locator('ul.sessions > li > button:not(.x)', { has: page.locator('.nm', { hasText: name }) });
@@ -255,6 +264,48 @@ describe('RADOME de punta a punta (Windows)', () => {
     await page.locator('[role="tab"]', { hasText: 'TERMINAL' }).click();
     await until('el final de la salida', async () => /300\s+fin-oculto/.test(await rows.innerText()), 5000);
   }, 60_000);
+
+  it('a terminal that finishes starting does not take the keyboard from the palette', async () => {
+    expect(rad(['session', 'new', 'foco', '--cwd', project]).code).toBe(0);
+    await sessionButton('foco').click();
+    await page.keyboard.press('Control+KeyK');
+    const input = page.locator('.palette input');
+    await input.waitFor();
+    const rows = page.locator('section.view .xterm-rows:visible');
+    await until('el prompt detrás', async () => /PS [A-Z]:\\/.test(await rows.innerText()), 20_000);
+    await page.keyboard.type('memoria');
+    expect(await input.inputValue()).toBe('memoria');
+    await page.keyboard.press('Escape');
+    await input.waitFor({ state: 'detached' });
+    await sessionButton('detras').click();
+  }, 60_000);
+
+  it('a window reloaded while the splash plays shows the whole logo, not a piece', async () => {
+    const logo = page.locator('section.view .term-host:not(.hidden) canvas.xterm-image-layer');
+    const rows = page.locator('section.view .xterm-rows:visible');
+    /** How much of the terminal the images cover, in %. */
+    const covered = () =>
+      logo.evaluate((el) => {
+        const c = el as unknown as Canvas;
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+        return (400 * n) / d.length;
+      });
+    // It plays for about two seconds: a slow machine may reload too late, with nothing to see.
+    let seen = 0;
+    for (let i = 0; i < 4 && !seen; i++) {
+      expect(rad(['daemon', 'restart']).code).toBe(0);
+      await page.reload();
+      await until('el splash', () => logo.count(), 20_000);
+      await page.reload();
+      await until('el prompt', async () => /PS [A-Z]:\\/.test(await rows.innerText()), 20_000);
+      if (await logo.count()) seen = await covered();
+    }
+    // The tile of the eye alone is a 2 %.
+    expect(seen).toBeGreaterThan(30);
+    expect(await page.locator('.splash').count()).toBe(0);
+  }, 120_000);
 
   it('a command from the palette reaches a terminal that had not started', async () => {
     await page.locator('[role="tab"]', { hasText: 'MEMORIA' }).click();

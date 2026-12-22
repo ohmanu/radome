@@ -145,8 +145,12 @@ export function Terminal({
         shell = a.pty.shell;
         term.reset();
         term.write(a.scrollback);
-        client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
-        if (splashRef.current.take()) splashRef.current.fallback();
+        // Even at the same size, ConPTY then repaints the screen: it puts right what a cut history
+        // left halfway, but would wipe the images of a splash (at another size it redraws itself).
+        if (!a.splash || a.pty.cols !== term.cols || a.pty.rows !== term.rows)
+          client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
+        // A splash still playing there is this window's: no static one over it.
+        if (splashRef.current.take() && !a.splash) splashRef.current.fallback();
       } else {
         // A command waiting to be typed would only skip the splash, and be lost in it.
         const wantSplash = !view.command && !queued.current && splashRef.current.take();
@@ -192,7 +196,8 @@ export function Terminal({
       };
       if (queued.current) write.current(queued.current);
       queued.current = '';
-      if (el.clientWidth) term.focus();
+      // Not from someone already typing elsewhere, as in the palette.
+      if (el.clientWidth && !typingOutside(el)) term.focus();
     })().catch((e: Error) => term.write(`\x1b[31m${e.message}\x1b[0m\r\n`));
 
     const ro = new ResizeObserver(fit);
@@ -232,4 +237,12 @@ function cellRatio(el: HTMLElement, term: XTerm): { cellRatio?: number } {
   const r = screen.getBoundingClientRect();
   const ratio = r.height / term.rows / (r.width / term.cols);
   return Number.isFinite(ratio) && ratio > 0 && ratio <= 10 ? { cellRatio: ratio } : {};
+}
+
+/** Is the keyboard in a text field that is not this terminal's? (Another terminal's does not count.) */
+function typingOutside(el: HTMLElement): boolean {
+  const a = document.activeElement;
+  return (
+    !!a?.matches('input, textarea, select, [contenteditable]') && !el.contains(a) && !a.closest('.term-host')
+  );
 }

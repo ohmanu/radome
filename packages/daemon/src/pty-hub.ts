@@ -119,11 +119,15 @@ export class PtyHub {
     return this.ptys.has(id);
   }
 
-  attach(id: string, sub: PtySubscriber): { pty: PtyInfo; scrollback: string } {
+  attach(id: string, sub: PtySubscriber): { pty: PtyInfo; scrollback: string; splash?: true } {
     const e = this.get(id);
     this.flush(e);
     e.subs.add(sub);
-    return { pty: e.info, scrollback: e.scrollback.toString() };
+    return {
+      pty: e.info,
+      scrollback: e.scrollback.toString(),
+      ...(e.scrollback.playing ? { splash: true as const } : {}),
+    };
   }
 
   detach(id: string, sub: PtySubscriber): void {

@@ -349,7 +349,12 @@ export const Methods = {
   /** Subscribe this connection to a live PTY and get its recent output (reattach after a GUI restart). */
   'pty.attach': {
     params: z.object({ id: z.string() }),
-    result: z.object({ pty: PtyInfo, scrollback: z.string() }),
+    result: z.object({
+      pty: PtyInfo,
+      scrollback: z.string(),
+      /** The splash is still playing there, and comes in the scrollback. */
+      splash: z.boolean().optional(),
+    }),
   },
   'pty.detach': { params: z.object({ id: z.string() }), result: z.null() },
   'pty.write': { params: z.object({ id: z.string(), data: z.string() }), result: z.null() },

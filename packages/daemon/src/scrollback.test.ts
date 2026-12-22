@@ -33,6 +33,43 @@ describe('Scrollback', () => {
     expect(huge.length).toBeLessThanOrEqual(1001);
   });
 
+  describe('while the splash plays', () => {
+    const start = '\x1b]12;#f4efe3\x07\x1b[6 q\x1b[2J';
+    const logo = image(900);
+    const tile = image(5);
+    const whole = `PS> ${start}${logo}${tile}`;
+
+    it('gives its images, so whoever attaches sees the logo and not only the tile of the eye', () => {
+      const s = new Scrollback(1000);
+      s.append(whole);
+      expect(s.playing).toBe(true);
+      expect(s.toString()).toBe(whole);
+      s.append(`${tile}\x1b[0 qPS> `);
+      expect(s.playing).toBe(false);
+      expect(s.toString()).toBe(`PS> ${start}\x1b[0 qPS> `);
+    });
+
+    it('gives the same wherever the output is split', () => {
+      const short = `PS> ${start}${image(4)}${tile}`;
+      for (let i = 1; i < short.length; i++) expect(after([short.slice(0, i), short.slice(i)])).toBe(short);
+      expect(after([...short])).toBe(short);
+      expect(after([...short, ...'\x1b[0 q.'])).toBe(`PS> ${start}\x1b[0 q.`);
+    });
+
+    it('starts over when the splash redraws itself at another size', () => {
+      expect(after([whole, start, tile])).toBe(`PS> ${start}\x1b]12;#f4efe3\x07\x1b[6 q\x1b[2J${tile}`);
+    });
+
+    it('stops keeping one that never ends', () => {
+      const s = new Scrollback(1000);
+      s.append(start + image(1_000_000));
+      expect(s.playing).toBe(true);
+      s.append(image(1_100_000));
+      expect(s.playing).toBe(false);
+      expect(s.toString()).toBe(start);
+    });
+  });
+
   it('drops old output up to a line or an escape sequence, never inside one', () => {
     expect(after(['primera línea\nsegunda\n'], 12)).toBe('segunda\n');
     expect(after(['x\x1b]0;un título largo\x07\x1b[32mverde'], 20)).toBe('\x1b[32mverde');
