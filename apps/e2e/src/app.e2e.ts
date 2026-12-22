@@ -44,6 +44,8 @@ let env: NodeJS.ProcessEnv;
 let vite: ChildProcess | undefined;
 let browser: Browser | undefined;
 let page: Page;
+/** Uncaught errors and anything the security policy blocked, in the interface. */
+const pageErrors: string[] = [];
 
 /** The real rad, in the test's radomed. */
 function rad(args: string[], cwd = project): { code: number; out: string } {
@@ -81,27 +83,27 @@ beforeAll(async () => {
   expect(rad(['config', 'set', 'memory.embeddings', 'off']).code).toBe(0);
   expect(rad(['session', 'new', 'e2e', '--cwd', project]).code).toBe(0);
 
+  // The interface as it is installed: built, and under the app's content security policy.
+  const desktop = join(ROOT, 'apps', 'desktop');
+  const viteBin = join(desktop, 'node_modules', 'vite', 'bin', 'vite.js');
+  const built = spawnSync(process.execPath, [viteBin, 'build'], { cwd: desktop, env, encoding: 'utf8' });
+  expect(built.status, built.stderr).toBe(0);
   const port = await freePort();
-  vite = spawn(
-    process.execPath,
-    [
-      join(ROOT, 'apps', 'desktop', 'node_modules', 'vite', 'bin', 'vite.js'),
-      '--port',
-      String(port),
-      '--bypass-lock',
-    ],
-    {
-      cwd: join(ROOT, 'apps', 'desktop'),
-      env,
-      stdio: 'ignore',
-      windowsHide: true,
-    },
-  );
+  vite = spawn(process.execPath, [viteBin, 'preview', '--port', String(port)], {
+    cwd: desktop,
+    env,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
   const url = `http://127.0.0.1:${port}/`;
   await until('vite', async () => (await fetch(url)).ok, 60_000);
 
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   page = await browser.newPage({ locale: 'es-ES', viewport: { width: 1280, height: 800 } });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) pageErrors.push(m.text());
+  });
   await page.goto(url);
 }, 180_000);
 
@@ -267,6 +269,11 @@ describe('RADOME de punta a punta (Windows)', () => {
     const rows = page.locator('section.view .xterm-rows:visible');
     await until('el comando en la terminal', async () => /rad status/.test(await rows.innerText()), 20_000);
   }, 60_000);
+
+  it('the interface runs without uncaught errors under the security policy of the installed app', () => {
+    // These tests restart radomed: a call may be cut off half way.
+    expect(pageErrors.filter((e) => e !== 'sin conexión con radomed')).toEqual([]);
+  });
 
   it('rad daemon stop ends radomed and lets go of the project, after a restart and with the window open', async () => {
     const { pid } = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8')) as { pid: number };

@@ -29,7 +29,7 @@ RADOME corre en el equipo de una persona, con su usuario de Windows. Sus agentes
 | 7 | **El runner de verificación no aísla** (ADR-0009): ejecuta los comandos aprobados con los permisos de la persona. | Media | **Abierto.** Solo ejecuta comandos de un manifiesto que la persona aprobó, y la política deniega los patrones peligrosos (ADR-0010). El aislamiento real (usuario aparte o AppContainer) queda para después de 1.0 |
 | 8 | Secretos en el repositorio | — | **Correcto:** el paso `secrets` de `rad mr validate` busca secretos en el diff, y añadir `.env*`, `*.pem` o `*.key` es un FAIL que ni una persona puede aprobar |
 | 9 | Ficheros del proyecto servidos a la app (`docs.*`) | — | **Correcto:** solo dentro de la carpeta del proyecto, sin seguir rutas que salgan de ella (ADR-0015) |
-| 10 | CSP de la app | — | **Correcto:** `default-src 'self'`; solo conecta con el propio daemon en `127.0.0.1`. Mermaid y el Markdown se sanean antes de pintarse |
+| 10 | CSP de la app | — | **Correcto:** `default-src 'self'`, y WebAssembly solo para las imágenes de la terminal (`wasm-unsafe-eval`, sin `eval`); solo conecta con el propio daemon en `127.0.0.1`. Mermaid y el Markdown se sanean antes de pintarse |
 
 ## Qué puede y qué no puede hacer un agente
 
