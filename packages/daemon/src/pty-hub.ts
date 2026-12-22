@@ -1,4 +1,5 @@
 import type { PtyInfo } from '@radome/protocol';
+import { Scrollback } from './scrollback.ts';
 
 export interface Disposable {
   dispose(): void;
@@ -44,7 +45,7 @@ interface Entry {
   proc: PtyProcess;
   subs: Set<PtySubscriber>;
   pending: string;
-  scrollback: string;
+  scrollback: Scrollback;
   timer: ReturnType<typeof setTimeout> | undefined;
   disposables: Disposable[];
 }
@@ -94,7 +95,7 @@ export class PtyHub {
       proc,
       subs: new Set([owner]),
       pending: '',
-      scrollback: '',
+      scrollback: new Scrollback(this.keep),
       timer: undefined,
       disposables: [],
     };
@@ -122,7 +123,7 @@ export class PtyHub {
     const e = this.get(id);
     this.flush(e);
     e.subs.add(sub);
-    return { pty: e.info, scrollback: e.scrollback };
+    return { pty: e.info, scrollback: e.scrollback.toString() };
   }
 
   detach(id: string, sub: PtySubscriber): void {
@@ -207,7 +208,7 @@ export class PtyHub {
     if (!e.pending) return;
     const data = e.pending;
     e.pending = '';
-    e.scrollback = (e.scrollback + data).slice(-this.keep);
+    e.scrollback.append(data);
     for (const s of e.subs) s.ptyData(e.info.id, data);
   }
 

@@ -1,5 +1,9 @@
 # @radome/desktop
 
+## 1.1.1
+
+Al recargar la ventana, o al cerrarla y volver a abrirla, la terminal que había mostrado la pantalla de inicio ya no aparece llena de letras y números: el historial de la terminal guarda el texto, pero no las imágenes.
+
 ## 1.1.0
 
 RADOME 1.1: los arreglos que salieron de usar la 1.0 en su propio código, y evals que comparan modelos.
