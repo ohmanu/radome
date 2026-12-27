@@ -1,5 +1,13 @@
 # @radome/desktop
 
+## 1.1.4
+
+Mientras los agentes trabajan, la ventana recibe solo los que cambian y no la lista entera cada vez.
+
+RADOME lanza muchos menos comandos de git: hace una sola consulta ligera por carpeta para la lista de sesiones, y la pestaña GIT solo pregunta cuando se ve. Con la ventana minimizada no pregunta nada.
+
+El grafo de agentes, la vista MEMORIA y el tablero ya no detienen un momento las terminales al refrescarse. Además, al arrancar por primera vez, radomed retira del registro los restos que dejó un fallo ya corregido; antes guarda una copia completa en `~/.radome` (`radome-antes-de-limpiar-….db`).
+
 ## 1.1.3
 
 Si abres la paleta mientras una terminal está arrancando, la terminal ya no te quita el teclado.
