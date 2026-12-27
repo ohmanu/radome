@@ -2,7 +2,9 @@ import type { AgentRun, EngineLimit, Session, SessionView, ViewKind } from '@rad
 import type { ThemeId } from '@radome/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { mergeAgents } from './agent-list.ts';
 import { begin } from './perf.ts';
+import { pollWhileSeen } from './poll.ts';
 
 /**
  * Sessions and their tabs are the daemon's: the GUI mirrors `session.list` and follows
@@ -91,6 +93,16 @@ export function useAgents(client: DaemonClient | undefined) {
           setLoaded(true);
         })
         .catch(() => undefined);
+    // Then only the agents that moved: the whole list carries every prompt since the first day.
+    const moved = new Set<string>();
+    const refresh = () => {
+      const ids = [...moved];
+      moved.clear();
+      client
+        .call('agent.list', { ids })
+        .then((r) => live && setAgents((list) => mergeAgents(list, r.agents)))
+        .catch(() => live && void load());
+    };
     void load();
     const off = client.on('rad.event', (e) => {
       if (e.type === 'engine.limits')
@@ -104,9 +116,10 @@ export function useAgents(client: DaemonClient | undefined) {
           },
         ]);
       // Agents stream many events: refresh at most every 150 ms (HUD ≤ 500 ms, RNF-01).
-      if (e.type.startsWith('agent.')) begin('hud');
-      if (e.type.startsWith('agent.'))
-        timer.current ??= setTimeout(() => ((timer.current = undefined), void load()), 150);
+      if (!e.type.startsWith('agent.') || !('agentRunId' in e) || !e.agentRunId) return;
+      begin('hud');
+      moved.add(e.agentRunId);
+      timer.current ??= setTimeout(() => ((timer.current = undefined), refresh()), 150);
     });
     return () => {
       live = false;
@@ -165,7 +178,8 @@ export function usePref(key: string, initial: boolean): [boolean, (v: boolean) =
 
 /**
  * The branch of every session's folder for the rail (RF-M0-01): asked on session and branch
- * events and every 10 s, since commits and switches happen in the terminals.
+ * events and every 10 s while the window is not minimized, since commits and switches happen in the
+ * terminals.
  */
 export function useBranches(client: DaemonClient | undefined, sessions: readonly Session[]) {
   const [map, setMap] = useState<Record<string, { branch: string; dirty: number }>>({});
@@ -173,27 +187,33 @@ export function useBranches(client: DaemonClient | undefined, sessions: readonly
   useEffect(() => {
     if (!client) return;
     let live = true;
-    const load = () =>
-      void Promise.all(
-        sessions.map((s) =>
-          client
-            .call('git.status', { sessionId: s.id })
-            .then(
-              (r) => [s.id, { branch: r.branch ?? `HEAD ${r.head.slice(0, 7)}`, dirty: r.dirty }] as const,
-            )
-            .catch(() => undefined),
+    // One question per folder, however many sessions work in it.
+    const folders = new Map(sessions.map((s) => [s.cwd, s.id]));
+    const load = async () => {
+      const heads = new Map(
+        await Promise.all(
+          [...folders].map(
+            async ([cwd, sessionId]) =>
+              [cwd, await client.call('git.head', { sessionId }).catch(() => undefined)] as const,
+          ),
         ),
-      ).then((list) => {
-        if (live) setMap(Object.fromEntries(list.filter((x) => x !== undefined)));
-      });
-    load();
-    const t = setInterval(load, 10_000);
+      );
+      if (!live) return;
+      const next: Record<string, { branch: string; dirty: number }> = {};
+      for (const s of sessions) {
+        const r = heads.get(s.cwd);
+        if (r) next[s.id] = { branch: r.branch ?? `HEAD ${r.head.slice(0, 7)}`, dirty: r.dirty };
+      }
+      // Usually nothing changed: the same object draws nothing again.
+      setMap((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    const stop = pollWhileSeen(load, 10_000);
     const off = client.on('rad.event', (e) => {
-      if (e.type === 'branch.created' || e.type === 'mr.created' || e.type === 'session.task') load();
+      if (e.type === 'branch.created' || e.type === 'mr.created' || e.type === 'session.task') void load();
     });
     return () => {
       live = false;
-      clearInterval(t);
+      stop();
       off();
     };
     // `key` stands for the sessions and their folders.

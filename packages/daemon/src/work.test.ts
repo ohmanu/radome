@@ -194,6 +194,11 @@ describe('git, tasks and merge requests', () => {
     const dir = await project(call);
 
     const status = (await call('git.status', { dir })).result!;
+    expect((await call('git.head', { dir })).result).toEqual({
+      branch: 'main',
+      head: status['head'],
+      dirty: 0,
+    });
     expect(status).toMatchObject({
       branch: 'main',
       defaultBranch: 'main',
@@ -396,6 +401,7 @@ describe('git, tasks and merge requests', () => {
       code: -32004,
     });
     expect((await call('git.status', { dir: tmp() })).error).toMatchObject({ code: -32012 });
+    expect((await call('git.head', { dir: tmp() })).error).toMatchObject({ code: -32012 });
     // A branch without commits has nothing to propose.
     await call('branch.new', { dir, ref: '12', here: true, noSession: true });
     expect(git(dir, 'branch', '--show-current')).toBe('feat/12-login-con-passkeys');

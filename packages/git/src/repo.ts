@@ -48,6 +48,47 @@ export function parseRemote(url: string): { host: string; path: string; forge: F
   return { host, path: m[2]!, forge };
 }
 
+/** What `git status --porcelain=v2 --branch` says of HEAD. */
+function parseHead(out: string): Head {
+  const h: Head = { branch: null, head: '', ahead: 0, behind: 0, dirty: 0 };
+  for (const line of out.split(/\r?\n/)) {
+    if (!line) continue;
+    if (!line.startsWith('# ')) {
+      h.dirty++;
+      continue;
+    }
+    const [, key, ...rest] = line.split(' ');
+    const value = rest.join(' ');
+    if (key === 'branch.oid') h.head = value === '(initial)' ? '' : value;
+    else if (key === 'branch.head') h.branch = value === '(detached)' ? null : value;
+    else if (key === 'branch.upstream') h.upstream = value;
+    else if (key === 'branch.ab') {
+      const m = /\+(\d+) -(\d+)/.exec(value);
+      if (m) [h.ahead, h.behind] = [Number(m[1]), Number(m[2])];
+    }
+  }
+  return h;
+}
+
+/**
+ * Branch and changes of the checkout `dir` is in, with a single `git`. It is asked in the
+ * background, so it never takes the index lock: a commit in a terminal must not find it busy.
+ */
+export async function quickHead(
+  dir: string,
+  exec: Exec = realExec,
+): Promise<Pick<Head, 'branch' | 'head' | 'dirty'>> {
+  const args = ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal'];
+  const r = await exec('git', args, { cwd: dir });
+  if (r.code !== 0)
+    throw new GitError(
+      'not_repo',
+      r.code === 127 ? 'git no está instalado' : `${resolve(dir)} no es un repositorio git`,
+    );
+  const { branch, head, dirty } = parseHead(r.stdout);
+  return { branch, head, dirty };
+}
+
 /** A git checkout (the main one or a linked worktree). Every call is plain `git`. */
 export class GitRepo {
   readonly root: string;
@@ -87,25 +128,7 @@ export class GitRepo {
   }
 
   async head(): Promise<Head> {
-    const out = await this.git(['status', '--porcelain=v2', '--branch', '--untracked-files=normal']);
-    const h: Head = { branch: null, head: '', ahead: 0, behind: 0, dirty: 0 };
-    for (const line of out.split(/\r?\n/)) {
-      if (!line) continue;
-      if (!line.startsWith('# ')) {
-        h.dirty++;
-        continue;
-      }
-      const [, key, ...rest] = line.split(' ');
-      const value = rest.join(' ');
-      if (key === 'branch.oid') h.head = value === '(initial)' ? '' : value;
-      else if (key === 'branch.head') h.branch = value === '(detached)' ? null : value;
-      else if (key === 'branch.upstream') h.upstream = value;
-      else if (key === 'branch.ab') {
-        const m = /\+(\d+) -(\d+)/.exec(value);
-        if (m) [h.ahead, h.behind] = [Number(m[1]), Number(m[2])];
-      }
-    }
-    return h;
+    return parseHead(await this.git(['status', '--porcelain=v2', '--branch', '--untracked-files=normal']));
   }
 
   async headSha(): Promise<string> {

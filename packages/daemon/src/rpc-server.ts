@@ -17,9 +17,13 @@ import {
 } from '@radome/config';
 import {
   SessionError,
-  agentGraph,
+  applyGraphEvent,
+  applyUsageEvent,
+  drawGraph,
+  emptyGraphLog,
   applyEvent,
-  sectionUsage,
+  usageOf,
+  type UsageLog,
   findAgent,
   findSession,
   listSessions,
@@ -223,6 +227,9 @@ export class Daemon {
   readonly work: WorkService;
   private state: SessionsState;
   private agentsState: AgentsState;
+  /** For the agents graph and the memory's usage marks: folded, so asking never reads the log. */
+  readonly graphLog = emptyGraphLog();
+  readonly usageLog: UsageLog = new Map();
   private readonly started: number;
   private flowsState: FlowsState;
   readonly flows: FlowService;
@@ -240,6 +247,7 @@ export class Daemon {
     this.state = replay(events);
     this.agentsState = replayAgents(events);
     this.flowsState = replayFlows(events);
+    for (const e of events) this.foldLogs(e);
     this.started = this.now();
     this.memory = new MemoryHub({
       home: opts.home,
@@ -370,7 +378,7 @@ export class Daemon {
       {
         emit: (e) => this.emit(e),
         flows: () => this.flowsState,
-        events: () => this.opts.store.list(),
+        events: (types) => this.opts.store.ofTypes(types),
         workflow: (name) => {
           const wf = this.kit().workflows[name];
           return wf && 'states' in wf ? wf : undefined;
@@ -575,12 +583,18 @@ export class Daemon {
     this.state = applyEvent(this.state, stored);
     this.agentsState = applyAgentEvent(this.agentsState, stored);
     this.flowsState = applyFlowEvent(this.flowsState, stored);
+    this.foldLogs(stored);
     // The work service is built after the first events (session recovery) can be emitted.
     (this.work as WorkService | undefined)?.onEvent(stored);
     (this.scheduler as Scheduler | undefined)?.onEvent(stored);
     (this.evals as EvalService | undefined)?.onEvent(stored);
     for (const c of this.connections) c.notifyEvent(stored);
     return stored;
+  }
+
+  private foldLogs(e: StoredEvent): void {
+    applyGraphEvent(this.graphLog, e);
+    applyUsageEvent(this.usageLog, e);
   }
 
   kit(): Kit {
@@ -908,7 +922,7 @@ export class ConnectionHandler implements PtySubscriber {
           return this.sessionAfter(d.emit(planFocusView(session, str('viewId'))));
         }
         case 'agents.graph':
-          return agentGraph(o.store.list(), {
+          return drawGraph(d.graphLog, {
             sessionId: p['all'] ? undefined : ((p['sessionId'] as string | undefined) ?? d.sessions.focused),
           });
         case 'docs.list': {
@@ -1077,6 +1091,7 @@ export class ConnectionHandler implements PtySubscriber {
             agents: listAgents(d.agents, {
               ...(p['sessionId'] ? { sessionId: str('sessionId') } : {}),
               all: p['all'] === true,
+              ...(p['ids'] ? { ids: p['ids'] as string[] } : {}),
             }),
           };
         case 'agent.get':
@@ -1238,12 +1253,12 @@ export class ConnectionHandler implements PtySubscriber {
           const m = await this.memoryScope(p);
           const n = m.k.neighbours(str('ref'));
           const refs = new Set([n.center.ref, ...n.links.map((l) => l.hit.ref)]);
-          const usage = sectionUsage(o.store.list(), { root: m.k.root }).filter((u) => refs.has(u.ref));
+          const usage = usageOf(d.usageLog, { root: m.k.root }).filter((u) => refs.has(u.ref));
           return { ...n, usage };
         }
         case 'memory.usage': {
           const m = await this.memoryScope(p);
-          const sections = sectionUsage(o.store.list(), {
+          const sections = usageOf(d.usageLog, {
             root: m.k.root,
             path: p['path'] as string | undefined,
           });
@@ -1258,6 +1273,8 @@ export class ConnectionHandler implements PtySubscriber {
         case 'memory.map':
           return (await this.memoryScope(p)).k.map();
 
+        case 'git.head':
+          return d.work.head(this.memoryDir(p));
         case 'git.status':
           return d.work.status(this.memoryDir(p));
         case 'git.branches':

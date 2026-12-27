@@ -419,7 +419,14 @@ export const Methods = {
     result: AgentRun,
   },
   'agent.list': {
-    params: z.object({ sessionId: z.string().optional(), all: z.boolean().optional() }).optional(),
+    params: z
+      .object({
+        sessionId: z.string().optional(),
+        all: z.boolean().optional(),
+        /** Only these, finished or not: what a client that follows `agent.*` events asks for. */
+        ids: z.array(z.string()).optional(),
+      })
+      .optional(),
     result: z.object({ agents: z.array(AgentRun) }),
   },
   'agent.get': { params: z.object({ id: z.string() }), result: AgentRun },
@@ -551,6 +558,11 @@ export const Methods = {
   },
 
   /** Git, tasks and MR (M4, ADR-0007). */
+  /** Branch and changes only, one `git` command: for clients that ask often (the rail). */
+  'git.head': {
+    params: RepoScope.optional(),
+    result: RepoStatus.pick({ branch: true, head: true, dirty: true }),
+  },
   'git.status': { params: RepoScope.optional(), result: RepoStatus },
   'git.branches': {
     params: RepoScope.extend({ remote: z.boolean().optional() }).optional(),

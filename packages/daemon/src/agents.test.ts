@@ -231,6 +231,9 @@ describe('agents', () => {
     expect(types.filter((t) => t === 'engine.limits')).toHaveLength(1);
     expect((await call('agent.list')).result!['agents']).toEqual([]);
     expect((await call('agent.list', { all: true })).result!['agents']).toHaveLength(1);
+    const [listed] = (await call('agent.list', { all: true })).result!['agents'] as { id: string }[];
+    expect((await call('agent.list', { ids: [listed!.id, 'nadie-1'] })).result!['agents']).toEqual([listed]);
+    expect((await call('agent.list', { ids: [] })).result!['agents']).toEqual([]);
     const engines = (await call('engine.list', { dir })).result!;
     expect(engines).toMatchObject({ default: 'claude', roles: { backend: { engine: 'copilot' } } });
     expect(engines['limits']).toEqual([{ engine: 'copilot', window: '5h', utilization: 0.4 }]);

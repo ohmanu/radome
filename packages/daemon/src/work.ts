@@ -43,6 +43,7 @@ import {
   forgeClient,
   listLocalTasks,
   parseRemote,
+  quickHead,
   readLocalTask,
   readTaskFiles,
   realExec,
@@ -209,6 +210,11 @@ export class WorkService {
         'el repositorio no tiene forja (GitHub o GitLab): configura git.provider o un remoto origin',
       );
     return f.client;
+  }
+
+  /** The rail's question, asked every few seconds: see quickHead. */
+  head(dir: string): Promise<MethodResult<'git.head'>> {
+    return quickHead(dir, this.exec);
   }
 
   async status(dir: string): Promise<RepoStatus> {

@@ -25,6 +25,24 @@ const firstLine = (s: string, max = 140) => {
   return l.length > max ? `${l.slice(0, max - 1)}…` : l;
 };
 
+/** The only events a timeline reads: whoever keeps the log can fetch just these. */
+export const TIMELINE_EVENTS = [
+  'agent.started',
+  'agent.state',
+  'task.created',
+  'branch.created',
+  'workflow.started',
+  'workflow.transition',
+  'workflow.auto',
+  'approval.requested',
+  'approval.resolved',
+  'artifact.created',
+  'gate.result',
+  'policy.denied',
+  'mr.created',
+  'mr.validated',
+] as const satisfies readonly StoredEvent['type'][];
+
 /** Events of the task `taskId` of `repo`, and of the agents that ran in its checkout `root`. */
 export function taskTimeline(
   events: readonly StoredEvent[],

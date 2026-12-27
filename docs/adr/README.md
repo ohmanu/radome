@@ -25,5 +25,6 @@
 | [0021](0021-evals-de-skills.md) | Los evals de skills los ejecutan agentes reales sobre fixtures y los puntúan checks deterministas | Propuesta |
 | [0022](0022-instalador-y-actualizaciones.md) | El instalador lleva Node y radomed empaquetados, y la app se actualiza desde las Releases de GitHub | Propuesta |
 | [0023](0023-notas-de-version.md) | Las notas de versión se escriben con Changesets en el CHANGELOG de la app | Propuesta |
+| [0024](0024-limpieza-del-registro.md) | El registro de eventos se limpia una vez, con copia previa, y no se relee en cada consulta | Propuesta |
 
 Formato: contexto · decisión · consecuencias · alternativas.

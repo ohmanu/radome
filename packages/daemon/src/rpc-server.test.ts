@@ -420,11 +420,11 @@ describe('projects, doctor and shutdown', () => {
 
 describe('agents graph (RF-M5-03)', () => {
   it('draws the session agents from the log and opens AGENTES as a graph', async () => {
-    const store = new SqliteEventStore(':memory:');
-    const { call, notes } = await authed(makeDaemon({}, store));
+    const daemon = makeDaemon();
+    const { call, notes } = await authed(daemon);
     await call('session.create', { cwd: tmp(), name: 'web' });
     const start = (id: string, sessionId: string) =>
-      store.append({
+      daemon.emit({
         type: 'agent.started',
         sessionId,
         agentRunId: id,

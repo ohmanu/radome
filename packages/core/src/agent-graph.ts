@@ -44,9 +44,83 @@ const MAX_DOCS = 12;
 interface AgentAcc {
   node: GraphNode;
   seq: number;
+  sessionId: string;
   cwd: string;
   memoryTokens: number;
   docs: Map<string, number>;
+}
+
+/**
+ * What the graph needs of the log, kept up to date event by event, so drawing it never reads the
+ * log again. Unlike the other projections it changes in place: agents stream many events.
+ */
+export interface GraphLog {
+  agents: Map<string, AgentAcc>;
+  /** dirKey(root) → taskId */
+  taskRoots: Map<string, string>;
+  artifacts: { seq: number; taskId: string; path: string; kind: string }[];
+}
+
+export const emptyGraphLog = (): GraphLog => ({ agents: new Map(), taskRoots: new Map(), artifacts: [] });
+
+const docKey = (root: string, path: string) => path.replaceAll('\\', '/').replace(/^\.\//, '') || root;
+
+export function applyGraphEvent({ agents, taskRoots, artifacts }: GraphLog, e: StoredEvent): void {
+  switch (e.type) {
+    case 'workflow.started':
+      taskRoots.set(dirKey(e.root), e.taskId);
+      break;
+    case 'agent.started':
+      agents.set(e.agentRunId, {
+        node: {
+          id: `agent:${e.agentRunId}`,
+          kind: 'agent',
+          label: e.role,
+          sub: `${e.engine}${e.model ? ` · ${e.model}` : ''}`,
+          agentId: e.agentRunId,
+          state: 'starting',
+          ...(taskRoots.get(dirKey(e.cwd)) ? { taskId: taskRoots.get(dirKey(e.cwd))! } : {}),
+        },
+        seq: e.seq,
+        sessionId: e.sessionId,
+        cwd: dirKey(e.cwd),
+        memoryTokens: 0,
+        docs: new Map(),
+      });
+      break;
+    case 'agent.state': {
+      const a = agents.get(e.agentRunId);
+      if (a) a.node.state = e.state;
+      break;
+    }
+    case 'agent.reassigned': {
+      const a = agents.get(e.agentRunId);
+      if (a) a.node.sub = `${e.engine}${e.model ? ` · ${e.model}` : ''}`;
+      break;
+    }
+    case 'agent.tool': {
+      const a = agents.get(e.agentRunId);
+      if (a && e.target && DOC.test(e.target)) {
+        const k = docKey(a.cwd, e.target);
+        a.docs.set(k, (a.docs.get(k) ?? 0) + 1);
+      }
+      break;
+    }
+    case 'memory.query': {
+      const a = e.agentRunId ? agents.get(e.agentRunId) : undefined;
+      if (!a) break;
+      a.memoryTokens += e.tokensServed;
+      // A section read whole is a document consulted; search hits are only candidates.
+      if (e.tool === 'read_section')
+        for (const h of e.hits) a.docs.set(h.path, (a.docs.get(h.path) ?? 0) + 1);
+      break;
+    }
+    case 'artifact.created':
+      artifacts.push({ seq: e.seq, taskId: e.taskId, path: e.path, kind: e.kind });
+      break;
+    default:
+      break;
+  }
 }
 
 /** The graph of the agents of `sessionId` (all sessions when undefined). */
@@ -54,73 +128,22 @@ export function agentGraph(
   events: readonly StoredEvent[],
   scope: { sessionId?: string | undefined } = {},
 ): AgentGraph {
-  const agents = new Map<string, AgentAcc>();
-  const taskRoots = new Map<string, string>(); // dirKey(root) → taskId
-  const artifacts: { seq: number; taskId: string; path: string; kind: string }[] = [];
-  const docKey = (root: string, path: string) => path.replaceAll('\\', '/').replace(/^\.\//, '') || root;
+  const log = emptyGraphLog();
+  for (const e of events) applyGraphEvent(log, e);
+  return drawGraph(log, scope);
+}
 
-  for (const e of events) {
-    switch (e.type) {
-      case 'workflow.started':
-        taskRoots.set(dirKey(e.root), e.taskId);
-        break;
-      case 'agent.started':
-        if (scope.sessionId && e.sessionId !== scope.sessionId) break;
-        agents.set(e.agentRunId, {
-          node: {
-            id: `agent:${e.agentRunId}`,
-            kind: 'agent',
-            label: e.role,
-            sub: `${e.engine}${e.model ? ` · ${e.model}` : ''}`,
-            agentId: e.agentRunId,
-            state: 'starting',
-            ...(taskRoots.get(dirKey(e.cwd)) ? { taskId: taskRoots.get(dirKey(e.cwd))! } : {}),
-          },
-          seq: e.seq,
-          cwd: dirKey(e.cwd),
-          memoryTokens: 0,
-          docs: new Map(),
-        });
-        break;
-      case 'agent.state': {
-        const a = agents.get(e.agentRunId);
-        if (a) a.node.state = e.state;
-        break;
-      }
-      case 'agent.reassigned': {
-        const a = agents.get(e.agentRunId);
-        if (a) a.node.sub = `${e.engine}${e.model ? ` · ${e.model}` : ''}`;
-        break;
-      }
-      case 'agent.tool': {
-        const a = agents.get(e.agentRunId);
-        if (a && e.target && DOC.test(e.target)) {
-          const k = docKey(a.cwd, e.target);
-          a.docs.set(k, (a.docs.get(k) ?? 0) + 1);
-        }
-        break;
-      }
-      case 'memory.query': {
-        const a = e.agentRunId ? agents.get(e.agentRunId) : undefined;
-        if (!a) break;
-        a.memoryTokens += e.tokensServed;
-        // A section read whole is a document consulted; search hits are only candidates.
-        if (e.tool === 'read_section')
-          for (const h of e.hits) a.docs.set(h.path, (a.docs.get(h.path) ?? 0) + 1);
-        break;
-      }
-      case 'artifact.created':
-        artifacts.push({ seq: e.seq, taskId: e.taskId, path: e.path, kind: e.kind });
-        break;
-      default:
-        break;
-    }
-  }
-
+/** The same graph, from the log already folded. */
+export function drawGraph(
+  { agents, artifacts }: GraphLog,
+  scope: { sessionId?: string | undefined } = {},
+): AgentGraph {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
-  const list = [...agents.values()].sort((a, b) => a.seq - b.seq);
-  for (const a of list) nodes.push(a.node);
+  const list = [...agents.values()]
+    .filter((a) => !scope.sessionId || a.sessionId === scope.sessionId)
+    .sort((a, b) => a.seq - b.seq);
+  for (const a of list) nodes.push({ ...a.node });
 
   // Each artifact belongs to the last agent that started in its task's folder before it.
   const produced = new Map<string, string[]>(); // agent node id → artifact node ids

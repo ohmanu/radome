@@ -13,6 +13,7 @@ import {
   parseReview,
   requiredGates,
   taskIdFromBranch,
+  TIMELINE_EVENTS,
   taskTimeline,
   workflowFor,
   workflowMermaid,
@@ -45,8 +46,8 @@ export interface FlowHost {
   config(root: string): RadomeConfig | undefined;
   policy(): PolicyFile | undefined;
   environment(): string;
-  /** The event log, for the task board and timelines (M7). */
-  events?(): readonly StoredEvent[];
+  /** The logged events of these types, for the task board and timelines (M7). */
+  events?(types: readonly StoredEvent['type'][]): readonly StoredEvent[];
   /** What the scheduler is doing for a run, if anything. */
   job?(
     run: FlowRun,
@@ -301,7 +302,7 @@ export class FlowService {
   /** Titles the event log knows: local tasks and tasks linked to a session. */
   private titles(): Map<string, string> {
     const out = new Map<string, string>();
-    for (const e of this.host.events?.() ?? []) {
+    for (const e of this.host.events?.(['task.created', 'session.task']) ?? []) {
       if (e.type === 'task.created') out.set(e.taskId.toLowerCase(), e.title);
       else if (e.type === 'session.task' && e.task)
         out.set(e.task.id.replace(/^#/, '').toLowerCase(), e.task.title);
@@ -374,7 +375,11 @@ export class FlowService {
     }
     return {
       card: this.card(run, this.titles()),
-      items: taskTimeline(this.host.events?.() ?? [], { taskId: run.taskId, repo: run.repo, root: run.root }),
+      items: taskTimeline(this.host.events?.(TIMELINE_EVENTS) ?? [], {
+        taskId: run.taskId,
+        repo: run.repo,
+        root: run.root,
+      }),
       artifacts: files.map((f) => `.radome/tasks/${run.taskId}/${f}`),
       diagram,
     };

@@ -163,9 +163,13 @@ export function findAgent(state: AgentsState, ref: string): AgentRun {
   );
 }
 
-export function listAgents(state: AgentsState, o: { sessionId?: string; all?: boolean } = {}): AgentRun[] {
-  return [...state.agents.values()]
-    .filter((a) => (o.all || !isFinished(a.state)) && (!o.sessionId || a.sessionId === o.sessionId))
+export function listAgents(
+  state: AgentsState,
+  o: { sessionId?: string; all?: boolean; ids?: readonly string[] } = {},
+): AgentRun[] {
+  const from = o.ids ? o.ids.flatMap((id) => state.agents.get(id) ?? []) : [...state.agents.values()];
+  return from
+    .filter((a) => (o.all || o.ids || !isFinished(a.state)) && (!o.sessionId || a.sessionId === o.sessionId))
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
 }
 

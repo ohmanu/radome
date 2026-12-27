@@ -722,7 +722,7 @@ function ViewHost({
             )}
             {v.kind === 'memory' && <MemoryView client={client} sessionId={session.id} />}
             {v.kind === 'tasks' && <TasksView client={client} sessionId={session.id} />}
-            {v.kind === 'git' && <GitView client={client} sessionId={session.id} />}
+            {v.kind === 'git' && <GitView client={client} sessionId={session.id} visible={on} />}
             {v.kind === 'mr' && <MrView client={client} sessionId={session.id} />}
             {v.kind === 'docs' && <DocsView client={client} sessionId={session.id} theme={theme} />}
           </div>

@@ -35,6 +35,7 @@ export const AGENT_METHODS: ReadonlySet<MethodName> = new Set<MethodName>([
   'memory.usage',
   'memory.stats',
   'memory.map',
+  'git.head',
   'git.status',
   'git.branches',
   'git.graph',

@@ -13,33 +13,41 @@ import type {
 import { Mark, type MarkKind, t } from '@radome/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './daemon-client.ts';
+import { pollWhileSeen } from './poll.ts';
 
 type Props = { client: DaemonClient; sessionId: string };
 
 const ref = (t: Pick<Task, 'id' | 'source'>) => (t.source === 'local' ? t.id : `#${t.id}`);
 
-/** Reload when one of these events arrives (debounced). */
+/**
+ * Reload when one of these events arrives (debounced). With `poll`, also every so often, and only
+ * while the view is on screen: hidden it asks nothing, and it reloads when it comes back.
+ */
 function useEventRefresh(
   client: DaemonClient,
   types: readonly string[],
-  refresh: () => void,
-  everyMs?: number,
+  refresh: () => unknown,
+  poll?: { everyMs: number; visible: boolean },
 ) {
   const timer = useRef<number | undefined>(undefined);
+  const everyMs = poll?.everyMs;
+  const idle = poll?.visible === false;
   useEffect(() => {
-    refresh();
+    if (idle) return;
+    let stop: (() => void) | undefined;
+    if (everyMs) stop = pollWhileSeen(async () => refresh(), everyMs);
+    else refresh();
     const off = client.on('rad.event', (e) => {
       if (!types.includes(e.type)) return;
       clearTimeout(timer.current);
       timer.current = window.setTimeout(refresh, 300);
     });
-    const poll = everyMs ? window.setInterval(refresh, everyMs) : undefined;
     return () => {
       off();
       clearTimeout(timer.current);
-      clearInterval(poll);
+      stop?.();
     };
-  }, [client, refresh, everyMs]);
+  }, [client, refresh, everyMs, idle]);
 }
 
 // ---------------------------------------------------------------- TAREAS
@@ -349,7 +357,7 @@ function GraphCanvas({ rows, lanes }: { rows: GraphRow[]; lanes: number }) {
 const GIT_EVENTS = ['branch.created', 'mr.created', 'session.task'];
 
 /** GIT (RF-M4-02): state of the checkout, branches with their MR, worktrees and the graph. */
-export function GitView({ client, sessionId }: Props) {
+export function GitView({ client, sessionId, visible }: Props & { visible: boolean }) {
   const [status, setStatus] = useState<RepoStatus | undefined>();
   const [br, setBr] = useState<{ branches: Branch[]; worktrees: Worktree[]; mrs: boolean } | undefined>();
   const [graph, setGraph] = useState<{ rows: GraphRow[]; lanes: number; more: boolean } | undefined>();
@@ -358,7 +366,7 @@ export function GitView({ client, sessionId }: Props) {
   const [error, setError] = useState<string | undefined>();
 
   const load = useCallback(() => {
-    Promise.all([
+    return Promise.all([
       client.call('git.status', { sessionId }),
       client.call('git.branches', { sessionId, remote }),
       client.call('git.graph', { sessionId, limit }),
@@ -371,7 +379,7 @@ export function GitView({ client, sessionId }: Props) {
       })
       .catch((e: Error) => setError(e.message));
   }, [client, sessionId, remote, limit]);
-  useEventRefresh(client, GIT_EVENTS, load, 15_000);
+  useEventRefresh(client, GIT_EVENTS, load, { everyMs: 15_000, visible });
 
   if (error && !status)
     return (
@@ -400,7 +408,7 @@ export function GitView({ client, sessionId }: Props) {
           <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} />{' '}
           {t('remotas')}
         </label>
-        <button className="btn" type="button" onClick={load}>
+        <button className="btn" type="button" onClick={() => void load()}>
           {t('Actualizar')}
         </button>
       </header>
