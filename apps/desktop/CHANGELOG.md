@@ -1,5 +1,9 @@
 # @radome/desktop
 
+## 1.1.5
+
+El águila del icono de Windows queda un poco más alta: en la barra de tareas se veía baja.
+
 ## 1.1.4
 
 Mientras los agentes trabajan, la ventana recibe solo los que cambian y no la lista entera cada vez.
