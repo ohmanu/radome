@@ -8,7 +8,8 @@
     rest of the e-ink interface: ink with alpha by darkness, so the head and tail take the
     colour of the paper they sit on.
   * apps/desktop/src-tauri/icons/icon-source.png: a 1024 x 1024 transparent square with the
-    eagle filling it (a small margin, so it does not touch the edge of the taskbar button);
+    eagle filling it (a small margin, so it does not touch the edge of the taskbar button),
+    raised until the top margin equals the side ones: centred, it looked low in the taskbar;
     `tauri icon` makes every size and icon.ico from it.
 """
 import sys
@@ -32,7 +33,7 @@ def main():
     mw = round(cw * MARK_H / ch)
     write_png_rgba(MARK, mw, MARK_H, ink_version(mw, MARK_H, resize(cw, ch, art, mw, MARK_H)))
     print(f"{MARK.name}: {mw}x{MARK_H}")
-    side, sq = pad_square(cw, ch, art, ICON_MARGIN)
+    side, sq = pad_square(cw, ch, art, ICON_MARGIN, top=ICON_MARGIN)
     write_png_rgba(ICON, ICON_SIDE, ICON_SIDE, resize(side, side, sq, ICON_SIDE, ICON_SIDE))
     print(f"{ICON.name}: {ICON_SIDE}x{ICON_SIDE} (artwork {cw}x{ch})")
 

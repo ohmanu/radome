@@ -132,11 +132,15 @@ def on_paper(w, h, rgba, paper):
     return out
 
 
-def pad_square(w, h, rgba, margin=0.0):
-    """Centre the artwork on a transparent square canvas, with `margin` of the side on each edge."""
+def pad_square(w, h, rgba, margin=0.0, top=None):
+    """Centre the artwork on a transparent square canvas, with `margin` of the side on each edge.
+
+    `top`, also a fraction of the side, places it at that distance from the top instead.
+    """
     side = round(max(w, h) / (1 - 2 * margin))
     out = bytearray(side * side * 4)
-    ox, oy = (side - w) // 2, (side - h) // 2
+    ox = (side - w) // 2
+    oy = (side - h) // 2 if top is None else round(side * top)
     for y in range(h):
         s = y * w * 4
         d = ((oy + y) * side + ox) * 4
