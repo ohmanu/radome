@@ -144,10 +144,13 @@ export function Terminal({
         id = a.pty.id;
         shell = a.pty.shell;
         term.reset();
-        term.write(a.scrollback);
+        const resized = a.pty.cols !== term.cols || a.pty.rows !== term.rows;
+        // At another size the logo of a splash that ended goes, as when a window is resized.
+        term.write(a.scrollback, () => resized && a.logo && images.reset());
         // Even at the same size, ConPTY then repaints the screen: it puts right what a cut history
-        // left halfway, but would wipe the images of a splash (at another size it redraws itself).
-        if (!a.splash || a.pty.cols !== term.cols || a.pty.rows !== term.rows)
+        // left halfway, but would wipe the images of a splash (one still playing redraws itself at
+        // another size).
+        if (resized || !(a.splash || a.logo))
           client.call('pty.resize', { id, cols: term.cols, rows: term.rows }).catch(() => undefined);
         // A splash still playing there is this window's: no static one over it.
         if (splashRef.current.take() && !a.splash) splashRef.current.fallback();

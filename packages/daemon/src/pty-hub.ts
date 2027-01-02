@@ -119,7 +119,7 @@ export class PtyHub {
     return this.ptys.has(id);
   }
 
-  attach(id: string, sub: PtySubscriber): { pty: PtyInfo; scrollback: string; splash?: true } {
+  attach(id: string, sub: PtySubscriber): { pty: PtyInfo; scrollback: string; splash?: true; logo?: true } {
     const e = this.get(id);
     this.flush(e);
     e.subs.add(sub);
@@ -127,6 +127,7 @@ export class PtyHub {
       pty: e.info,
       scrollback: e.scrollback.toString(),
       ...(e.scrollback.playing ? { splash: true as const } : {}),
+      ...(e.scrollback.hasLogo ? { logo: true as const } : {}),
     };
   }
 
@@ -146,6 +147,7 @@ export class PtyHub {
   resize(id: string, cols: number, rows: number): void {
     const e = this.get(id);
     e.proc.resize(cols, rows);
+    if (cols !== e.info.cols || rows !== e.info.rows) e.scrollback.resized();
     e.info = { ...e.info, cols, rows };
   }
 

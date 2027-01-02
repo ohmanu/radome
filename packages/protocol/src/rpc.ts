@@ -354,6 +354,8 @@ export const Methods = {
       scrollback: z.string(),
       /** The splash is still playing there, and comes in the scrollback. */
       splash: z.boolean().optional(),
+      /** The splash ended, and the scrollback brings its logo. */
+      logo: z.boolean().optional(),
     }),
   },
   'pty.detach': { params: z.object({ id: z.string() }), result: z.null() },

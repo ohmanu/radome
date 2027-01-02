@@ -46,14 +46,45 @@ describe('Scrollback', () => {
       expect(s.toString()).toBe(whole);
       s.append(`${tile}\x1b[0 qPS> `);
       expect(s.playing).toBe(false);
-      expect(s.toString()).toBe(`PS> ${start}\x1b[0 qPS> `);
+      expect(s.toString()).toBe(`PS> ${start}${logo}\x1b[0 qPS> `);
+    });
+
+    it('once it ends, gives its logo alone, as drawn the last time, until the size changes', () => {
+      const s = new Scrollback(1000);
+      expect(s.hasLogo).toBe(false);
+      const last = image(900, '\x1b\\');
+      s.append(`${whole}\x1b[2;2H${last}\x1b[9;1H`);
+      expect(s.hasLogo).toBe(false);
+      s.resized();
+      s.append(`\x1b[0 qPS> ${image(2000)}`);
+      expect(s.hasLogo).toBe(true);
+      const text = (img: string) => `PS> ${start}\x1b[2;2H${img}\x1b[9;1H\x1b[0 qPS> `;
+      expect(s.toString()).toBe(text(last));
+      s.resized();
+      expect(s.hasLogo).toBe(false);
+      expect(s.toString()).toBe(text('\x1b\\'));
+    });
+
+    it('keeps the logo in its place while old output goes, and drops it with its splash', () => {
+      const s = new Scrollback(60);
+      s.append(`${'viejo\n'.repeat(5)}${start}\x1b[2;2H${logo}\x1b[0 q`);
+      s.append('nuevo\n'.repeat(3));
+      expect(s.toString()).toMatch(new RegExp(`^(viejo\n)*\x1b\\]12;`));
+      expect(s.toString()).toContain(`\x1b[2;2H${logo}\x1b[0 q`);
+      s.append('nuevo\n'.repeat(8));
+      expect(s.hasLogo).toBe(false);
+      expect(s.toString()).not.toContain('QUJD');
     });
 
     it('gives the same wherever the output is split', () => {
       const short = `PS> ${start}${image(4)}${tile}`;
       for (let i = 1; i < short.length; i++) expect(after([short.slice(0, i), short.slice(i)])).toBe(short);
       expect(after([...short])).toBe(short);
-      expect(after([...short, ...'\x1b[0 q.'])).toBe(`PS> ${start}\x1b[0 q.`);
+      const ended = `${short}\x1b[0 q.`;
+      const kept = after([ended]);
+      expect(kept).toBe(`PS> ${start}${tile}\x1b[0 q.`);
+      for (let i = 1; i < ended.length; i++) expect(after([ended.slice(0, i), ended.slice(i)])).toBe(kept);
+      expect(after([...ended])).toBe(kept);
     });
 
     it('starts over when the splash redraws itself at another size', () => {

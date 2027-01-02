@@ -24,8 +24,9 @@ const SPLASH_MAX = 8_000_000;
  * larger than the whole history, and cutting one leaves its base64 on screen as text. For the
  * same reason, old output is dropped up to a safe place, never inside an escape sequence.
  *
- * The exception is a splash still playing: it draws the logo once and then only the tile around
- * the eye, so whoever attaches meanwhile gets its images too, or would see the tile alone.
+ * The exception is the splash. While it plays it draws the logo once and then only the tile around
+ * the eye, so whoever attaches meanwhile gets its images too, or would see the tile alone. Once it
+ * ends, its logo alone stays in its place in the history, so a window opened again still shows it.
  */
 export class Scrollback {
   private text = '';
@@ -34,6 +35,10 @@ export class Scrollback {
   private inImage = false;
   /** The splash playing now: the history before it, and its output whole. */
   private splash: { before: string; output: string } | undefined;
+  /** The logo of the last splash: its image, where it goes in `text` and where its splash starts. */
+  private logo: { from: number; at: number; image: string; end: string } | undefined;
+  /** The splash's image arriving now, whole. */
+  private image = '';
   /** End of the last chunk, where a mark may have begun. */
   private tail = '';
   private readonly keep: number;
@@ -47,6 +52,16 @@ export class Scrollback {
     return this.splash !== undefined;
   }
 
+  /** Does the history bring the logo of a splash that ended? */
+  get hasLogo(): boolean {
+    return !this.splash && this.logo !== undefined;
+  }
+
+  /** The terminal changed size: images do not survive it. A splash still playing redraws itself. */
+  resized(): void {
+    if (!this.splash) this.logo = undefined;
+  }
+
   append(data: string): void {
     let rest = data;
     while (rest) {
@@ -58,10 +73,12 @@ export class Scrollback {
       const cut = mark ? mark.index + mark[0].length - this.tail.length : rest.length;
       const part = rest.slice(0, cut);
       this.add(part);
-      if (mark) this.splash = mark === start ? { before: this.text, output: '' } : undefined;
-      else if (this.splash) {
+      if (mark) {
+        this.splash = mark === start ? { before: this.text, output: '' } : undefined;
+        if (mark === start) this.logo = undefined;
+      } else if (this.splash) {
         this.splash.output += part;
-        if (this.splash.output.length > SPLASH_MAX) this.splash = undefined;
+        if (this.splash.output.length > SPLASH_MAX) this.splash = this.logo = undefined;
       }
       this.tail = mark ? '' : seen.slice(-MARK);
       rest = rest.slice(cut);
@@ -74,12 +91,22 @@ export class Scrollback {
     while (rest) {
       if (this.inImage) {
         const end = IMAGE_END.exec(rest);
+        if (this.splash) this.image += end ? rest.slice(0, end.index) : rest;
         if (!end) {
           this.open = (this.open + rest).slice(0, this.keep);
           break;
         }
         this.inImage = false;
         this.open = '';
+        // The logo is its largest image; drawn again at the end, the last one counts.
+        if (this.splash && this.image.length >= (this.logo?.image.length ?? 0))
+          this.logo = {
+            from: this.splash.before.length,
+            at: this.text.length,
+            image: this.image,
+            end: end[0] === '\x1b' ? '' : end[0], // the rest of an ESC \ stays in the text
+          };
+        this.image = '';
         rest = rest.slice(end.index + (end[0] === '\x1b' ? 0 : 1));
         continue;
       }
@@ -89,6 +116,7 @@ export class Scrollback {
       if (start) {
         this.text += rest.slice(0, start.index);
         this.open = start[0];
+        this.image = this.splash ? start[0] : '';
         this.inImage = true;
         rest = rest.slice(start.index + start[0].length);
         continue;
@@ -102,13 +130,22 @@ export class Scrollback {
   }
 
   toString(): string {
-    return this.splash ? this.splash.before + this.splash.output : this.text + this.open;
+    if (this.splash) return this.splash.before + this.splash.output;
+    if (!this.logo) return this.text + this.open;
+    const { at, image, end } = this.logo;
+    return this.text.slice(0, at) + image + end + this.text.slice(at) + this.open;
   }
 
   private trim() {
     if (this.text.length <= this.keep) return;
     const kept = this.text.slice(-this.keep);
     const cut = SAFE_CUT.exec(kept);
+    const before = this.text.length;
     this.text = cut ? kept.slice(cut.index + cut[0].length) : kept;
+    if (!this.logo) return;
+    // Without the start of its splash, which clears the screen and places it, it has no place.
+    const gone = before - this.text.length;
+    const { from, at } = this.logo;
+    this.logo = gone > from ? undefined : { ...this.logo, from: from - gone, at: at - gone };
   }
 }

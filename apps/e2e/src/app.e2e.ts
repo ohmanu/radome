@@ -305,6 +305,15 @@ describe('RADOME de punta a punta (Windows)', () => {
     // The tile of the eye alone is a 2 %.
     expect(seen).toBeGreaterThan(30);
     expect(await page.locator('.splash').count()).toBe(0);
+
+    // Once it ended, a window opened again still shows it, with what was typed below.
+    await page.locator('section.view .xterm-helper-textarea:visible').focus();
+    await page.keyboard.type('"sigue-" + "aqui"');
+    await page.keyboard.press('Enter');
+    await until('la salida', async () => /sigue-aqui/.test(await rows.innerText()));
+    await page.reload();
+    await until('la salida otra vez', async () => /sigue-aqui/.test(await rows.innerText()));
+    await until('el logo otra vez', async () => (await logo.count()) && (await covered()) > 30);
   }, 120_000);
 
   it('a command from the palette reaches a terminal that had not started', async () => {
